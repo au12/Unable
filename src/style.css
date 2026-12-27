@@ -2,7 +2,6 @@
   --ink: #e9eef2;
   --dim: #9fb0bd;
   --panel: rgba(13, 19, 25, 0.86);
-  --lever: rgba(12, 20, 30, 0.42);
   --knob: rgba(214, 224, 232, 0.62);
   --green: #6bff55;
   --amber: #ffc247;
@@ -25,24 +24,35 @@ button:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 .off { display: none !important; }
 h1, h2, p { margin: 0; }
 
-/* Levers: the four translucent slides of the original, where the thumbs already are. */
+/* Levers: flat gray slides where the thumbs already are. Each says its name and where it stands. */
 .levers { inset: 0; }
 .levers.idle { opacity: 0.55; pointer-events: none; }
-.slider { position: absolute; width: clamp(58px, 15vh, 76px); background: var(--lever); border-radius: 9px; touch-action: none; cursor: grab; }
+.slider { --k: clamp(42px, 11.5vh, 62px); position: absolute; width: clamp(58px, 15vh, 84px); background: rgba(10, 18, 26, 0.42); border-radius: 9px; touch-action: none; cursor: grab; }
 .slider.left { left: calc(var(--l) + 18px); }
 .slider.right { right: calc(var(--r) + 18px); }
 .slider.top { top: 5vh; height: 34vh; }
 .slider.low { top: 44vh; height: 48vh; }
 .slider::before { content: ""; position: absolute; inset: 0 -20px; }
-.knob { --k: clamp(38px, 11.5vh, 56px); position: absolute; left: 0; right: 0; height: var(--k); top: calc(var(--v) * (100% - var(--k))); background: var(--knob); color: #0b1219; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; pointer-events: none; }
-.knob b { font-size: clamp(11px, 3.3vh, 15px); letter-spacing: 0.02em; }
-.knob small { font-size: clamp(11px, 3.1vh, 14px); font-weight: 700; }
-.knob em { display: none; font-style: normal; font-weight: 800; font-size: clamp(10px, 2.9vh, 13px); line-height: 1.05; text-align: center; }
-.dead .knob { background: rgba(255, 106, 88, 0.82); color: #1a0705; }
+.knob { position: absolute; z-index: 1; left: 0; right: 0; height: var(--k); top: calc(var(--v) * (100% - var(--k))); background: #c3ced7; color: #0b1219; border-radius: 9px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.08; pointer-events: none; }
+.knob b { width: min-content; text-align: center; font-size: clamp(11px, 2.95vh, 15px); font-weight: 700; letter-spacing: 0.01em; }
+.knob small { font-size: clamp(14px, 4.1vh, 21px); font-weight: 750; font-variant-numeric: tabular-nums; }
+.knob small:empty { display: none; }
+.knob em { display: none; font-style: normal; font-weight: 800; font-size: clamp(11px, 2.95vh, 15px); text-align: center; }
+.dead .knob { background: #ff7a69; color: #1a0705; animation: gone 0.4s 5.6s forwards; }
 .dead .knob b, .dead .knob small { display: none; }
 .dead .knob em { display: block; }
-.held .knob { background: rgba(236, 242, 246, 0.86); }
-.stop { position: absolute; left: 0; width: 9px; height: 2px; background: rgba(233, 238, 242, 0.55); top: calc(clamp(38px, 11.5vh, 56px) / 2 + var(--p) * (100% - clamp(38px, 11.5vh, 56px))); }
+@keyframes gone { to { background: rgba(10, 18, 26, 0.5); color: #ff9b8e; box-shadow: inset 0 0 0 1.6px #ff6a58; } }
+.held .knob { background: #eef2f5; }
+.stop { position: absolute; left: 0; right: 0; height: 0; top: calc(var(--k) / 2 + var(--p) * (100% - var(--k))); font: 650 clamp(11px, 3vh, 15px)/0 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: rgba(233, 238, 242, 0.78); text-align: center; padding-left: 8px; }
+.stop::before { content: ""; position: absolute; left: 0; top: -1px; width: 8px; height: 2px; background: rgba(233, 238, 242, 0.6); }
+.left .stop::before { left: auto; right: 0; }
+.stop.under { color: transparent; }
+.middle::after { content: ""; position: absolute; left: 7px; right: 7px; top: calc(50% - 1px); height: 2px; background: rgba(233, 238, 242, 0.5); }
+/* The words on the glass are about this one, and it goes there. */
+.called { box-shadow: 0 0 0 2.5px var(--amber); }
+.goal::after { content: ""; position: absolute; left: 0; right: 0; height: 3px; top: calc(var(--k) / 2 - 1.5px + var(--g) * (100% - var(--k))); background: var(--amber); }
+.stop.lit { color: var(--amber); font-weight: 800; line-height: 0; transform: translateY(calc(var(--k) * -0.2)); }
+.stop.lit::before { display: none; }
 .key { position: absolute; bottom: calc(var(--b) + 1vh); width: clamp(74px, 20vh, 100px); height: clamp(34px, 9.5vh, 46px); border-radius: 8px; background: rgba(6, 10, 14, 0.62); font-weight: 700; font-size: clamp(12px, 3.4vh, 15px); letter-spacing: 0.03em; }
 .key.brakes { right: calc(50% + 19vh); color: var(--dim); }
 .key.gear { left: calc(50% + 19vh); color: var(--dim); }

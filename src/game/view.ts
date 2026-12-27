@@ -111,8 +111,13 @@ export class View {
     return this.splash.washed;
   }
   private readonly rescue = FERRIES.map(() => ({ x: 0, y: 0, h: 0, on: false }));
-  private readonly hudState: HudState & { gsKt: number; want: number; stallKt: number; bare: boolean; chase: boolean } = { gsKt: 0, want: 0, stallKt: 0, bare: false, chase: false, kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, landing: false, vls: 0, on: 1, edge: 0, touch: null };
+  private readonly hudState: HudState = { kt: 0, trend: 0, gsKt: 0, ft: 0, ra: 0, fpm: 0, want: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, landing: false, stallKt: 0, bare: false, chase: false, on: 1, edge: 0, touch: null };
   private fpm = 0;
+  /** Knots a second, and the knots it was last taken from. */
+  /** 1 in the last feet over the river, 0 above. */
+  private low = 0;
+  private trend = 0;
+  private wasKt = 0;
 
   constructor(gl: GL, scene: Scene) {
     this.gl = gl;
@@ -269,6 +274,7 @@ export class View {
     this.look = "outside";
     this.chasing = false;
     this.moves = 0;
+    this.low = f.struck && f.committed ? clamp((170 - f.a.ra / FT) / 60, 0, 1) : 0;
     this.camera(p, w / h, dt);
     this.scene.begin(this.cam, this.time, w, h);
     this.airplane(p, 0);
@@ -459,9 +465,11 @@ export class View {
       cam.x = p.x + m[0] * ex + m[6] * ez;
       cam.y = p.y + m[1] * ex + m[7] * ez;
       cam.z = p.z + m[2] * ex + m[8] * ez + jz + this.bob;
-      // Eyes rest six degrees below the nose, which keeps the water in sight in the flare.
+      // Eyes rest six degrees below the nose. In the flare they stay with the river while the nose goes up, or the
+      // water and the marks on it would sink behind the numbers.
+      const dip = 6 + Math.max(0, p.theta / DEG - 8.5) * this.low;
       cam.aim(p.psi + jx * 0.05, p.theta, p.phi + jx * 0.12);
-      tip(cam, -6 * DEG + jz * 0.06 + this.nod);
+      tip(cam, -dip * DEG + jz * 0.06 + this.nod);
     } else {
       cam.fov = 38 * DEG;
       cam.near = 4;
@@ -631,10 +639,14 @@ export class View {
       this.fpm += ((a.vs / FT) * 60 - this.fpm) * Math.min(1, dt / 0.16);
       // Standing still in a headwind reads zero, as it does on the real instrument.
       s.kt = a.onGround ? (a.cas / KT) * smooth(3, 22, a.gs / KT) : a.cas / KT;
-      s.mach = a.onGround && a.gs < 12 ? 0 : a.mach;
+      if (dt > 1e-3) this.trend += (clamp((a.cas / KT - this.wasKt) / dt, -8, 8) - this.trend) * Math.min(1, dt);
+      this.wasKt = a.cas / KT;
+      s.trend = this.trend;
+      s.gsKt = a.gs / KT;
       s.ft = Math.max(0, a.z / FT - (a.onGround ? 11.6 : lerp(6, 0, smooth(0, 60, a.ra))));
       s.ra = a.ra / FT;
       s.fpm = this.fpm;
+      s.want = want(s.ra, s.kt);
       s.pitch = a.theta;
       s.bank = a.phi;
       s.heading = a.psi;
@@ -643,10 +655,7 @@ export class View {
       s.margin = a.margin;
       s.airborne = a.airborne && !a.onGround;
       s.landing = s.airborne && f.struck;
-      s.vls = a.vls;
       s.stallKt = a.vls / 1.23;
-      s.gsKt = a.gs / KT;
-      s.want = want(Math.max(0, s.ra), s.gsKt);
       s.bare = this.bare;
       s.chase = !seat;
       s.on = on;
@@ -658,7 +667,7 @@ export class View {
       // The real flight put the flaps out at 270 feet and hit hard. From there the hoops would only teach that.
       const low = f.struck && f.committed ? clamp((s.ra - 260) / 80, 0, 1) : 1;
       if (this.hoops && !f.ending && low > 0) {
-        drawHoops(L, this.cam, HOOPS, i, w, h, on * low);
+        drawHoops(L, this.cam, HOOPS, i, w, h, on * low, s.edge);
         if (a.airborne && i < HOOPS.length) drawWay(L, this.cam, next, w, h, on * low, s.edge);
       }
       this.frozen = Math.max(0, this.frozen - dt);
