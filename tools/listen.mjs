@@ -20,7 +20,7 @@ await withGame(async (open) => {
       s.ctx = off;
       s.resting = true;
       s.pause = async () => {};
-      s.build();
+      s.build(off);
       off.onstatechange = null;
       g.woken = true;
       g.levels();
