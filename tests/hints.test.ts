@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { Flight, type Start } from "../src/game/flight.ts";
+import { CUE_FROM, lies, want } from "../src/game/cue.ts";
 import { Hints, wayTurn, type Learner } from "../src/game/hints.ts";
 import { Pilot } from "../src/story/pilot.ts";
 import { DEG, FT, KT, wrapPi } from "../src/sim/math.ts";
@@ -56,8 +57,8 @@ const want = ["Slide THRUST up", "Wait for 140", "Tilt back", "Tap GEAR", "Keep 
 test("over the river the hints tell one story, and it only goes forward", () => {
   const { f, lines } = lesson("river");
   // The warnings come whenever they are true.
-  const got = lines.map((l) => l.text).filter((t) => !/^(Sinking|Climbing|Stalling|Too slow|Nose|Turn)|wing low/.test(t));
-const want = ["Keep the circle", "Slide FLAPS to 3", "Hold this height", "Now down", "Circle between", "Too high", "Hold it off", "Keep easing"];
+  const got = lines.map((l) => l.text).filter((t) => !/^(Sinking|Climbing|Stalling|Too|Nose|Turn)|wing low/.test(t));
+const want = ["Keep the circle", "Slide FLAPS to 3", "Hold this height", "Now down", "Circle between", "Hold it off", "Keep easing"];
   let i = 0;
   for (const g of got) {
     const k = want.findIndex((w) => g.startsWith(w));
@@ -133,4 +134,39 @@ test("on the real route the coach never contradicts the hoops, nor asks for what
     }
     ok(f.ending === "water", `ended on ${f.ending}`);
   }
+});
+
+test("below 150 feet no word ever fights the marks", () => {
+  const f = new Flight("river", null, { call() {}, cut() {}, word() {}, happen() {} });
+  const { a } = f;
+  f.update(1 / 60);
+  const heard = new Set<string>();
+  for (const flaps of [2, 3])
+    for (const bank of [0, 12])
+      for (let ft = 3; ft < CUE_FROM; ft += ft < 50 ? 3 : 9)
+        for (let kt = 106; kt < 186; kt += 5)
+          for (let fpm = -700; fpm < 1900; fpm += 70) {
+            const hints = new Hints();
+            Object.assign(a, { cas: kt * KT, vs: (-fpm * FT) / 60, margin: 6, phi: bank * DEG, p: 0, nz: 1, theta: 9 * DEG, airborne: true, onGround: false });
+            f.c.flaps = a.flap = flaps;
+            // It has come down from above, and been like this for three seconds.
+            f.t = 10;
+            for (const h of [160, 120, 35, ft]) {
+              a.ra = (h < ft ? ft : h) * FT;
+              for (let i = 0; i < (h === ft ? 180 : 40); i++) {
+                f.t += 1 / 60;
+                hints.say(f, somebody());
+              }
+            }
+            const s = hints.say(f, somebody()).text;
+            heard.add(s);
+            const l = lies(ft, kt, fpm);
+            const at = `"${s}" at ${ft} ft, ${kt} kt, sinking ${fpm}, and the marks ask for ${want(ft, kt).toFixed(0)}`;
+            if (/Pull|[Bb]ack|Hold it/.test(s)) ok(l >= 0, at);
+            if (/down|Ease. off/.test(s)) ok(l <= 0, at);
+            if (/wing low/.test(s)) ok(bank > 0, at);
+            // Too much sink is said before anything else.
+            if (ft > 30 && fpm > 1.6 * want(ft, kt) + 220) ok(/^Sinking/.test(s), at);
+          }
+  for (const w of ["Sinking too fast", "Too high", "Climbing", "Hold it off", "Keep |easing", "Circle between", "wing low"]) ok([...heard].some((s) => s.includes(w)), `"${w}" was never said`);
 });

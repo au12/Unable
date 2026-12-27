@@ -60,7 +60,7 @@ export function fillResults(r: HTMLElement, o: Outcome, h: After, note: string) 
   else {
     r.append(el("h2", "", soon ? "TOO SOON" : f.ending === "runway" ? "BACK" : "CRASH"), el("p", "verdict wide", verdict(f.ending!, s, f.struck)));
     r.append(el("section", "wayline", crashLine(o.track, END[f.ending!])));
-    r.append(next("", soon ? "Climb away and follow the hoops. The birds come after about six miles." : f.ending === "runway" ? `You touched down at ${d ? d.kt.toFixed(0) : "?"} knots, ${Math.round(f.since)} seconds after the birds.` : advice(f.ending!)));
+    r.append(next("", soon ? "Climb away and follow the hoops. The birds come after about six miles." : f.ending === "runway" ? `You touched down at ${d ? d.kt.toFixed(0) : "?"} knots, ${Math.round(f.since)} seconds after the birds.` : advice(f.ending!, f.challenge)));
   }
   r.append(more(o, h), button("go again", `Again, ${note.toLowerCase()}`, () => h.retry(), el("b", "", "Again"), el("small", "", note)));
 }

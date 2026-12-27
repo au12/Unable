@@ -1,5 +1,6 @@
 import type { Touchdown } from "../sim/airplane.ts";
 import { clamp, lerp } from "../sim/math.ts";
+import type { Challenge } from "./challenges.ts";
 import type { Ending, Near } from "./flight.ts";
 
 /**
@@ -116,7 +117,9 @@ export function verdict(ending: Ending, s: Score | null, struck = true): string 
 export type Tail = readonly (readonly number[])[];
 
 /** What to do about ending somewhere else than on the river. */
-export function advice(ending: Ending): string {
+export function advice(ending: Ending, challenge: Challenge | null = null): string {
+  if (challenge?.counts === "bridge") return "Keep the circle just above the cables, over the middle of the river.";
+  if (challenge && ending !== "bridge") return "Stay over the middle of the river. There is nothing else to land on.";
   if (ending === "land") return "Turn down the river early, and stay over it.";
   if (ending === "building") return "Get over the water before 500 feet.";
   if (ending === "bridge") return "Hold 200 knots after the birds. It buys the most distance.";
@@ -176,9 +179,10 @@ export function coach(s: Score, d: Touchdown, tail: Tail, locked = false): strin
     return `${f < 250 ? "Soft, but " : ""}${Math.ceil(k - 120 + 0.01)} knots fast. Hold it off a little longer.`;
   }
   if (f < 250) return "Good. A touch softer is better still.";
-  if (rose > 40 || late > 15) return `You pulled too hard and climbed ${r5(Math.max(rose, late))} feet. Pull less, and later.`;
+  if (rose > 40 || late > 8) return `You pulled too hard and climbed ${r5(Math.max(rose, late))} feet. Pull less, and later.`;
   if (k > 126) return "You never leveled off. Start at 100 feet, and be level by 10.";
-  if (at50 && at50 < 136) return `You came through 50 feet with only ${Math.round(at50)} knots left. Keep the nose down longer and bring more speed.`;
+  // Out of speed before the river was near is one thing, and holding it off too high another.
+  if (at50 && at50 < 128) return `You came through 50 feet with only ${Math.round(at50)} knots left. Keep the nose down longer and bring more speed.`;
   if (ran > 13) return `The speed ran out at ${r5(ran)} feet. Same thing, ${r5(ran - 8)} feet lower.`;
   return "You let it drop the last few feet. Keep pulling, slowly, until it touches.";
 }

@@ -22,3 +22,9 @@ export function want(ft: number, kt: number): number {
 
 /** Degrees under the horizon for a sink rate, feet a minute, at a speed over the ground, knots. That is how the circle moves. */
 export const slope = (fpm: number, gsKt: number) => (Math.atan(fpm / (101.27 * Math.max(gsKt, 40))) * 180) / Math.PI;
+
+/** Where the circle lies against the marks: 1 below them, sinking too fast; -1 above, too little; 0 between. The color and the coach go by this. */
+export function lies(ft: number, kt: number, fpm: number): -1 | 0 | 1 {
+  const w = want(ft, kt);
+  return fpm > Math.max(250, w * 1.35) ? 1 : fpm < w - Math.max(70, w / 3) ? -1 : 0;
+}

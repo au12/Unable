@@ -2,7 +2,7 @@ import type { Way } from "../input/input.ts";
 import { clamp, DEG, FT, KT, wrapPi } from "../sim/math.ts";
 import { atDistance } from "../story/track.ts";
 import { GWB } from "../world/bridge.ts";
-import { CUE_FROM, want } from "./cue.ts";
+import { CUE_FROM, lies, want } from "./cue.ts";
 import { riverX, type Flight } from "./flight.ts";
 
 type Lever = "thrust" | "flaps" | "gear" | "brakes";
@@ -141,7 +141,7 @@ export class Hints {
     if (this.stalling(f)) return;
     if (challenge && f.t < 3) return this.put(challenge.rule);
     if (challenge?.lock?.bare) return;
-    if (this.danger(f)) return;
+    if (this.danger(f, who)) return;
     if (challenge?.counts) return;
     if (!f.struck) return (who.tookOff && !this.tookOff) || f.start !== "runway" ? undefined : this.climb(f, who);
     if (who.passed || f.returning) return;
@@ -162,10 +162,15 @@ export class Hints {
     return this.put(this.stall ? "Stalling. Nose |down| a little" : "Too slow. |Ease| off");
   }
 
-  private danger(f: Flight): boolean {
+  private danger(f: Flight, who: Learner): boolean {
     const { a } = f;
     const ft = a.ra / FT;
     if (!a.airborne || a.onGround) return false;
+    const fpm = (-a.vs / FT) * 60;
+    // Low down the sink kills first, then the wings.
+    if (ft < CUE_FROM && this.sinking(f, ft, fpm)) return true;
+    // Still clean this low: nothing else will slow her down in time.
+    if (f.struck && f.committed && !f.challenge && !who.passed && f.c.flaps < 2 && ft > 40 && ft < 450 && a.cas < 210 * KT) return this.askFlaps(who);
     const deg = a.phi / DEG;
     this.bank = ft < 200 && Math.abs(deg) > (this.bank ? 4 : 10) ? Math.sign(deg) : 0;
     // Somebody who is rolling out of it already needs no word.
@@ -181,10 +186,15 @@ export class Hints {
       if (a.phi * this.off < 15 * DEG && (ft < 500 || Math.abs(turn) > 6 * DEG)) return this.put(this.off > 0 ? "Turn |right|, back to the river" : "Turn |left|, back to the river");
     } else this.off = 0;
 
-    const fpm = (-a.vs / FT) * 60;
+    return ft >= CUE_FROM && this.sinking(f, ft, fpm);
+  }
+
+  private sinking(f: Flight, ft: number, fpm: number): boolean {
+    const { a } = f;
     const k = this.sink ? 0.8 : 1;
-    this.sink = ft > CUE_FROM ? fpm > 3500 * k || (fpm > 500 && (ft / fpm) * 60 < 8 / k) : fpm > k * (1.6 * want(ft, a.cas / KT) + 200);
-    if (!this.sink || a.nz > 1.25 || (!f.struck && ft < 150)) return false;
+    if (ft > CUE_FROM) this.sink = fpm > 3500 * k || (fpm > 500 && (ft / fpm) * 60 < 8 / k);
+    else this.sink = ft > (this.sink ? 12 : 30) && f.struck && fpm > k * (1.6 * want(ft, a.cas / KT) + 200);
+    if (!this.sink || a.nz > 1.25) return false;
     return this.put(a.margin < 4 ? "Sinking fast. Ease |back|" : "Sinking too fast. |Pull| up");
   }
 
@@ -249,6 +259,10 @@ export class Hints {
     }
   }
 
+  private askFlaps(who: Learner): true {
+    return this.put(who.touch ? "Slide FLAPS to |3|" : "|F| until the flaps say 3", undefined, "flaps", 3);
+  }
+
   private land(f: Flight, who: Learner, dt: number) {
     const { a, c } = f;
     const ft = a.ra / FT;
@@ -258,10 +272,8 @@ export class Hints {
     // Without them there is no landing under 160 knots, so this comes before everything else, however late.
     if (c.flaps >= 3 || f.challenge?.lock?.flaps || (c.flaps === 2 && ft < 110)) this.flapped = true;
     if (ft > 650) return;
-    if (!this.flapped && kt < 210 && ft > 15) return this.put(who.touch ? "Slide FLAPS to |3|" : "|F| until the flaps say 3", undefined, "flaps", 3);
+    if (!this.flapped && kt < 210 && ft > 15) return this.askFlaps(who);
 
-    this.climbing = ft < 120 && fpm < -150 ? this.climbing + dt : 0;
-    if (this.climbing > 0.6) return this.put("Climbing. |Ease| off");
     if (ft > CUE_FROM) {
       if (kt > (this.fast ? DOWN_AT : FAST)) {
         this.fast = true;
@@ -270,16 +282,19 @@ export class Hints {
       this.fast = false;
       return fpm < 700 ? this.put("Now |down| to the water") : undefined;
     }
+    // From here on the marks decide, and the words only say what they show.
+    const side = lies(ft, kt, fpm);
+    if (ft < 40) this.marked = true;
+    this.climbing = side < 0 && fpm < -150 ? this.climbing + dt : 0;
+    if (this.climbing > 0.6) return this.put("Climbing. |Ease| off");
+    this.hanging = side < 0 && (this.marked || kt < 140) ? this.hanging + dt : 0;
+    if (this.hanging > (this.marked ? 0.5 : 2)) return this.put("Too high. Ease |down|");
+    if (!this.marked) return this.put("Circle between the |marks|");
+    if (side < 0) return;
     this.nose = ft < 30 && a.theta > (this.nose ? 15 : 15.5) * DEG && kt > 118;
     if (this.nose) return this.put("Nose too |high|. Hold it");
-    if (ft < 40) this.marked = true;
-    this.hanging = kt < 140 && ft > 40 && fpm < 150 ? this.hanging + dt : 0;
-    if (this.hanging > 2) return this.put("Too high. |Down| to 15");
-    if (!this.marked) return this.put("Circle between the |marks|");
-    if (ft > 25) return;
+    if (ft > 15) return;
     if (kt > 120) return this.put("Hold it off until |120|", (140 - kt) / 20);
-    // Slow, and still well above the water: what is left of the speed has to buy the last feet now.
-    if (ft > 8) return fpm < want(ft, kt) * 0.6 ? this.put("Too high. Let her |down|") : undefined;
-    if (fpm > 0) this.put("Keep |easing| back until she touches");
+    if (ft < 8 && fpm > 0) this.put("Keep |easing| back until she touches");
   }
 }
