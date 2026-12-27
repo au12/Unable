@@ -4,6 +4,8 @@
 
 The first version: one flight from LaGuardia into the Hudson, with the real radio, for iPhone, iPad, Android and the browser. Tested in Chrome and WebKit, on an Android emulator and in the iPhone simulator, not yet on a real phone.
 
+How to install [the apps](https://github.com/au12/Unable/blob/main/docs/apps.md) and [the web game](https://github.com/au12/Unable/blob/main/docs/install.md).
+
 ### Added
 - **The flight.** Take off from runway 4, follow the captain's real route through the hoops, meet the geese at about 2,900 feet, and glide it into the river. Three places to start: the runway, twelve seconds before the birds, or over the river with a minute to go.
 - **The real recording.** 60 transmissions from the FAA's tapes of January 15, 2009, each waiting for its moment in your flight. On the real route every one as far as "We're gonna be in the Hudson" comes on the second it was made, counted from the birds. Only the silences are longer or shorter than they were, and nothing said after the splash is heard before yours.
