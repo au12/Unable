@@ -222,7 +222,8 @@ class Person {
       go = wait ? this.bias - 0.2 : /Now down/.test(read) ? Math.min(p.glide, -3) + this.bias : p.glide + this.bias;
       // The marks are where the circle belongs. How well somebody keeps it there is a matter of eye and hand.
       if (beside && t > this.seenAt + this.readsIn) go = s.mark + this.bias * 0.3;
-      else if (/Level|Pull up|back/.test(read) && s.ft < CUE_FROM) this.leveling = true;
+      // Without them it is the heights read aloud: at a hundred feet it is time.
+      else if (!this.marks && s.ft < 100) this.leveling = true;
       if (s.ft > CUE_FROM) this.seenAt = t;
       if (this.leveling) go = Math.max(go, Math.atan((clamp(-((height - p.level) / p.hurry) * 60, -1300, 200) * FT) / 60 / (s.kt * KT)) / DEG);
       steep = height < 60 ? 2 : 14;
@@ -312,7 +313,7 @@ function medals(n: number) {
     ["some practice", (i) => somebody(i, 0.6, 0.35)],
     ["practiced", (i) => regular(i, 3)],
   ];
-  for (const c of [...CHALLENGES.filter((c) => c.id !== "bridge"), null])
+  for (const c of [...CHALLENGES.filter((c) => c.id !== "bridge"), null].filter((c) => !process.argv[4] || (c?.id ?? "today") === process.argv[4]))
     for (const [name, who] of skills) {
       const got = { none: 0, bronze: 0, silver: 0, gold: 0 };
       const all: number[] = [];
