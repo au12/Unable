@@ -306,6 +306,6 @@ class MainActivity : ComponentActivity() {
         const val HOME = "https://$HOST/"
         private const val NEEDS = 100
         private const val SPLASH = 0xFF0D1319.toInt()
-        private val TYPES = mapOf("html" to "text/html", "js" to "text/javascript", "css" to "text/css", "json" to "application/json", "wasm" to "application/wasm", "png" to "image/png", "svg" to "image/svg+xml", "mp3" to "audio/mpeg")
+        private val TYPES = mapOf("html" to "text/html", "js" to "text/javascript", "css" to "text/css", "json" to "application/json", "wasm" to "application/wasm", "png" to "image/png", "webp" to "image/webp", "svg" to "image/svg+xml", "mp3" to "audio/mpeg")
     }
 }

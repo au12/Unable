@@ -29,41 +29,76 @@ button:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 .off { display: none !important; }
 h1, h2, p { margin: 0; }
 
-/* Levers: flat gray slides where the thumbs already are. Each says its name and where it stands. */
-.levers { inset: 0; }
+/*
+ * The levers, where the thumbs already are. They are pictures of the real things, drawn by tools/controls: a painted
+ * panel, the lever that slides over it with its own shadow, and here only the words, the lamps and the places. A panel
+ * is 60 --q wide. While one moves nothing is painted again, only shifted.
+ */
+.levers { --W: clamp(58px, 15vh, 84px); --q: calc(var(--W) / 60); --foot: max(8vh, calc(var(--b) + 2px)); inset: 0; }
 .levers.idle { opacity: 0.55; pointer-events: none; }
-.slider { --k: clamp(42px, 11.5vh, 62px); position: absolute; width: clamp(58px, 15vh, 84px); background: rgba(10, 18, 26, 0.42); border-radius: 9px; touch-action: none; cursor: grab; }
+.slider { position: absolute; width: var(--W); touch-action: none; cursor: grab; transition: opacity 0.12s; }
+.slider.asleep { opacity: 0.55; transition: opacity 0.6s; }
 .slider.left { left: calc(var(--l) + 18px); }
 .slider.right { right: calc(var(--r) + 18px); }
-.slider.top { top: 5vh; height: 34vh; }
-.slider.low { top: 44vh; height: 48vh; }
+.slider.low { bottom: var(--foot); height: calc(var(--q) * 192); }
+.slider.top { bottom: calc(var(--foot) + var(--q) * 192 + 2.6vh); height: calc(var(--q) * 132); }
 .slider::before { content: ""; position: absolute; inset: 0 -20px; }
-.knob { position: absolute; z-index: 1; left: 0; right: 0; height: var(--k); top: calc(var(--v) * (100% - var(--k))); background: #c3ced7; color: #0b1219; border-radius: 9px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.08; pointer-events: none; }
-.knob b { width: min-content; text-align: center; font-size: clamp(11px, 2.95vh, 15px); font-weight: 700; letter-spacing: 0.01em; }
-.knob small { font-size: clamp(14px, 4.1vh, 21px); font-weight: 750; font-variant-numeric: tabular-nums; }
-.knob small:empty { display: none; }
-.knob em { display: none; font-style: normal; font-weight: 800; font-size: clamp(11px, 2.95vh, 15px); text-align: center; }
-.dead .knob { background: #ff7a69; color: #1a0705; animation: gone 0.4s 5.6s forwards; }
-.dead .knob b, .dead .knob small { display: none; }
-.dead .knob em { display: block; }
-@keyframes gone { to { background: rgba(10, 18, 26, 0.5); color: #ff9b8e; box-shadow: inset 0 0 0 1.6px #ff6a58; } }
-.held .knob { background: #eef2f5; }
-.stop { position: absolute; left: 0; right: 0; height: 0; top: calc(var(--k) / 2 + var(--p) * (100% - var(--k))); font: 650 clamp(11px, 3vh, 15px)/0 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: rgba(233, 238, 242, 0.78); text-align: center; padding-left: 8px; }
-.stop::before { content: ""; position: absolute; left: 0; top: -1px; width: 8px; height: 2px; background: rgba(233, 238, 242, 0.6); }
-.left .stop::before { left: auto; right: 0; }
-.stop.under { color: transparent; }
-.middle::after { content: ""; position: absolute; left: 7px; right: 7px; top: calc(50% - 1px); height: 2px; background: rgba(233, 238, 242, 0.5); }
+.face, .key { background-size: 100% 100%; color: #eef3f6; font: 700 max(11px, calc(var(--q) * 11.2))/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: 0.02em; }
+.face { position: absolute; inset: 0; overflow: hidden; border-radius: calc(var(--q) * 4); pointer-events: none; }
+.thrust .face { background-image: url("controls/thrust.webp"); }
+.flaps .face { background-image: url("controls/flaps.webp"); }
+.speedbrake .face { background-image: url("controls/speedbrake.webp"); }
+.trim .face { background-image: url("controls/trim.webp"); }
+.face i { font-style: normal; }
+/* Cut into the paint and filled with white. */
+.face b, .key b { position: absolute; left: 0; right: 0; top: calc(var(--q) * 7); text-align: center; font-weight: 700; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6); }
+.speedbrake .end { width: calc(var(--q) * 26); }
+.speedbrake .face b { top: calc(var(--q) * 6); left: calc(var(--q) * 8); right: calc(var(--q) * 8); line-height: 1.08; }
+.face small { position: absolute; left: calc(var(--q) * 10); right: calc(var(--q) * 10); top: calc(var(--q) * 21); height: calc(var(--q) * 15); line-height: calc(var(--q) * 15.4); text-align: center; font-size: calc(var(--q) * 14); font-variant-numeric: tabular-nums; }
+.stop, .end { position: absolute; right: calc(var(--q) * 1); width: calc(var(--q) * 28); letter-spacing: 0; height: 0; line-height: 0; text-align: center; color: rgba(232, 239, 244, 0.86); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6); }
+.stop { top: calc(var(--q) * (var(--s0) + var(--s1) * var(--p))); font-size: calc(var(--q) * 14); }
+.stop:last-of-type { font-size: max(11px, calc(var(--q) * 11)); }
+.end { top: calc(var(--q) * var(--s0)); }
+.end.last { top: calc(var(--q) * (var(--s0) + var(--s1))); }
+.thrust .end { left: 0; right: 0; width: auto; top: calc(var(--q) * 44); }
+.thrust .end.last { top: calc(var(--q) * 179); }
+.trim .end { width: calc(var(--q) * 20); right: calc(var(--q) * 1.5); }
+/* The one it stands at is lit from behind. */
+.stop.under { color: #fff; text-shadow: 0 0 calc(var(--q) * 5) rgba(255, 244, 214, 0.75); }
+.knob { position: absolute; left: 0; top: 0; background: center / 100% 100% no-repeat; transform: translateY(calc(var(--q) * (var(--s0) + var(--s1) * var(--v)))); will-change: transform; }
+.thrust .knob { width: calc(var(--q) * 60); height: calc(var(--q) * 58); margin-top: calc(var(--q) * -29); background-image: url("controls/thrust-lever.webp"); }
+.flaps .knob { left: calc(var(--q) * -6); width: calc(var(--q) * 46); height: calc(var(--q) * 46); margin-top: calc(var(--q) * -23); background-image: url("controls/flaps-lever.webp"); }
+.speedbrake .knob { left: calc(var(--q) * -6); width: calc(var(--q) * 46); height: calc(var(--q) * 38); margin-top: calc(var(--q) * -19); background-image: url("controls/speedbrake-lever.webp"); }
+.wheel { position: absolute; overflow: hidden; left: calc(var(--q) * 6); top: calc(var(--q) * 38); width: calc(var(--q) * 26); height: calc(var(--q) * 88); }
+.wheel i { display: block; height: 800%; background: url("controls/trim-wheel.webp") 0 0 / 100% 100%; will-change: transform; }
+.index { position: absolute; left: calc(var(--q) * 32); top: calc(var(--q) * -4); border: calc(var(--q) * 4) solid transparent; border-right: calc(var(--q) * 6) solid #fff; border-left: 0; transform: translateY(calc(var(--q) * (var(--s0) + var(--s1) * var(--v)))); }
 /* The words on the glass are about this one, and it goes there. */
-.called { box-shadow: 0 0 0 2.5px var(--amber); }
-.goal::after { content: ""; position: absolute; left: 0; right: 0; height: 3px; top: calc(var(--k) / 2 - 1.5px + var(--g) * (100% - var(--k))); background: var(--amber); }
-.stop.lit { color: var(--amber); font-weight: 800; line-height: 0; transform: translateY(calc(var(--k) * -0.2)); }
-.stop.lit::before { display: none; }
-.key { position: absolute; bottom: calc(var(--b) + 1vh); width: clamp(74px, 20vh, 100px); height: clamp(34px, 9.5vh, 46px); border-radius: 8px; background: rgba(6, 10, 14, 0.62); font-weight: 700; font-size: clamp(12px, 3.4vh, 15px); letter-spacing: 0.03em; }
-.key.brakes { left: calc(var(--l) + 18px + clamp(58px, 15vh, 84px) + 1.8rem); color: var(--dim); }
-.key.gear { right: calc(var(--r) + 18px + clamp(58px, 15vh, 84px) + 1.8rem); color: var(--dim); }
-.key.brakes[data-s="on"] { color: var(--red); }
-.key.gear[data-s="down"] { color: var(--green); }
-.key.gear[data-s="moving"] { color: var(--amber); }
+.called .face, .key.called { box-shadow: 0 0 0 2.5px var(--amber); }
+.called .face b, .key.called b { color: var(--amber); text-shadow: 0 0 calc(var(--q) * 6) rgba(255, 190, 70, 0.7); }
+.stop.lit { color: var(--amber); font-weight: 800; text-shadow: 0 0 calc(var(--q) * 6) rgba(255, 190, 70, 0.85); }
+.goal { position: absolute; display: none; left: 0; right: 0; height: 3px; margin-top: -1.5px; top: calc(var(--q) * (var(--s0) + var(--s1) * var(--g))); background: var(--amber); box-shadow: 0 0 calc(var(--q) * 5) rgba(255, 190, 70, 0.8); }
+.aimed .goal { display: block; }
+.flaps .goal { left: calc(var(--q) * 24); right: auto; width: calc(var(--q) * 8); }
+/* A lamp that says it, over the name. */
+.face em { position: absolute; display: none; left: calc(var(--q) * 4); right: calc(var(--q) * 4); top: calc(var(--q) * 5); padding: calc(var(--q) * 5) 0; border-radius: calc(var(--q) * 2.5); font-style: normal; line-height: 1.12; text-align: center; background: #2b0705; color: #ff7463; box-shadow: inset 0 0 0 1px #5d1a13, inset 0 0 calc(var(--q) * 9) rgba(255, 70, 50, 0.45); text-shadow: 0 0 calc(var(--q) * 5) rgba(255, 90, 70, 0.8); }
+.dead .face em { display: block; }
+.dead .face b, .dead .face small { visibility: hidden; }
+
+.key { position: absolute; bottom: var(--foot); pointer-events: auto; }
+.key.brakes { left: calc(var(--l) + 18px + var(--W) + 10px); width: var(--W); height: calc(var(--q) * 46); background-image: url("controls/brakes.webp"); }
+.key.brakes b { top: calc(var(--q) * 11); }
+.key.brakes u { position: absolute; left: 0; right: 0; top: calc(var(--q) * 25); text-decoration: none; font-size: calc(var(--q) * 13); color: rgba(255, 255, 255, 0.16); }
+.key.brakes[data-s="on"] u { color: var(--amber); text-shadow: 0 0 calc(var(--q) * 6) rgba(255, 190, 70, 0.85); }
+.key.gear { right: calc(var(--r) + 18px + var(--W) + 10px); width: calc(var(--q) * 46); height: calc(var(--q) * 88); background-image: url("controls/gear.webp"); }
+.key.gear b { top: calc(var(--q) * 10); }
+.key .lamp { position: absolute; left: calc(var(--q) * 28.4); width: calc(var(--q) * 7.2); height: calc(var(--q) * 7.2); border-radius: 50%; }
+.key .lamp:nth-of-type(1) { top: calc(var(--q) * 27.4); }
+.key .lamp:nth-of-type(2) { top: calc(var(--q) * 42.4); }
+.key .lamp:nth-of-type(3) { top: calc(var(--q) * 57.4); }
+.key[data-s="down"] .lamp { background: #5dff70; box-shadow: 0 0 calc(var(--q) * 6) rgba(80, 255, 110, 0.8); }
+.key[data-s="moving"] .lamp { background: var(--amber); box-shadow: 0 0 calc(var(--q) * 6) rgba(255, 190, 70, 0.8); }
+.key .tire { position: absolute; left: calc(var(--q) * -3); top: calc(var(--q) * 14); width: calc(var(--q) * 34); height: calc(var(--q) * 34); background: url("controls/gear-lever.webp") 0 0 / 100% 100%; transition: transform 0.25s; transform: translateY(calc(var(--q) * 40)); }
+.key[data-s="up"] .tire { transform: none; }
 .pad { position: absolute; inset: 0; touch-action: none; }
 .nub { position: fixed; left: -46px; top: -46px; width: 92px; height: 92px; border: 2px solid rgba(233, 238, 242, 0.5); border-radius: 50%; opacity: 0; }
 .nub.on { opacity: 1; }

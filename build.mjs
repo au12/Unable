@@ -31,7 +31,7 @@ const options = {
 };
 if (dev) writeFileSync(join(out, "still.html"), "<!doctype html><style>body{margin:0;background:#111}</style><canvas width=1280 height=590></canvas><script src=still.js></script>");
 
-const css = { ...options, entryPoints: { app: "src/style.css" } };
+const css = { ...options, entryPoints: { app: "src/style.css" }, external: ["controls/*"] };
 delete entries["app-style"];
 if (!serve) {
   await build(options);

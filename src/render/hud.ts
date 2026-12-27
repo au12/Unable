@@ -31,6 +31,8 @@ export interface HudState {
   landing: boolean;
   /** Where the wing lets go with these flaps, knots, 0 to hide. */
   stallKt: number;
+  /** She has touched the river. */
+  down: boolean;
   /** No numbers and no marks: only the horizon, the nose and the circle. */
   bare: boolean;
   /** Seen from behind the airplane. */
@@ -108,8 +110,9 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   cb = cam.u[2] < 0 ? -Math.sqrt(1 - sb * sb) : Math.sqrt(1 - sb * sb);
   dim = s.on;
   // The last feet belong to three numbers. The scales leave the glass to them, and to the river.
-  const low = s.landing || s.touch ? clamp((150 - s.ra) / 40, 0, 1) : 0;
-  const plate = s.bare ? 0 : s.touch ? 1 : low;
+  const low = s.landing || s.touch ? clamp((150 - s.ra) / 25, 0, 1) : 0;
+  // The plate is there first, so that nobody has to look for a number in between.
+  const plate = s.bare ? 0 : s.touch ? 1 : s.landing ? clamp((162 - s.ra) / 12, 0, 1) : 0;
   const scales = s.bare || s.touch ? 0 : 1 - low;
   const half = spread(w, k, s.edge);
 
@@ -123,7 +126,8 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
     py = clamp(at.y, cy - 125 * k, cy + (165 + (PLATE.y0 - 11 - 165) * plate) * k);
     aside = px - at.x;
   }
-  if (Math.abs(s.on) > 0.01) {
+  // Once she is down only the numbers she came with stay, and then nothing.
+  if (s.on > 0.01 && !s.touch && !s.down) {
     horizon(L, cam, s, w, h, k, half, low, scales, px, py);
     if (!s.chase) {
       if (scales > 0.01) ladder(L, cam, s, w, h, k, half, scales * (s.to === null ? 1 : 0.6));
@@ -132,7 +136,7 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
     if (flying) circle(L, cam, s, w, h, k, px, py, aside, time);
     if (scales > 0.01) tapes(L, s, cx, cy, k, half, scales, time);
   }
-  if (plate > 0.01) numbers(L, s, cx, cy, k, plate);
+  if (plate > 0.01 && (s.touch || !s.down)) numbers(L, s, cx, cy, k, plate);
 }
 
 /** The horizon where it really is, with the headings on it: there is no other compass. */
@@ -345,8 +349,12 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
       L.line(x + 9 * k, y + 5 * k, x, y);
     }
     // A bare number would be one more number. This one is an order.
+    ink(L, DARK, 0.5 * a);
+    L.plate(lx + (s.landing ? 4 : 9) * k, ty + 17 * k, (s.landing ? 73 : 58) * k, 20 * k, 4 * k);
+    ink(L, WHITE, a);
     const word = !s.landing ? "" : goal === 120 ? "UNDER" : "HOLD";
-    L.num(goal, lx + (s.landing ? 73 : 55) * k, ty + 27 * k, 11.5 * k, 1);
+    pen(L, 1.8, k);
+    L.num(goal, lx + (s.landing ? 73 : 53) * k, ty + 27 * k, 11.5 * k, 1);
     pen(L, 1.4, k);
     L.text(word, lx + 38 * k, ty + 27.6 * k, 7 * k, 1);
   }
@@ -366,6 +374,8 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
   if (!s.airborne) return;
   const v = Math.round(s.fpm / 50) * 50;
   const y = ty + 27 * k;
+  ink(L, DARK, 0.5 * a);
+  L.plate(rx - 83 * k, ty + 17 * k, 74 * k, 20 * k, 4 * k);
   pen(L, 1.8, k);
   ink(L, GREEN, a);
   L.num(Math.abs(v), rx - 12 * k, y, 11.5 * k, 1);

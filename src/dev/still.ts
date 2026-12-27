@@ -69,7 +69,7 @@ async function go() {
       lines.begin();
       const hoops: Hoop[] = Array.from({ length: 12 }, (_, i) => ({ x: x + Math.sin(heading * DEG) * (300 + i * 350), y: y + Math.cos(heading * DEG) * (300 + i * 350), z: z - i * 14, heading: heading * DEG, s: 0 }));
       drawHoops(lines, cam, hoops, 0, canvas.width, canvas.height, 1);
-      drawHud(lines, cam, { kt: 126, trend: -1, gsKt: 124, want: 700, ft: z / 0.3048, ra: z / 0.3048 - 11, fpm: -740, pitch: (pitch + 6) * DEG, bank: bank * DEG, heading: heading * DEG, track: (heading - 3) * DEG, gamma: -3.4 * DEG, to: (heading + 12) * DEG, margin: 5, airborne: true, landing: true, edge: 0, stallKt: 118, bare: false, chase: false, on: 1, touch: null }, canvas.width, canvas.height, time);
+      drawHud(lines, cam, { kt: 126, trend: -1, gsKt: 124, want: 700, ft: z / 0.3048, ra: z / 0.3048 - 11, fpm: -740, pitch: (pitch + 6) * DEG, bank: bank * DEG, heading: heading * DEG, track: (heading - 3) * DEG, gamma: -3.4 * DEG, to: (heading + 12) * DEG, margin: 5, airborne: true, landing: true, edge: 0, stallKt: 118, down: false, bare: false, chase: false, on: 1, touch: null }, canvas.width, canvas.height, time);
       lines.flush(canvas.width, canvas.height);
     }
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));

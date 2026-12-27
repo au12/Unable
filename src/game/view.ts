@@ -114,7 +114,7 @@ export class View {
     return this.splash.washed;
   }
   private readonly rescue = FERRIES.map(() => ({ x: 0, y: 0, h: 0, on: false }));
-  private readonly hudState: HudState = { kt: 0, trend: 0, gsKt: 0, ft: 0, ra: 0, fpm: 0, want: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, landing: false, stallKt: 0, bare: false, chase: false, on: 1, edge: 0, touch: null };
+  private readonly hudState: HudState = { kt: 0, trend: 0, gsKt: 0, ft: 0, ra: 0, fpm: 0, want: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, landing: false, stallKt: 0, down: false, bare: false, chase: false, on: 1, edge: 0, touch: null };
   private fpm = 0;
   /** Knots a second, and the knots it was last taken from. */
   /** 1 in the last feet over the river, 0 above. */
@@ -660,6 +660,7 @@ export class View {
       s.airborne = a.airborne && !a.onGround;
       s.landing = s.airborne && f.struck;
       s.stallKt = a.vls / 1.23;
+      s.down = !!a.touchdown;
       s.bare = this.bare;
       s.chase = !seat;
       s.on = on;
