@@ -8,7 +8,7 @@ import type { Cockpit } from "../story/cockpit.ts";
 import { TOTAL_S } from "../story/track.ts";
 import { button, el, put, show } from "./dom.ts";
 import { AT, disc, height, homeLine, medalOf, TOP_FT } from "./line.ts";
-import { amount, fillResults, goal, short, type After, type Outcome } from "./results.ts";
+import { aim, amount, fillResults, goal, short, type After, type Outcome } from "./results.ts";
 import { Slider } from "./slider.ts";
 
 export interface Hooks extends After {
@@ -49,17 +49,20 @@ const NOTHING: Say = { text: "" };
 /** Longer lines are turned over like pages, as in a film. */
 const PAGE = 84;
 const PAGE_LOW = 46;
+/** Pages of about the same length, turned after a sentence or a comma if there is one near. */
 export function pages(s: string, most: number): string[] {
   const o: string[] = [];
-  while (s.length > most) {
-    const head = s.slice(0, most + 1);
-    // Best after a sentence, then after a comma, then between two words.
-    let k = Math.max(head.lastIndexOf(". "), head.lastIndexOf("? "));
-    if (k < most * 0.35) k = head.lastIndexOf(", ");
-    if (k < most * 0.35) k = head.lastIndexOf(" ") - 1;
-    if (k < 1) k = most - 1;
-    o.push(s.slice(0, k + 1).trim());
-    s = s.slice(k + 1).trim();
+  for (let n = Math.ceil(s.length / most); s.length > most; n = Math.max(2, Math.ceil(s.length / most))) {
+    const ideal = s.length / n;
+    let best = most;
+    let cost = 1e9;
+    for (let k = 1; k <= most && k < s.length; k++) {
+      if (s[k] !== " ") continue;
+      const c = Math.abs(k - ideal) - (/[.?]/.test(s[k - 1]) ? 14 : s[k - 1] === "," ? 9 : 0);
+      if (c < cost) [cost, best] = [c, k];
+    }
+    o.push(s.slice(0, best).trim());
+    s = s.slice(best).trim();
   }
   return s ? [...o, s] : o;
 }
@@ -84,6 +87,9 @@ export class Ui {
   private readonly tipLine: HTMLElement;
   private readonly tipBar: HTMLElement;
   private readonly tipFill: HTMLElement;
+  private readonly counted: HTMLElement;
+  private readonly countNow: HTMLElement;
+  private readonly countGoal: HTMLElement;
   private readonly home: HTMLElement;
   private readonly story: HTMLElement;
   private readonly keys: HTMLElement;
@@ -128,9 +134,9 @@ export class Ui {
   constructor(root: HTMLElement, h: Hooks) {
     this.root = root;
     this.h = h;
-    this.trim = new Slider({ name: "TRIM", full: "Trim", up: true, cls: "left top", onMove: (v) => h.trim(v * 2 - 1) });
+    this.trim = new Slider({ name: "TRIM", full: "Trim", up: true, middle: true, value: (v) => (Math.abs(v - 0.5) < 0.005 ? "0" : `${v > 0.5 ? "+" : "\u2212"}${Math.abs(v * 20 - 10).toFixed(1)}`), cls: "left top", onMove: (v) => h.trim(v * 2 - 1) });
     this.trim.set(0.5);
-    this.throttle = new Slider({ name: "THRUST", full: "Thrust", dead: "NO THRUST", up: true, cls: "left low", onMove: (v) => h.throttle(v) });
+    this.throttle = new Slider({ name: "THRUST", full: "Thrust", value: (v) => String(Math.round(v * 100)), dead: "NO THRUST", up: true, cls: "left low", onMove: (v) => h.throttle(v) });
     this.speedbrake = new Slider({ name: "SPEED BRAKE", full: "Speed brake", up: false, cls: "right top", onMove: (v) => h.speedbrake(v) });
     this.flaps = new Slider({ name: "FLAPS", full: "Flaps", up: false, stops: 4, labels: FLAPS, cls: "right low", onMove: (i) => h.flaps(i), onStop: () => h.tick() });
     this.gear = button("key gear", "Landing gear", () => h.gear(), "GEAR");
@@ -150,6 +156,7 @@ export class Ui {
     this.tipFill = el("i");
     this.tipBar = el("div", "fill", this.tipFill);
     this.tip = el("div", "tip off", el("div", "said", this.tipLine, this.tipBar));
+    this.counted = el("div", "count off", (this.countNow = el("b")), (this.countGoal = el("span")));
 
     // The first screen: a picture, a line, and one place to go.
     this.story = el("p", "story");
@@ -202,7 +209,7 @@ export class Ui {
     this.bar = el("i");
     this.loadNote = el("p", "", "January 15, 2009, 3:24 in the afternoon.");
     this.loading = el("div", "loading", el("h1", "", "Unable"), this.loadNote, el("div", "bar", this.bar));
-    root.append(this.night, this.orbiting, this.levers, this.tip, this.caption, this.skip, this.pauseButton, this.viewButton, this.home, this.tests, this.results, this.watchBar, this.paused, this.loading);
+    root.append(this.night, this.orbiting, this.levers, this.tip, this.counted, this.caption, this.skip, this.pauseButton, this.viewButton, this.home, this.tests, this.results, this.watchBar, this.paused, this.loading);
     this.orbitPad();
   }
 
@@ -262,7 +269,7 @@ export class Ui {
     const row = (c: Challenge) => {
       const v = this.mine(c);
       const m = medal(c, v);
-      const to = goal(c, m).replace(" at", "") || "Gold";
+      const to = m === "gold" ? "Gold" : aim(c, m);
       const plain = c.rule.replaceAll("|", "");
       return button("test", `${c.name}. ${plain}. ${v === null ? "No medal yet" : `Best ${amount(v)} ${c.unit}`}. ${to}`, () => this.h.challenge(c), disc(m), el("span", "words", el("b", "", c.name), el("small", "", plain)), el("span", "num", v !== null && el("b", "", short(c, v)), el("small", "", to)));
     };
@@ -278,6 +285,7 @@ export class Ui {
     this.showPaused(false);
     this.say(null);
     this.coach(NOTHING);
+    this.count(null, null);
     this.low = false;
     this.caption.classList.remove("low");
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -314,6 +322,7 @@ export class Ui {
     show(this.levers, false);
     show(this.viewButton, false);
     this.coach(NOTHING);
+    this.count(null, null);
   }
   /** Black. The radio goes on. */
   black(on: boolean) {
@@ -441,6 +450,16 @@ export class Ui {
     else if (Math.abs(fill - this.filled) < 0.004) return;
     if (fill >= 0) this.tipFill.style.transform = `scaleX(${fill.toFixed(3)})`;
     this.filled = fill;
+  }
+
+  /** What a challenge has counted so far, and the next medal. */
+  count(c: Challenge | null, v: number | null) {
+    show(this.counted, !!c && v !== null);
+    if (!c || v === null) return;
+    const m = medal(c, v);
+    put(this.countNow, short(c, v));
+    put(this.countGoal, goal(c, m).toLowerCase() || "gold");
+    this.counted.dataset.m = m ?? "";
   }
 
   /**

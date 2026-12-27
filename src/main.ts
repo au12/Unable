@@ -746,7 +746,7 @@ class Game {
       rec = enter(this.book, page(f.start, this.settings.law), rank, s && d ? { points: s.points, kt: d.kt, fpm: d.fpm } : null);
     }
     const flown = Object.entries(this.book).some(([k, r]) => !k.startsWith("river") && r.tries > 0);
-    this.out = { f, s, rec, wreck, track: this.track, challenge: won, offer: !c && f.start === "river" && f.ending === "water" && !flown };
+    this.out = { f, s, rec, wreck, track: this.track, challenge: won, offer: !c && f.start === "river" && f.ending === "water" && !wreck && !flown };
   }
 
   /** The headline, over the picture of her sliding. */
@@ -895,6 +895,7 @@ class Game {
       this.callouts(dt);
       ui.sync(f);
       this.teach();
+      if (this.challenge?.counts === "skim") ui.count(this.challenge, f.ending || f.over ? null : f.value);
       // The geese are not to be missed.
       if (view.chasing && f.radio.strikeIn !== null && !f.struck && f.radio.strikeIn < 3) view.chase(false);
       if (f.t - this.marked > 0.8 || this.track.length === 0) {

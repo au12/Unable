@@ -83,10 +83,9 @@ export function mileView(tail: readonly (readonly number[])[]) {
   return s;
 }
 
-/** Gold is 1, as on a podium, so nobody has to tell the colors apart. */
-export const PLACE = { gold: 1, silver: 2, bronze: 3 } as const;
+/** With its letter, so nobody has to tell the colors apart. */
 export function disc(m: Medal, big = false) {
-  const e = el("i", `medal ${m ?? "none"}${big ? " huge" : ""}`, m ? String(PLACE[m]) : "");
+  const e = el("i", `medal ${m ?? "none"}${big ? " huge" : ""}`, m ? m[0].toUpperCase() : "");
   e.setAttribute("role", "img");
   e.setAttribute("aria-label", m ?? "no medal yet");
   return e;

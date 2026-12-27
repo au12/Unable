@@ -39,6 +39,8 @@ export const short = (c: Challenge, v: number) => `${amount(v)}${c.unit === "sec
 export function goal(c: Challenge, m: Medal): string {
   return m === "gold" ? "" : `${m === "silver" ? "Gold" : m === "bronze" ? "Silver" : "Bronze"} at ${short(c, c.medals[m === "silver" ? 2 : m === "bronze" ? 1 : 0])}`;
 }
+/** The same for a list: "8 s for silver". */
+export const aim = (c: Challenge, m: Medal) => (m === "silver" ? `${short(c, c.medals[2])} for gold` : m === "bronze" ? `${short(c, c.medals[1])} for silver` : `${short(c, c.medals[0])} for bronze`);
 /** Against the real one, in one line. */
 export const against = (kt: number, fpm: number) => (fpm < REAL_LANDING.fpm ? (kt < REAL_LANDING.kt ? "Softer and slower than the real one." : "Softer than the real one.") : kt < REAL_LANDING.kt ? "Slower than the real one." : "");
 const crashAdvice = (f: Flight) =>
@@ -59,7 +61,7 @@ export function fillResults(r: HTMLElement, o: Outcome, h: After, note: string) 
   if (own) prize(r, challenge, f);
   else if (water) landing(r, o, s, d);
   else {
-    r.append(el("h2", "", soon ? "TOO SOON" : f.ending === "runway" ? "BACK" : "CRASH"), el("p", "verdict", verdict(f.ending!, s, f.struck)));
+    r.append(el("h2", "", soon ? "TOO SOON" : f.ending === "runway" ? "BACK" : "CRASH"), el("p", "verdict wide", verdict(f.ending!, s, f.struck)));
     r.append(el("section", "wayline", crashLine(o.track, END[f.ending!])));
     r.append(next("", soon ? "Climb away and follow the hoops. The birds come after about six miles." : f.ending === "runway" ? `You touched down at ${d ? d.kt.toFixed(0) : "?"} knots, ${Math.round(f.since)} seconds after the birds.` : crashAdvice(f)));
   }
@@ -132,10 +134,11 @@ function prize(r: HTMLElement, x: NonNullable<Outcome["challenge"]>, f: Flight) 
   const v = f.value;
   const g = goal(c, m);
   r.append(
-    el("h2", "", c.name),
+    ...[el("h2", "", c.name),
     el("p", "verdict", f.over),
-    el("section", "prize", disc(m, true), el("div", "", el("strong", "", v === null ? "\u2013" : amount(v)), el("span", "", v === null ? "" : c.unit)), el("p", "", x.had === null ? "" : x.best ? "Your best yet." : `Best ${short(c, x.had)}`)),
-    next("", g ? `${g}.${v === null ? "" : ` You: ${short(c, v)}.`}` : "Gold. There is nothing above it."),
+    el("section", "prize", disc(m, true), el("div", "", el("strong", "", v === null ? "\u2013" : amount(v)), el("span", "", dots(v !== null && c.unit, m && cap(m)))), el("p", "", x.had === null ? "" : x.best ? "Your best yet." : `Best ${short(c, x.had)}`)),
+    g ? next("", `${g}.${v === null ? "" : ` You: ${short(c, v)}.`}`) : "",
+    ].filter((n): n is HTMLElement => !!n),
   );
 }
 
