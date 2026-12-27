@@ -236,8 +236,10 @@ test("a crash is black, and a tap goes on", async () => {
   await skip(p, "unable.flight.ending", 3000);
   ok(["building", "land"].includes(await p.evaluate("unable.flight.ending")), "it didn't hit anything");
   await until(p, "it isn't black", "!document.querySelector('.night').classList.contains('off')", 3000);
+  await until(p, "Again doesn't come", "getComputedStyle(document.querySelector('.night .go')).visibility === 'visible'", 6000);
   await p.touchscreen.tap(422, 200);
   await until(p, "a tap didn't go on", "unable.state === 'results'", 3000);
+  ok(await p.evaluate("document.querySelector('.night .go').classList.contains('off')"), "there are two buttons for Again");
   ok((await p.evaluate("document.querySelector('.results .crashline .mine').getAttribute('d').length")) > 10, "the line doesn't say where it ended");
   ok(!/Look around|Share/.test(await p.evaluate("document.querySelector('.results').innerText")), "there is nothing to look at after that");
   await laidOut(p, "crash results");

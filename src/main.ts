@@ -299,7 +299,8 @@ class Game {
     this.tape.clear();
     this.score = null;
     this.hints = new Hints();
-    this.who.passed = Object.values(this.book).some((r) => (r.counts.good ?? 0) + (r.counts.perfect ?? 0) > 0);
+    // Of this start alone: a GOOD at the river says nothing about finding it from LaGuardia.
+    this.who.passed = Object.entries(this.book).some(([k, r]) => k.startsWith(start) && (r.counts.good ?? 0) + (r.counts.perfect ?? 0) > 0);
     this.said = 0;
     this.called.clear();
     this.warned = 0;

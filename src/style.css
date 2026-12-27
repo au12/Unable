@@ -222,6 +222,8 @@ h1, h2, p { margin: 0; }
 .results.early h2 { text-shadow: 0 1px 1.2rem rgba(8, 14, 20, 0.7); }
 .skip { inset: 0; cursor: pointer; touch-action: none; }
 .night { inset: 0; background: #04070a; touch-action: none; }
+.night .go { animation: rise 0.4s 1.5s both; }
+@keyframes rise { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
 
 .paused { inset: 0; background: linear-gradient(0deg, rgba(8, 13, 18, 0.86), rgba(8, 13, 18, 0.56) 40%); }
 .paused > * { position: absolute; }

@@ -2,6 +2,7 @@ import { CHALLENGES, medal, type Challenge } from "../game/challenges.ts";
 import type { Flight, Start } from "../game/flight.ts";
 import type { Say } from "../game/hints.ts";
 import { page, type Book, type Medals, type Settings } from "../game/settings.ts";
+import { RANK_NAME, rankOf } from "../game/score.ts";
 import { FT } from "../sim/math.ts";
 import type { Call } from "../story/calls.ts";
 import type { Cockpit } from "../story/cockpit.ts";
@@ -118,6 +119,7 @@ export class Ui {
   private readonly viewButton: HTMLElement;
   private readonly skip: HTMLElement;
   private readonly night: HTMLElement;
+  private readonly rise: HTMLElement;
   private readonly watchBar: HTMLElement;
   readonly orbiting: HTMLElement;
   private captions = true;
@@ -225,6 +227,9 @@ export class Ui {
     this.skip.addEventListener("click", () => h.finish());
     this.night = el("div", "night off");
     this.night.addEventListener("click", () => h.finish());
+    // Whoever wants to go again needn't hear him out.
+    this.rise = button("go rise", "Again", () => h.retry(), el("b", "", "Again"));
+    this.night.append(this.rise);
 
     this.bar = el("i");
     this.loadNote = el("p", "", "January 15, 2009, 3:24 in the afternoon.");
@@ -256,8 +261,10 @@ export class Ui {
     this.captions = s.captions;
     this.allLevers = s.allLevers;
     const flown = Object.values(book).some((r) => r.tries > 0);
+    const top = book[page(start, s.law)]?.best?.points ?? 0;
+    const next = rankOf(top) === "good";
     this.story.innerHTML = "";
-    this.story.append(el("span", "", "January 15, 2009, 3:24 in the afternoon."), "Geese stop both engines.", el("br"), flown ? "Put it in the Hudson." : "Land it on the river.");
+    this.story.append(el("span", "", "January 15, 2009, 3:24 in the afternoon."), "Geese stop both engines.", el("br"), next ? "Next: PERFECT, 95." : flown ? "Put it in the Hudson." : "Land it on the river.");
     put(this.how, how);
     put(this.keys, keys);
     STARTS.forEach((x, i) => {
@@ -269,7 +276,7 @@ export class Ui {
       b.setAttribute("aria-pressed", String(on));
       b.setAttribute("aria-label", `${x.name}, ${x.note.toLowerCase()}${best >= 10 ? `, best ${best}` : ""}${m ? `, ${m}` : ""}`);
       b.innerHTML = "";
-      b.append(el("i", "dot"), el("b", "", x.name, m && disc(m)), el("small", "", best >= 10 ? `Best ${best}` : x.note));
+      b.append(el("i", "dot"), el("b", "", x.name, m && disc(m)), el("small", "", best >= 10 ? `${RANK_NAME[rankOf(best)]} ${best}` : x.note));
     });
     let n = 0;
     for (const c of CHALLENGES) if (this.mine(c) !== null && medal(c, this.mine(c))) n++;
@@ -351,6 +358,7 @@ export class Ui {
   /** Black. The radio goes on. */
   black(on: boolean) {
     show(this.night, on);
+    show(this.rise, on);
   }
 
   /** Follow the airplane. */
@@ -516,6 +524,7 @@ export class Ui {
       const c = o.challenge;
       fillResults(r, o, this.h, c ? c.c.name : STARTS.find((x) => x.id === o.f.start)!.note);
       r.classList.toggle("black", o.wreck);
+      show(this.rise, false);
       show(r, true);
     } else if (early) return;
     r.classList.toggle("early", early);
