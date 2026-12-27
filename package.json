@@ -1,0 +1,19 @@
+{
+  "name": "unable",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Both engines are gone and the Hudson is right there. A flight simulator of one five-minute flight, with the real radio.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --serve",
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/run.mjs",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0"
+  }
+}
