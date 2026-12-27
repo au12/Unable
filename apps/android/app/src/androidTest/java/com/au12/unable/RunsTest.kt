@@ -147,11 +147,12 @@ class RunsTest {
 
     private fun labeled(name: String) = "[...document.querySelectorAll('button, [role=slider], [role=switch]')].find((e) => (e.getAttribute('aria-label') || e.textContent).trim().startsWith('$name') && e.getClientRects().length)"
 
-    /** One tap anywhere starts the flight. A machine that has just started may miss the first. */
+    /** From the runway, with one tap on Fly. A machine that has just started may miss the first. */
     private fun start(w: WebView) {
-        val p = glass(w, js(w, "return innerWidth").toFloat() * 0.5f, js(w, "return innerHeight").toFloat() * 0.86f)
+        tap(w, labeled("Runway"))
+        until("the runway wasn't picked") { yes(w, "unable.flight.start === 'runway'") }
         until("a tap didn't start the flight", 40) {
-            if (yes(w, "unable.state === 'ready'")) fingers(p to p)
+            if (yes(w, "unable.state === 'ready'")) tap(w, labeled("Fly"))
             SystemClock.sleep(500)
             yes(w, "unable.state === 'flying'")
         }
@@ -185,13 +186,12 @@ class RunsTest {
         up(w)
         start(w)
         until("there is no sound", 20) { yes(w, "unable.sound.ctx && unable.sound.ctx.state === 'running'") }
-        val (x, y, dx, dy) = box(w, labeled("Throttle"))
+        val (x, y, dx, dy) = box(w, labeled("Thrust"))
         fingers(glass(w, x + dx / 2, y + dy * 0.9f) to glass(w, x + dx / 2, y + dy * 0.02f), steps = 24)
-        until("the throttle didn't follow the finger") { js(w, "return unable.flight.c.throttle").toFloat() > 0.9f }
+        until("the thrust lever didn't follow the finger") { js(w, "return unable.flight.c.throttle").toFloat() > 0.9f }
         val f = box(w, labeled("Flaps"))
-        fingers(glass(w, f[0] + f[2] / 2, f[1] + f[3] * 0.1f) to glass(w, f[0] + f[2] / 2, f[1] + f[3] * 0.5f), steps = 24)
-        until("the flaps didn't follow the finger") { js(w, "return unable.flight.c.flaps").toFloat() >= 1f }
-        tap(w, labeled("Brakes"))
+        fingers(glass(w, f[0] + f[2] / 2, f[1] + f[3] * 0.5f) to glass(w, f[0] + f[2] / 2, f[1] + f[3] * 0.75f), steps = 24)
+        until("the flaps didn't follow the finger") { js(w, "return unable.flight.c.flaps").toFloat() >= 3f }
         until("it doesn't roll", 60) { js(w, "return unable.flight.a.gs").toFloat() > 5f }
         picture("02-rolling")
         say("frames a second: ${js(w, "return unable.quality.fps.toFixed(1) + ' at ' + unable.canvas.width + ' by ' + unable.canvas.height")}")
@@ -237,7 +237,7 @@ class RunsTest {
         until("Settings didn't open") { yes(w, "document.querySelector('.settings')") }
         SystemClock.sleep(600)
         picture("04-settings")
-        js(w, "[...document.querySelectorAll('.settings .row')].find((e) => /Help and support/.test(e.textContent)).click(); return 1")
+        js(w, "[...document.querySelectorAll('.settings button')].find((e) => e.getAttribute('aria-label') === 'Help').click(); return 1")
         until("no self-check") { yes(w, "/All 196 pieces/.test(document.querySelector('.settings').textContent)") }
         picture("05-check")
         js(w, "[...document.querySelectorAll('.settings button')].find((e) => /report/i.test(e.textContent)).click(); return 1")
