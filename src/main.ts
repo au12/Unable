@@ -693,12 +693,13 @@ class Game {
     return this.ruled;
   }
   private hints = new Hints();
-  private readonly who: Learner = { touch: false, way: "tilt", tookOff: false, passed: false };
+  private readonly who: Learner = { touch: false, way: "tilt", tookOff: false, passed: false, hoops: true };
   private teach() {
     const { who, hints, settings } = this;
     who.touch = coarse();
     who.way = this.input.way;
     who.tookOff = settings.tookOff;
+    who.hoops = this.view.hoops;
     this.ui.coach(this.flight.t < 3 && this.challenge ? this.rule() : hints.say(this.flight, who));
     // One of them at a time says where to turn.
     this.view.sided = this.ui.sided;

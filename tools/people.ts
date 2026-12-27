@@ -69,6 +69,8 @@ const NORMAL: Hands = { delay: 0.25, lag: 0.09, wrist: 8, tremor: 0.45, sloppy: 
 /** Found by trying: what somebody settles on after some hundred landings. */
 const PRACTICED: Habits = { nose: 3.69, swing: 0.8, hold: 0.26, marker: 0.26, gap: 0.85, lead: 0.86 };
 const STICK = 26;
+/** Tries out marks that go out at some height: MARKS_TO=20 node tools/people.ts */
+const MARKS_TO = Number(process.env.MARKS_TO ?? 0);
 const STICK_ROLL = STICK * 1.25;
 
 /** One of many: a body and habits of their own, within a factor of two or so of what works. */
@@ -183,7 +185,7 @@ class Person {
     wrong[2] = this.wander(wrong[2], h.eye, 0.6, dt);
     const nose = s.theta / DEG + wrong[0];
     // Two marks beside the circle are easier to judge than a horizon some way above it.
-    const beside = this.marks && f.struck && s.ft < CUE_FROM;
+    const beside = this.marks && f.struck && s.ft < CUE_FROM && s.ft > MARKS_TO;
     const mark = s.gamma / DEG + wrong[1] * (beside ? 0.4 : 1);
     const bank = s.phi / DEG + wrong[2];
     if (t >= this.next) {
@@ -222,6 +224,7 @@ class Person {
       go = wait ? this.bias - 0.2 : /Now down/.test(read) ? Math.min(p.glide, -3) + this.bias : p.glide + this.bias;
       // The marks are where the circle belongs. How well somebody keeps it there is a matter of eye and hand.
       if (beside && t > this.seenAt + this.readsIn) go = s.mark + this.bias * 0.3;
+      else if (s.ft <= MARKS_TO) this.leveling = true;
       // Without them it is the heights read aloud: at a hundred feet it is time.
       else if (!this.marks && s.ft < 100) this.leveling = true;
       if (s.ft > CUE_FROM) this.seenAt = t;
@@ -285,7 +288,7 @@ function crowd(name: string, n: number, start: Start, who: (i: number) => [Hands
     const hints = new Hints();
     let over = false;
     while (!f.ending && f.t < 520) {
-      me.step(f, 1 / 60, hints.say(f, { touch: true, way: "tilt", tookOff: false, passed: false }).text.replaceAll("|", ""));
+      me.step(f, 1 / 60, hints.say(f, { touch: true, way: "tilt", tookOff: false, passed: false, hoops: true }).text.replaceAll("|", ""));
       f.update(1 / 60);
       if (!over && f.struck && f.a.y < GWB.y && Math.abs(f.a.x - GWB.x) < 1500) {
         over = true;
@@ -325,7 +328,7 @@ function medals(n: number) {
         me.fixed = !!is.lock?.flaps;
         const hints = new Hints();
         while (!f.ending && !f.over && f.t < 130) {
-          me.step(f, 1 / 60, hints.say(f, { touch: true, way: "tilt", tookOff: false, passed: false }).text.replaceAll("|", ""));
+          me.step(f, 1 / 60, hints.say(f, { touch: true, way: "tilt", tookOff: false, passed: false, hoops: true }).text.replaceAll("|", ""));
           f.update(1 / 60);
         }
         got[medal(is, f.value) ?? "none"]++;

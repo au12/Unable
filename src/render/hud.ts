@@ -1,4 +1,5 @@
-import { slope } from "../game/cue.ts";
+import { lies, slope } from "../game/cue.ts";
+import { shown } from "../game/score.ts";
 import { clamp, DEG } from "../sim/math.ts";
 import type { Camera } from "./camera.ts";
 import type { Lines } from "./lines.ts";
@@ -29,6 +30,8 @@ export interface HudState {
   airborne: boolean;
   /** In the air with the birds behind it: what counts now is the river. */
   landing: boolean;
+  /** The speed asked for now: to rotate, to glide, to stay under at the touch. Knots, 0 for none. */
+  goal: number;
   /** Where the wing lets go with these flaps, knots, 0 to hide. */
   stallKt: number;
   /** No numbers and no marks: only the horizon, the nose and the circle. */
@@ -253,7 +256,10 @@ function circle(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: num
   const marks = s.landing && !s.bare ? clamp((170 - s.ra) / 20, 0, 1) : 0;
   let c = GREEN;
   if (marks > 0.02) {
-    if (marks > 0.5) c = -s.fpm > Math.max(250, s.want * 1.35) ? AMBER : -s.fpm < s.want - Math.max(70, s.want / 3) ? WHITE : GREEN;
+    if (marks > 0.5) {
+      const l = lies(s.ra, s.kt, -s.fpm);
+      c = l > 0 ? AMBER : l < 0 ? WHITE : GREEN;
+    }
     const line = marks * clamp((58 - s.ra) / 14, 0, 1);
     if (line > 0.02 && spot(cam, s.track, -slope(250, s.gsKt) * DEG, w, h)) {
       const mx = at.x + aside;
@@ -332,7 +338,7 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
     slow = s.kt < s.stallKt * 1.02 || s.margin < 0.8 ? 2 : s.kt < s.stallKt * 1.1 || s.margin < 2.5 ? 1 : 0;
   }
   // The speed asked for: to rotate, to glide, to touch.
-  const goal = s.landing ? (s.ra < 600 ? 120 : 200) : s.airborne ? 0 : 140;
+  const { goal } = s;
   if (goal) {
     const y = ty - (goal - s.kt) * PER_KT * k;
     pen(L, 1.9, k);
@@ -430,12 +436,12 @@ function numbers(L: Lines, s: HudState, cx: number, cy: number, k: number, a: nu
   const slow = !t && s.airborne && s.ra > 15 && s.kt < s.stallKt * 1.02;
   pen(L, 3, k);
   ink(L, slow ? RED : river && (t || s.ra < 15) ? (kt < 120 ? GREEN : AMBER) : WHITE, a);
-  L.num(kt, cx - 97 * k, y, 23 * k, 0);
+  L.num(shown(kt, 120), cx - 97 * k, y, 23 * k, 0);
   ink(L, WHITE, a);
   L.num(t ? 0 : s.landing ? s.ra : s.ft > 1000 ? Math.round(s.ft / 10) * 10 : s.ft, cx + 97 * k, y, 23 * k, 0);
   pen(L, 3.6, k);
   ink(L, !river ? WHITE : up ? AMBER : down < 250 ? GREEN : t || (s.ra < 170 && down > s.want * 1.35) ? AMBER : WHITE, a);
-  const sink = t ? down : Math.round(Math.abs(down) / 10) * 10;
+  const sink = shown(Math.abs(down), 250, t ? 1 : 10);
   L.num(sink, cx, y, (sink < 1000 ? 30 : 25) * k, 0);
   pen(L, 1.4, k);
   ink(L, WHITE, 0.85 * a);

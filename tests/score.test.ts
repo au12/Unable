@@ -1,4 +1,4 @@
-import { coach, grade, verdict, REAL_LANDING } from "../src/game/score.ts";
+import { advice, coach, grade, verdict, REAL_LANDING } from "../src/game/score.ts";
 import type { Touchdown } from "../src/sim/airplane.ts";
 import { near, ok, test } from "./kit.ts";
 
@@ -46,5 +46,7 @@ test("advice fits what went wrong", () => {
   ok(/climbed 20 feet/.test(say(td(108, 1250), tail([150, 135, 124, 112, 108], [90, 48, 22, 42, 0]))), "climbing twenty feet at the end is what killed it");
   ok(/More flap/.test(say({ ...td(116, 200, 18), flaps: 2 }, [])) && !/More flap/.test(say({ ...td(116, 200, 18), flaps: 4 }, [])) && !/More flap/.test(coach(grade(td(116, 200, 18)), td(116, 200, 18), [], true)), "more flap, when there was none to be had");
   ok(/tail/.test(verdict("water", grade(td(110, 200, 21)))) && /digs/.test(verdict("water", grade(td(118, 200, 2)))), "a tail strike and a nose that digs in are two things");
+  ok(/ran out at 40 feet/.test(say(td(110, 900), tail([150, 135, 124, 122, 110], [90, 50, 44, 40, 0]).map((p, i) => (i === 1 ? [p[0], 49, p[2], p[3], p[4]] : p)))), "135 knots at fifty feet was enough. It was held off too high");
+  ok(/cables/.test(advice("bridge", { counts: "bridge" } as never)) && /200 knots/.test(advice("bridge")), "advice for another flight");
   ok(/climbed 60 feet/.test(say(td(110, 900), tail([150, 140, 125, 110], [20, 80, 60, 0]))), say(td(110, 900), tail([150, 140, 125, 110], [20, 80, 60, 0])));
 });
