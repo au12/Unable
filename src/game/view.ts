@@ -516,7 +516,10 @@ export class View {
         eye.a = from.a + wrapPi(eye.a - from.a) * k;
         eye.r = lerp(from.r, eye.r, k);
         eye.z = lerp(from.z, eye.z, k);
-        eye.yaw = from.yaw + wrapPi(eye.yaw - from.yaw) * k;
+        // On the way she stays in the picture: outside, the eye turns to her before it has got where it is going.
+        const yaw = from.yaw + wrapPi(eye.yaw - from.yaw) * k;
+        const her = this.look === "cockpit" ? 1 - smooth(0.35, 0.8, u) : smooth(0.08, 0.42, u) * (1 - smooth(0.7, 1, u));
+        eye.yaw = yaw + wrapPi(eye.a + Math.PI - yaw) * her;
         eye.pitch = lerp(from.pitch, eye.pitch, k);
         eye.bank = lerp(from.bank, eye.bank, k);
         cam.fov = eye.fov = lerp(from.fov, eye.fov, k);
@@ -562,7 +565,7 @@ export class View {
   private people(f: Flight, p: Pose) {
     if (f.ending !== "water" || !this.saved || f.after < 7) return;
     const o = this.out;
-    const n = Math.floor((f.after - 9) / 0.3);
+    const n = Math.floor((f.after - 8) / 0.18);
     const count = Math.min(o.count, o.first + Math.max(0, n) * o.each);
     this.scene.mesh.draw({ vao: o.vao, count }, bodyMatrix(p.psi, p.theta, p.phi, this.m), p.x - this.cam.x, p.y - this.cam.y, p.z - this.cam.z);
   }
