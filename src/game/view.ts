@@ -274,6 +274,12 @@ export class View {
     p.flap = a.flap;
     p.gear = a.gear;
     p.wet = false;
+    p.brake = 0;
+    // On the ground they hang still. In the air they are never quite at rest.
+    const air = start === "runway" ? 0 : 1;
+    p.ail = air * (Math.cos(t * 0.31) * 0.10 + Math.sin(t * 1.9) * 0.025);
+    p.elev = air * (-0.035 + Math.sin(t * 0.8) * 0.012);
+    p.rud = air * Math.sin(t * 0.5) * 0.04;
     this.behind = 0;
     let from = 60 * DEG;
     if (start === "runway") {
@@ -333,6 +339,10 @@ export class View {
     p.flap = a.flap;
     p.gear = a.gear;
     p.wet = a.inWater;
+    p.ail = a.ail;
+    p.elev = a.elev;
+    p.rud = a.rud;
+    p.brake = a.sbrk;
     this.time += dt;
     const { cam } = this;
     this.kick *= Math.exp(-dt * 5);
@@ -516,7 +526,8 @@ export class View {
       this.follow += wrapPi(to - this.follow) * quick;
       this.sideNow += (this.side - this.sideNow) * (1 - Math.exp(-dt * 5));
       const h = this.follow + o.a;
-      const e = o.e;
+      // Near the water it comes down with her: her shadow on the river runs to meet her there, and the numbers would hide it.
+      const e = this.chasing ? o.e - 0.042 * (1 - smooth(9, 24, p.z)) : o.e;
       // It feels a hit too, but it is a long way off.
       const j = this.kick * 0.05;
       cam.x = p.x + Math.sin(h) * Math.cos(e) * o.d;
@@ -583,7 +594,7 @@ export class View {
       gl.blendColor(0, 0, 0, ghost);
       gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
     }
-    this.scene.mesh.draw(this.plane, this.m, p.x - cam.x, p.y - cam.y, p.z - cam.z, flapAngle(p.flap), legOut(p.gear));
+    this.scene.mesh.draw(this.plane, this.m, p.x - cam.x, p.y - cam.y, p.z - cam.z, flapAngle(p.flap), legOut(p.gear), p.ail, p.elev, p.rud, p.brake);
     if (ghost) gl.disable(gl.BLEND);
   }
 

@@ -140,9 +140,11 @@ void main() {
     vec3 p3 = v_rel + cam.xyz;
     float along = p3.x * 0.42 + p3.y * 0.91;
     float n = texture(u_waves, vec2(along * 0.021, p3.z * 0.0035)).a * 0.6 + texture(u_waves, vec2(along * 0.093, p3.z * 0.011)).a * 0.4;
-    vec3 rock = mix(vec3(0.045, 0.040, 0.038), vec3(0.19, 0.155, 0.13), n) * (0.75 + 0.5 * dot(land, vec3(0.5)));
+    // They face away from the sun, so what light they have is the sky's.
+    vec3 rock = mix(vec3(0.030, 0.032, 0.040), vec3(0.115, 0.118, 0.135), n) * (0.7 + 1.1 * dot(land, vec3(0.5)));
     rock = mix(rock, vec3(0.42, 0.47, 0.56), smoothstep(0.60, 0.72, texture(u_waves, vec2(along * 0.013, p3.z * 0.045)).a) * 0.6);
-    col = mix(rock, land, smoothstep(0.42, 0.62, slope));
+    // Ragged where rock meets snow, not along the edges of the ground's triangles.
+    col = mix(rock, land, max(smoothstep(0.56, 0.62, slope), smoothstep(0.30, 0.52, slope + (n - 0.5) * 0.7)));
   }
   if (wet > 0.0) {
     vec2 p = v_rel.xy + cam.xy;
