@@ -126,7 +126,8 @@ export class FlightLaw {
     // Look half a second ahead, so the airplane arrives at the limit instead of passing it.
     this.aFilt += (a.alpha + 0.55 * clamp(a.q - path, -0.2, 0.2) - this.aFilt) * Math.min(1, dt / 0.08);
     // Phugoid damping: ask for less angle while the nose is already coming up.
-    const want = lerp(prot, max, clamp(c.pitch, 0, 1)) - clamp(0.9 * a.q + 0.35 * a.gamma, -0.02, 0.05);
+    const pull = clamp(c.pitch, 0, 1);
+    const want = lerp(prot, max, pull) - clamp(0.9 * a.q + 0.35 * a.gamma, -0.02 * (1 - pull), 0.05);
     const qa = path + 1.5 * (want - this.aFilt);
     qd = Math.min(qd, qa);
 
