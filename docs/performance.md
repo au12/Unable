@@ -4,7 +4,7 @@ The goal is a picture that never stutters, on a phone that is a few years old an
 
 ## What is done about it
 
-- **No engine and no libraries.** The game's own code is about 75 KB to download. Everything else is New York and the radio.
+- **No engine and no libraries.** The game's own code is about 100 KB to download. Everything else is New York and the radio.
 - **Little to draw at a time.** 40 to 113 draw calls and 60,000 to 330,000 triangles a frame over a whole flight, near things first, so what they hide costs nothing.
 - **One texture for the ground, one for the shore, one for the waves.** They are bound once.
 - **Sharpness gives way before smoothness does.** The game watches how long frames take and draws fewer pixels when they come late. If that doesn't help, it leaves out small buildings far away. Settings, **Sharpness**, can hold it at one level.
@@ -18,7 +18,7 @@ On a two-core Linux machine without a graphics chip:
 
 | | |
 |---|---|
-| Download, first visit | 13.1 MB |
+| Download, first visit | 13.2 MB |
 | From opening the page to ready, everything local | 2.4 s |
 | Unfolding the city | 0.13 to 0.27 s |
 | One second of flight, physics and radio | under 1 ms |

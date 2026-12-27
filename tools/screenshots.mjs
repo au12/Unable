@@ -21,24 +21,26 @@ const orbit = (a, e, d) => (p) => p.evaluate(`Object.assign(unable.view.orbit, {
 const afloat = [fly("river", softly), (p) => until(p, "unable.flight.a.touchdown"), (p) => until(p, "unable.state === 'results'", 0.05), (p) => p.evaluate("unable.toggleLook()"), (p) => until(p, "unable.flight.after > 100", 0.1)];
 
 const PICTURES = {
-  ready: [(p) => p.evaluate("unable.toReady('runway')")],
+  home: [(p) => p.evaluate("unable.toReady('river')"), (p) => p.evaluate("unable.step(0.5)")],
   takeoff: [fly("runway"), (p) => until(p, "unable.flight.a.cas > 62"), (p) => until(p, "unable.flight.a.z > 24")],
-  birds: [fly("birds"), (p) => until(p, "unable.flight.radio.strikeIn !== null && unable.flight.radio.strikeIn < 0.12"), (p) => p.evaluate("auto(false); unable.flight.c.throttle = 0.95; unable.ui.sync(unable.flight)")],
-  glass: [fly("birds"), (p) => until(p, "unable.flight.since > 14 && unable.flight.radio.now")],
+  birds: [fly("birds"), (p) => until(p, "unable.flight.radio.strikeIn !== null && unable.flight.radio.strikeIn < 0.16"), (p) => p.evaluate("auto(false); unable.flight.c.throttle = 0.95; unable.ui.sync(unable.flight)")],
+  turn: [fly("birds"), (p) => until(p, "unable.flight.since > 44 && unable.flight.radio.now")],
   bridge: [fly("birds"), (p) => until(p, "unable.flight.radio.clock > 222")],
-  river: [fly("river", softly), (p) => until(p, "unable.flight.radio.clock > 277")],
-  flare: [fly("river", softly), (p) => until(p, "unable.flight.t > 5 && unable.flight.a.ra < 5 && unable.flight.a.cas < 67.5")],
-  splash: [fly("river", softly), (p) => until(p, "unable.flight.a.touchdown"), (p) => p.evaluate("unable.view.chase(true)"), orbit(2.35, 0.12, 66), (p) => until(p, "unable.view.washed > 0.5", 1 / 40)],
+  marks: [fly("river", softly), (p) => until(p, "unable.flight.a.ra < 22")],
+  flare: [fly("river", softly), (p) => until(p, "unable.flight.t > 5 && unable.flight.a.ra < 5 && unable.flight.a.cas < 65")],
+  chase: [fly("birds"), (p) => until(p, "unable.flight.radio.clock > 236"), (p) => p.evaluate("unable.act('view')"), (p) => until(p, "unable.flight.radio.clock > 240", 1 / 30)],
+  splash: [fly("river", softly), (p) => until(p, "unable.flight.a.touchdown"), (p) => until(p, "unable.flight.after > 3.4", 1 / 40)],
   results: [fly("river", softly), (p) => until(p, "unable.flight.a.touchdown"), (p) => until(p, "unable.state === 'results'", 0.05)],
   afloat: [...afloat, orbit(0.95, 0.13, 46)],
-  // The first second after both have touched: the real one's wall of water, and hardly any from this one.
-  replay: [fly("river", softly), (p) => until(p, "unable.state === 'results'"), (p) => p.evaluate("unable.watch(); unable.replayT = unable.flight.a.touchdown.t - 0.6"), (p) => until(p, "unable.replayT > unable.flight.a.touchdown.t + 0.45", 1 / 40)],
+  challenges: [
+    (p) => p.evaluate("unable.toReady('river'); document.querySelector('[aria-label^=Challenges]').click()"),
+  ],
   // Without the notice that this machine draws without a graphics chip, which nobody else sees.
   settings: [(p) => p.evaluate("(() => { const s = unable.settingsContext.subject, g = s.graphics; s.graphics = () => ({ ...g(), renderer: 'graphics chip', fps: 60 }); unable.openSettings(); })()")],
 };
 const WANTED = [
-  ...["ready", "birds", "glass", "river", "flare", "splash", "results", "replay", "afloat", "settings"].map((n) => ["mobile", n]),
-  ...["takeoff", "bridge", "river", "flare", "afloat"].map((n) => ["desktop", n]),
+  ...["home", "marks", "birds", "turn", "splash", "results", "challenges", "chase", "afloat", "settings"].map((n) => ["mobile", n]),
+  ...["home", "takeoff", "bridge", "flare", "afloat"].map((n) => ["desktop", n]),
 ];
 
 await withGame(async (open) => {

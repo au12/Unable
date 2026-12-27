@@ -5,7 +5,7 @@ import { DEFAULTS, eraseBook, page, type Book, type Medals, type Settings } from
 import { host } from "../native/host.ts";
 import { button, el, put } from "./dom.ts";
 import { CHALLENGES, medal } from "../game/challenges.ts";
-import { disc, medalOf } from "./line.ts";
+import { disc, medalOf, svg } from "./line.ts";
 import { amount } from "./results.ts";
 import { choice, TILTS } from "./ui.ts";
 
@@ -250,15 +250,20 @@ function scores(cx: SettingsContext) {
   ];
 }
 
+/** One thing to know, with a picture of it as it looks on the glass. */
+const lesson = (name: string, says: string, inner: string, plain = false) => el("div", "lesson", svg(170, 92, plain ? "plain" : "", inner), el("b", "", name), el("p", "", says));
+const ring = (x: number, y: number, cls = "g") => `<path class="${cls}" d="M${x - 8} ${y}a8 8 0 1 0 16 0a8 8 0 1 0 -16 0M${x - 8} ${y}h-11M${x + 8} ${y}h11M${x} ${y - 8}v-7"/>`;
+const LEVEL = '<path class="g thin" d="M8 40H62M108 40H162"/>';
+
 function how() {
   const touch = matchMedia("(pointer: coarse)").matches;
+  const pull = touch ? "Tilt the top of the phone toward you" : "Pull back";
   return [
-    step("The circle", "The round green mark is where the airplane is going. Not where the nose points: where it goes. Put it where you want to be."),
-    step("Takeoff", `Thrust all the way up. At 140 knots ${touch ? "pull the top of the phone toward you" : "pull back"}, gently, until the nose is 10 to 12 degrees up. Gear up. Keep the circle in the next hoop. Flaps in when you are told.`),
-    step("The birds", "They come after about six miles, wherever you are. Both engines quit. Lower the nose at once: speed is the only thing you have now. 200 knots goes the farthest."),
-    step("The glide", "Turn left with the hoops, over the George Washington Bridge and down the river. Trade height for distance, never speed for height."),
-    step("The last hundred and fifty feet", "The hoops end before this, because the real one hit hard. Wait for 150 knots up there, flaps 3, and then go down at once: most first tries end because they are too fast. Two white marks show how steep is right for your height. Put the circle between them, and they bring you level by 15 feet. Then hold it off: keep easing back while the speed runs down, and let it touch when it can no longer fly, nose about 13 degrees up."),
-    step("What passes", "Under 120 knots and under 250 feet a minute. Three numbers stand under the horizon near the water: knots, feet a minute down, feet to go. They turn green when they would pass. Your worst number is your score."),
+    lesson("The circle is where you are going", "Not where the nose points. Put it where you want to be, and wait for the airplane to follow.", `${LEVEL}<path class="g thin" d="M66 22h12l7 6 7-6h12"/>${ring(85, 60)}`),
+    lesson("Keep it in the next hoop", `Thrust up, ${touch ? "tilt back" : "pull back"} at 140 knots, gear up. After the birds hold 200 knots: that goes the farthest.`, `<rect class="g" x="48" y="18" width="74" height="48"/><rect class="g thin" x="66" y="28" width="38" height="25" opacity=".7"/><rect class="g thin" x="76" y="33" width="20" height="13" opacity=".45"/>${ring(85, 41)}`),
+    lesson("The last 150 feet: circle between the marks", "Two white marks show how fast to come down. They climb to the horizon and level you off at ten feet. The hoops end before this, because the real one hit hard.", `${LEVEL}<path class="w" d="M38 56h18M114 56h18" stroke-width="3"/>${ring(85, 56)}`),
+    lesson("Three numbers decide it", `At ten feet hold it off. ${pull}, slowly, while the speed runs out, and touch with the nose about 12 degrees up. Your worst number is your score.`, '<rect class="plate" x="12" y="24" width="146" height="44" rx="5"/><text class="n gt" x="38" y="50">118</text><text class="n gt" x="87" y="50">190</text><text class="n" x="135" y="50">2</text><text x="38" y="62">KNOTS</text><text x="87" y="62">DOWN</text><text x="135" y="62">FEET</text><text x="38" y="84">under 120</text><text x="92" y="84">under 250</text>'),
+    lesson("What the colors mean", "Green passes. White is what to aim for. Amber does not pass, or wants something from you now. Red is lost.", '<text class="n gt" x="46" y="38">118</text><text class="n" x="124" y="38">120</text><text class="n at" x="46" y="70">131</text><text class="n rt" x="124" y="70">96</text>', true),
     step("Medals", "Bronze is SAFE, 40 points. Silver is GOOD, 70. Gold is PERFECT, 95. Challenges have their own."),
     touch ? null : step("Keys", "Arrows or WASD steer, down is pull. F and V move the flaps, plus and minus the thrust, G the gear, B the brakes, slash the speed brake, brackets the trim, C the view from outside. Q and E are the rudder. R flies again, P pauses. Off the glass the arrows move about, and Enter presses."),
     step("A game controller", "The left stick steers. LB and RB move the flaps, the cross left and right the thrust, X the gear, Y the view from outside. View flies again, Menu pauses. Off the glass the cross moves about, A presses and B goes back."),

@@ -14,7 +14,7 @@ One goal: **an awesome modern game about the flight of January 15, 2009: brutall
 - **The coach never lies.** One line at a time, at most six words, and only while it is true: the side it names is the side to turn to. Stall, wings, river and sink come before the script.
 - **Nothing covers the numbers** or the marks in the last 150 feet. Instructions at the top, the radio at the bottom.
 - **Green passes, amber doesn't, white is a target, red is lost.** On the glass and in the results.
-- **No Liquid Glass, no glassy 3D buttons.** Flat, translucent levers.
+- **The controls look like the real thing**: painted panel, machined slots, molded handles, engraved letters, worn metal, all matte. No Liquid Glass, no gloss, no bubbles. They are rendered by `tools/controls` and never drawn by hand.
 - **It knows nobody.** No accounts, analytics, crash service, ads or network calls of any kind after loading. The apps have no network permission.
 
 ## How it is built, and why

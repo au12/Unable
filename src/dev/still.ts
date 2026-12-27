@@ -56,9 +56,9 @@ async function go() {
     const m = new Float32Array(9);
     if (plane) {
       model ??= scene.mesh.load(airliner());
-      const [x, y, z, h, p, b, flap, gear] = plane;
+      const [x, y, z, h, p, b, flap, gear, ail, elev, rud, brake] = plane;
       Object.assign(scene.plane, { x, y, z, psi: h * DEG });
-      scene.mesh.draw(model, bodyMatrix(h * DEG, p * DEG, b * DEG, m), x - cam.x, y - cam.y, z - cam.z, flapAngle(flap), gear);
+      scene.mesh.draw(model, bodyMatrix(h * DEG, p * DEG, b * DEG, m), x - cam.x, y - cam.y, z - cam.z, flapAngle(flap), gear, ail, elev, rud, brake);
       boat ??= scene.mesh.load(ferry());
       scene.mesh.draw(boat, bodyMatrix((h + 70) * DEG, 0, 0, m), x + 60 - cam.x, y + 45 - cam.y, 0.4 - cam.z);
     }

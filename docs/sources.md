@@ -24,6 +24,7 @@ Built once by the scripts in [`tools/world`](../tools/world) and stored in `publ
 | Terrain | USGS 3D Elevation Program | US government work, public domain |
 | Buildings, New York City | NYC 3D Building Model and Building Footprints, less anything that was not standing in January 2009 | NYC Open Data |
 | Buildings, New Jersey | [Overture Maps Foundation](https://overturemaps.org), with data © OpenStreetMap contributors and others | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| Trees | Placed by [`tools/world/trees.py`](../tools/world/trees.py) from the park outlines in the data above and dark spots in the photographs | |
 | Piers, shorelines | NYC hydrography, US Census TIGER 2009 | Public |
 
 **`public/world/world.bin` holds building shapes derived from Overture Maps data and is available under the Open Database License (ODbL) 1.0**, not the MIT license. The scripts that make it are in this repository.

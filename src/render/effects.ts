@@ -15,6 +15,8 @@ out vec3 v_d; // that way on the screen, and how much it is drawn out
 out vec3 v_lo; // its color in its own shade, and in the sun
 out vec3 v_hi;
 uniform float u_k;
+uniform vec3 u_past;  // the eye's own speed: what is drawn out is what goes by, not what flies
+out float v_near;
 void main() {
   // Haze and light once for each drop: there are few drops and very many pixels under them.
   v_lo = show(air(vec3(0.62, 0.66, 0.70), a_p.xyz));
@@ -26,16 +28,19 @@ void main() {
   gl_Position = vp * vec4(a_p.xyz, 1.0);
   // What flies right past the glass is a blur, not a blob.
   v_a *= smoothstep(1.0, 8.0, gl_Position.w);
-  gl_PointSize = clamp(a_p.w * u_k / max(gl_Position.w, 1.0), 1.0, 220.0);
-  vec4 q = vp * vec4(a_p.xyz + a_v * 0.04, 1.0);
+  // Close to the eye a clump of water is no longer a clump but the drops it is made of.
+  v_near = 1.0 - smoothstep(6.0, 26.0, gl_Position.w);
+  gl_PointSize = clamp(a_p.w * (1.0 - 0.45 * v_near) * u_k / max(gl_Position.w, 1.0), 1.0, view.y * 0.28);
+  vec4 q = vp * vec4(a_p.xyz + (a_v - u_past) * 0.03, 1.0);
   vec2 d = (q.xy / max(q.w, 0.1) - gl_Position.xy / max(gl_Position.w, 0.1)) * view.xy * 0.5;
   float l = length(d);
-  v_d = l > 0.5 && q.w > 0.5 ? vec3(d.x / l, -d.y / l, 1.0 + 1.5 * min(1.0, l / gl_PointSize * 1.6)) : vec3(1.0, 0.0, 1.0);
+  v_d = l > 0.5 && q.w > 0.5 ? vec3(d.x / l, -d.y / l, 1.0 + (1.5 + 2.5 * v_near) * min(1.0, l / gl_PointSize * 1.6)) : vec3(1.0, 0.0, 1.0);
 }`;
 const FS = `${COMMON}
 uniform sampler2D u_waves;
 in float v_a;
 in float v_s;
+in float v_near;
 in vec3 v_d;
 in vec3 v_lo;
 in vec3 v_hi;
@@ -47,6 +52,10 @@ void main() {
   vec2 at = vec2(v_s, v_s * 7.0);
   float n = texture(u_waves, r * vec2(0.10, 0.13) + at).a * 0.55 + texture(u_waves, r * vec2(0.42, 0.55) + at.yx).a * 0.45;
   float a = (1.0 - smoothstep(0.10, 0.46, length(r) + (n - 0.5) * 1.05)) * (1.0 - smoothstep(0.40, 0.5, length(q))) * v_a;
+  if (v_near > 0.02) {
+    float d = texture(u_waves, r * vec2(0.55, 1.15) + at * 1.7).a;
+    a *= mix(1.0, smoothstep(0.52, 0.66, d) * 1.25, v_near);
+  }
   if (a < 0.01) discard;
   color = vec4(mix(v_lo, v_hi, clamp(0.55 - q.y * 0.7 + (0.5 - n) * 0.9, 0.0, 1.0)) * a, a);
 }`;
@@ -64,6 +73,14 @@ export class Spray {
   private readonly s = new Float32Array(MAX * ROW);
   private next = 0;
   private live = 0;
+  /** How many times over the whole picture may be painted with water. A phone that is late gets less. */
+  most = 3.2;
+  /** How many times it was in the last frame. */
+  fill = 0;
+  /** Drops that cover more than this share of a square as high as the picture are drawn one in so many. The small ones are all there. */
+  private big = 0.1;
+  private past = 0;
+  private readonly eye = new Float64Array(6);
   private readonly rand = rng(77);
 
   constructor(gl: GL) {
@@ -114,6 +131,7 @@ export class Spray {
   }
 
   step(dt: number) {
+    this.past = dt;
     if (!this.live) return;
     const s = this.s;
     let n = 0;
@@ -135,17 +153,47 @@ export class Spray {
   }
 
   draw(cam: Camera, height: number) {
+    const { gl, buf, s, eye } = this;
+    // How fast the eye moves, from where it was. A cut is not a speed.
+    const t = this.past;
+    if (t > 0) {
+      const vx = (cam.x - eye[0]) / t;
+      const vy = (cam.y - eye[1]) / t;
+      const vz = (cam.z - eye[2]) / t;
+      const cutTo = vx * vx + vy * vy + vz * vz > 150 * 150;
+      eye[3] = cutTo ? 0 : vx;
+      eye[4] = cutTo ? 0 : vy;
+      eye[5] = cutTo ? 0 : vz;
+      eye[0] = cam.x;
+      eye[1] = cam.y;
+      eye[2] = cam.z;
+    }
     if (!this.live) return;
-    const { gl, buf, s } = this;
     let n = 0;
+    const k = height / (2 * Math.tan(cam.fov / 2));
+    let area = 0;
+    const big = this.big * height * height;
     for (let i = 0; i < MAX; i++) {
       const o = i * ROW;
       const u = s[o + 6] / s[o + 7];
       if (!(u < 1)) continue;
+      const x = s[o] - cam.x;
+      const y = s[o + 1] - cam.y;
+      const z = s[o + 2] - cam.z;
+      const deep = x * cam.f[0] + y * cam.f[1] + z * cam.f[2];
+      if (deep < 0.5) continue;
+      const px = Math.min(height * 0.28, (s[o + 8] * (0.8 + u * 2.4) * k) / Math.max(1, deep));
+      // Only what falls into the picture costs anything.
+      const r = Math.abs(x * cam.r[0] + y * cam.r[1] + z * cam.r[2]) * k;
+      const up = Math.abs(x * cam.u[0] + y * cam.u[1] + z * cam.u[2]) * k;
+      if (r > deep * height * cam.aspect * 0.6 || up > deep * height * 0.62) continue;
+      area += Math.min(px * px, big);
+      // The same drops every time, so that nothing flickers.
+      if (s[o + 9] * px * px > big) continue;
       const q = n * 9;
-      buf[q] = s[o] - cam.x;
-      buf[q + 1] = s[o + 1] - cam.y;
-      buf[q + 2] = s[o + 2] - cam.z;
+      buf[q] = x;
+      buf[q + 1] = y;
+      buf[q + 2] = z;
       buf[q + 3] = s[o + 8] * (0.8 + u * 2.4);
       buf[q + 4] = s[o + 10] * Math.min(1, (1 - u) * 1.6) * Math.min(1, u * 8 + 0.3);
       buf[q + 5] = s[o + 9];
@@ -154,9 +202,12 @@ export class Spray {
       buf[q + 8] = s[o + 5];
       n++;
     }
+    this.fill = area / (height * height * cam.aspect);
+    this.big = this.fill > this.most ? Math.max(1e-4, this.big * Math.max(0.5, this.most / this.fill)) : Math.min(0.1, this.big * 1.15);
     if (!n) return;
     this.p.use();
-    gl.uniform1f(this.p.u.u_k, height / (2 * Math.tan(cam.fov / 2)));
+    gl.uniform1f(this.p.u.u_k, k);
+    gl.uniform3f(this.p.u.u_past, eye[3], eye[4], eye[5]);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf, 0, n * 9);

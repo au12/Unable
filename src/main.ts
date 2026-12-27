@@ -57,6 +57,8 @@ class Game {
   state: State = "loading";
   readonly settings = readSettings();
   readonly book = readBook();
+  /** Somebody who played before 1.0 is told once what is new. Asked before anything is written. */
+  private news = load("seen", "") === "" && (Object.keys(load("book", {})).length > 0 || Object.keys(load("settings", {})).length > 0);
   readonly medals = readMedals();
   readonly sound = new Sound();
   readonly input = new Input();
@@ -106,6 +108,7 @@ class Game {
     this.quality = new Quality(this.canvas, this.settings.sharp, lost.simpler ? 1 : 2);
     this.ui = new Ui(document.getElementById("ui")!, {
       begin: () => void this.begin(),
+      told: () => this.told(),
       retry: () => this.retry(),
       pick: (s) => this.toReady(s),
       from: (s) => this.go(s, null),
@@ -201,6 +204,7 @@ class Game {
       void this.sound.unlock();
     }
     this.quality.screen(beats.sort((a, b) => a - b)[beats.length >> 1] ?? 17);
+    if (!this.news) this.told();
     this.toReady(this.settings.start);
     ui.loaded();
     host.ready();
@@ -352,8 +356,8 @@ class Game {
     this.steerBy();
     const w = this.input.way;
     const how = { tilt: "Tilt to steer", touch: "Drag to steer", mouse: "The mouse steers", keys: "Arrow keys steer", pad: "The left stick steers" }[w];
-    const more = w === "pad" ? "A fly   RB LB flaps   cross thrust   X gear   Y outside   View again   Menu pause" : w === "mouse" || w === "keys" ? "F V flaps   + \u2212 thrust   G gear   C outside   R again   P pause" : this.woken ? "" : "Best with the sound on. The radio is the real one.";
-    this.ui.showHome(this.settings, this.flight.start, how, more, this.book, this.medals);
+    const more = w === "pad" ? "A fly   RB LB flaps   cross thrust   X gear   Y outside   View again   Menu pause" : w === "mouse" || w === "keys" ? "F V flaps   + \u2212 thrust   G gear   C outside   R again   P pause" : this.woken ? "" : "Sound on. The radio is the real one.";
+    this.ui.showHome(this.settings, this.flight.start, how, more, this.book, this.medals, this.news);
     this.ui.sync(this.flight);
     this.view.edge = this.ui.edge();
   }
@@ -729,6 +733,10 @@ class Game {
     return f.ending !== null && f.ending !== "runway" && (f.ending !== "water" || f.wrecked);
   }
 
+  private told() {
+    this.news = false;
+    save("seen", host.version);
+  }
   private counted = true;
   private out: Outcome | null = null;
   /** Into the book, once, even if somebody is too quick to read the results. */
@@ -736,6 +744,7 @@ class Game {
     const f = this.flight;
     if (this.counted || !f || !(f.ending || f.over)) return;
     this.counted = true;
+    this.told();
     const { challenge: c, score: s, wreck } = this;
     const d = f.a.touchdown;
     let rec: Entry | null = null;
@@ -886,7 +895,8 @@ class Game {
   step(dt: number) {
     const { flight: f, view, ui, input } = this;
     ui.tick(dt);
-    this.quality.tick(dt, this.state === "flying" || this.state === "after", f.a.ra);
+    // The first screen and the results move, too. A slow phone has found its sharpness there before anybody flies.
+    this.quality.tick(dt, this.state !== "paused", f.a.ra);
     const { width: w, height: h } = this.quality.fit();
     if (this.state === "flying" && (this.breath > 0 || this.moving > 0)) {
       // On the way into the seat, or just back: the airplane waits, and the hands find their middle.

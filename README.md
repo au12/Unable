@@ -2,36 +2,40 @@
 <h1 align="center">Unable</h1>
 <p align="center">
 January 15, 2009. Geese stop both engines over the Bronx. You have three and a half minutes and a river.<br>
-A flight simulator of one flight, with the real radio, for iPhone, Android and any browser.
+A brutally hard flight game about one flight, with the real radio, for iPhone, Android and any browser.
 </p>
-<p align="center"><a href="docs/apps.md">The apps</a> · <a href="docs/install.md">The web game</a> · <a href="docs/flying.md">How to fly it</a> · <a href="docs/story.md">The story</a></p>
+<p align="center"><b><a href="https://au12.github.io/Unable/">Play it now</a></b> · <a href="docs/apps.md">The apps</a> · <a href="docs/install.md">Host it yourself</a> · <a href="docs/flying.md">How to fly it</a> · <a href="docs/story.md">The story</a></p>
 
 ![Over upper Manhattan, gliding, with the George Washington Bridge ahead](docs/screenshots/desktop-bridge.jpg)
 
 ## What it is
 
-You take off from LaGuardia and climb through hoops along the captain's real route. At about 2,900 feet the birds come, whatever you do. Then it is a glider, LaGuardia slips out of reach, and you have to put it in the river softer and slower than the real one: **under 120 knots and under 250 feet a minute.** That is hard. It is meant to be.
+Land an airliner on the Hudson, softer and slower than it was really done: **under 120 knots and under 250 feet a minute.** The first try takes a minute. Getting it right takes a good deal longer, and you will know every time what you did wrong.
 
-In the NTSB's simulator one ditching in twelve came down as gently as the airplane was certified for. That pilot leveled off a few feet up and let the speed run out. That is how you pass here.
-
-- **The real recording.** Every word on the radio is the FAA's own tape of that afternoon, and each transmission waits for its moment in *your* flight. The birds come in the middle of the same word. "We're gonna be in the Hudson" comes on the second it was said, once you are over the river. Nothing that was said after the splash is ever heard before yours. [How the radio works](docs/radio.md)
-- **The real airplane.** An A320 without engines, set to the numbers in the accident report and checked against its flight recorder. Fly it with plain controls, or with the flight computers the crew had. [The airplane](docs/airplane.md)
-- **The real place.** New York as it stood that winter, built from the aerial photographs of 2007 and 2008 and the city's own 3D model, with that day's inch of snow and that hour's low sun down the river. [New York, January 2009](docs/new-york.md)
-- **A score that tells you why.** Four numbers at the first touch, the worst one counts, and one line on what to do next time. Again is one tap and a second away. [Flying it](docs/flying.md)
-- **Small.** 13 MB, no engine, no libraries, no account, no ads, nothing sent anywhere. It plays without a network. [Speed](docs/performance.md)
-
-## Why it exists
-
-In March 2009 the makers of X-Plane sold a 99-cent iPhone app of this flight. It was brutal and wonderful. It was withdrawn, by one of its developers' account over the airline's logo and the captain's name, and no copy is known to survive. Unable is a new game, built from scratch in its memory. It uses none of that app's code, pictures or sound. [The flight, and the app from 2009](docs/story.md)
+- **One landing you can get better at.** Two marks show where the airplane should be going, the numbers turn green when they pass, and your worst number is your score. Again is one tap. [How to fly it](docs/flying.md)
+- **Eight challenges.** Skim the river, clear the bridge as close as you dare, land with no instruments at all, or fly today's landing, new every day. Bronze, silver and gold. [The challenges](docs/flying.md#the-challenges)
+- **The whole flight.** Take off from LaGuardia, follow the captain's real route, meet the geese, and glide it over the George Washington Bridge.
+- **The real recording.** Every word on the radio is the FAA's own tape of that afternoon, and each transmission waits for its moment in *your* flight. Nothing that was said after the splash is ever heard before yours. [How the radio works](docs/radio.md)
+- **The real place.** New York as it stood that winter, from the aerial photographs and the city's own 3D model, with an inch of snow and the sun low down the river. [New York, January 2009](docs/new-york.md)
+- **The real airplane.** An A320 without engines, set to the numbers in the accident report and checked against its flight recorder. [The airplane](docs/airplane.md)
+- **A picture to send.** Every landing makes one, with your numbers on it.
+- **Small and private.** 13 MB, no account, no ads, nothing sent anywhere. It plays without a network. [Speed](docs/performance.md)
 
 | | |
 |---|---|
-| ![The skein of geese a tenth of a second away](docs/screenshots/mobile-birds.jpg) | ![Five feet over the river, waiting for the speed to run down](docs/screenshots/mobile-flare.jpg) |
-| ![Down, with the score, still sliding](docs/screenshots/mobile-splash.jpg) | ![The results: speed, sink, nose and wings beside the real landing](docs/screenshots/mobile-results.jpg) |
-| ![The replay: your landing, and the real one beside it throwing up a wall of water](docs/screenshots/mobile-replay.jpg) | ![People on the wings and the ferries arriving](docs/screenshots/mobile-afloat.jpg) |
-| ![Down the river at 600 feet, with the radio on the screen](docs/screenshots/mobile-river.jpg) | ![The settings](docs/screenshots/mobile-settings.jpg) |
+| ![The first screen: the flight as a line, with three places to start](docs/screenshots/mobile-home.jpg) | ![Seventy feet over the river: the circle between the marks](docs/screenshots/mobile-marks.jpg) |
+| ![The geese, half a second away](docs/screenshots/mobile-birds.jpg) | ![After the birds, turning for the river](docs/screenshots/mobile-turn.jpg) |
+| ![Sliding down the river past midtown](docs/screenshots/mobile-splash.jpg) | ![The results: four numbers beside the real landing](docs/screenshots/mobile-results.jpg) |
+| ![The eight challenges and their medals](docs/screenshots/mobile-challenges.jpg) | ![Flying it from outside](docs/screenshots/mobile-chase.jpg) |
+| ![People on the wings and the ferries arriving](docs/screenshots/mobile-afloat.jpg) | ![The settings](docs/screenshots/mobile-settings.jpg) |
+
+## Why it exists
+
+In March 2009 the makers of X-Plane sold a 99-cent iPhone app of this flight. It was brutal and wonderful. It was withdrawn, by one of its developers' account over the airline's logo and the captain's name, and no copy is known to survive. Unable began in its memory and became a game of its own. It uses none of that app's code, pictures or sound. [The flight, and the app from 2009](docs/story.md)
 
 ## Get it
+
+**Right now, in a browser:** [au12.github.io/Unable](https://au12.github.io/Unable/). On a phone, add it to the home screen for the full picture.
 
 **iPhone, iPad and Android:** both apps are on the [releases page](https://github.com/au12/Unable/releases). They carry the whole game. [Installing the apps](docs/apps.md)
 
@@ -53,14 +57,14 @@ There is a [docker-compose.yml](docker-compose.yml) too. Then open `http://your-
 
 ## How to fly it
 
-Tap, and the way you hold the phone at that moment is the middle. Tilt it like a stick: pull it toward you to climb. On a computer, the mouse or the arrow keys are the stick, and game controllers work.
+Tap **Fly**, and the way you hold the phone at that moment is the middle. Tilt it like a stick: pull it toward you to climb. On a computer, the mouse or the arrow keys are the stick, and game controllers work.
 
-The first flight explains itself one line at a time. To go straight to the hard part, choose **River** on the first screen. [Everything else](docs/flying.md)
+The game explains itself one line at a time, and lights up the lever it means. Start with **River**, the last minute. Then fly the whole thing. [Everything else](docs/flying.md)
 
 ## What it doesn't do
 
 - Nobody has flown it on a real phone yet, and no A320 pilot has checked it. The numbers behind it are in [The airplane](docs/airplane.md).
-- One flight, one airplane, one afternoon. There is no free flight.
+- One airplane, one river, one afternoon. There is no free flight.
 - The cracks in the windshield are from the app of 2009. The real glass held.
 - What the crew said to each other was never released as sound, so it appears as words on the screen.
 

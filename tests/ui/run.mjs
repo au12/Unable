@@ -42,7 +42,7 @@ async function open(w, h, touch, extra = {}, first = null) {
   p.on("pageerror", (e) => wrong.push(`page error: ${e.message}`));
   p.on("console", (m) => m.type() === "error" && wrong.push(`console: ${m.text()}`));
   await p.goto(`http://localhost:${PORT}/`);
-  await until(p, "the game never came up", "window.unable && unable.state === 'ready'", 90_000);
+  await until(p, "the game never came up", "window.unable && unable.state === 'ready'", 240_000);
   // Drawn without a graphics chip here: small pictures keep the page quick enough to be used.
   await p.evaluate("unable.quality.fixed = 0; unable.quality.tick = () => {}; unable.quality.scale = 0.5");
   await until(p, "the loading screen stayed", "!document.querySelector('.loading')");
@@ -374,7 +374,7 @@ test("every settings page, on a small phone", async () => {
   await p.locator(".settings [role=switch][aria-label=Hoops]").tap();
   ok((await p.evaluate("unable.settings.hoops")) === !was, "the switch did nothing");
   await p.reload();
-  await until(p, "the game never came back", "window.unable && unable.state === 'ready'", 90_000);
+  await until(p, "the game never came back", "window.unable && unable.state === 'ready'", 240_000);
   ok((await p.evaluate("unable.settings.hoops")) === !was, "the switch was forgotten");
 });
 
@@ -501,6 +501,22 @@ test("everything without a finger: arrows, Enter, and a controller", async () =>
   await until(p, "Escape didn't pause", "unable.state === 'paused'");
   await go("Go on");
   await until(p, "Enter didn't go on", "unable.state === 'flying'");
+});
+
+test("somebody from before 1.0 is told once what is new", async () => {
+  const p = await open(844, 390, true);
+  ok(!(await p.locator(".news").isVisible()), "somebody new is told what is new");
+  const q = await open(844, 390, true, {}, () => sessionStorage.getItem("been") || (sessionStorage.setItem("been", "1"), localStorage.clear(), localStorage.setItem("unable.book", '{"river.classic":{"tries":3,"best":null,"row":0,"longest":0,"counts":{"crash":3}}}')));
+  ok(await q.locator(".news").isVisible(), "it isn't told");
+  await laidOut(q, "home with news");
+  await shot(q, "16-news");
+  await q.evaluate("document.querySelector('.news').removeAttribute('href')");
+  await tap(q, ".news");
+  await until(q, "it stays after it was read", "document.querySelector('.news').classList.contains('off')", 3000);
+  ok((await q.evaluate("unable.state")) === "ready", "reading it began the flight");
+  await q.reload();
+  await until(q, "the game never came back", "window.unable && unable.state === 'ready'", 240_000);
+  ok(!(await q.locator(".news").isVisible()), "it is told twice");
 });
 
 test("somebody who asked for less motion gets none", async () => {

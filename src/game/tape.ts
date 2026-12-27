@@ -1,7 +1,7 @@
 import { clamp, lerp, wrapPi } from "../sim/math.ts";
 import type { Airplane } from "../sim/airplane.ts";
 
-const W = 12;
+const W = 16;
 /** Where the airplane was, twenty times a second, for watching it again. */
 export class Tape {
   private readonly d = new Float32Array(20 * 60 * 9 * W);
@@ -21,7 +21,7 @@ export class Tape {
       this.n -= 1200;
     }
     this.last = t;
-    this.d.set([t, a.x, a.y, a.z, a.psi, a.theta, a.phi, a.flap, a.gear, a.n1[0], clock, a.inWater ? 1 : 0], this.n * W);
+    this.d.set([t, a.x, a.y, a.z, a.psi, a.theta, a.phi, a.flap, a.gear, a.n1[0], clock, a.inWater ? 1 : 0, a.ail, a.elev, a.rud, a.sbrk], this.n * W);
     this.n++;
   }
 
@@ -58,6 +58,10 @@ export class Tape {
     o.n1 = l(9);
     o.clock = l(10);
     o.wet = d[a + 11] > 0.5;
+    o.ail = l(12);
+    o.elev = l(13);
+    o.rud = l(14);
+    o.brake = l(15);
     return o;
   }
 }
@@ -74,5 +78,10 @@ export interface Pose {
   n1: number;
   clock: number;
   wet: boolean;
+  /** The control surfaces as the airplane has them: to the right and to the left as shares, radians, and shares again. */
+  ail: number;
+  elev: number;
+  rud: number;
+  brake: number;
 }
-export const newPose = (): Pose => ({ x: 0, y: 0, z: 0, psi: 0, theta: 0, phi: 0, flap: 0, gear: 0, n1: 0, clock: 0, wet: false });
+export const newPose = (): Pose => ({ x: 0, y: 0, z: 0, psi: 0, theta: 0, phi: 0, flap: 0, gear: 0, n1: 0, clock: 0, wet: false, ail: 0, elev: 0, rud: 0, brake: 0 });

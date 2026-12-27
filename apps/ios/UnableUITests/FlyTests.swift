@@ -10,7 +10,7 @@ final class FlyTests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
-        XCTAssertTrue(web.buttons["Runway"].waitForExistence(timeout: 180), "the game never came up")
+        XCTAssertTrue(start("Runway").waitForExistence(timeout: 180), "the game never came up")
     }
     private func picture(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -20,6 +20,11 @@ final class FlyTests: XCTestCase {
     }
     private func says(_ words: String, _ wait: TimeInterval) -> Bool {
         web.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch.waitForExistence(timeout: wait)
+    }
+
+    /// One of the three places to start. They are switches to iOS: one of them is always on.
+    private func start(_ name: String) -> XCUIElement {
+        web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch
     }
 
     /// Tap until it does something. GitHub's machines are at times too busy with the first frames to notice one.
@@ -43,8 +48,8 @@ final class FlyTests: XCTestCase {
         XCTAssertTrue(tap("Done") { web.buttons["Fly"].waitForExistence(timeout: $0) }, "the settings don't close")
         XCTAssertTrue(tap("Challenges") { says("Skim", $0) }, "the challenges don't open")
         picture("04-challenges")
-        XCTAssertTrue(tap("Home") { web.buttons["Runway"].waitForExistence(timeout: $0) }, "the challenges don't close")
-        web.buttons["Runway"].firstMatch.tap()
+        XCTAssertTrue(tap("Home") { start("Runway").waitForExistence(timeout: $0) }, "the challenges don't close")
+        start("Runway").tap()
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
 
         XCTAssertTrue(tap("Fly") { says("cleared for takeoff", $0) }, "Fly didn't start the flight, or there is no clearance on the radio")
