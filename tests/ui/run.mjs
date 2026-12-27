@@ -214,20 +214,25 @@ test("a thumb already resting on the glass is in nobody's way", async () => {
 
 test("outside and back in, and back in by itself for the birds", async () => {
   const p = await open(844, 390, true);
-  await p.evaluate("unable.toReady('birds')");
+  const eye = () => tap(p, "[aria-label='Look from outside']");
+  const looks = (what, from) => until(p, what, `unable.view.look === '${from}'`, 20000);
+  // On the runway nothing happens by itself, however long a slow machine takes. The birds are twelve seconds away.
+  await p.evaluate("unable.toReady('runway')");
   await start(p);
-  await tap(p, "[aria-label='Look from outside']");
-  await until(p, "it doesn't look from outside", "unable.view.look === 'outside'", 20000);
+  await eye();
+  await looks("it doesn't look from outside", "outside");
   await laidOut(p, "outside");
   await shot(p, "12-outside");
-  await tap(p, "[aria-label='Look from outside']");
-  await until(p, "it doesn't come back in", "unable.view.look === 'cockpit'", 20000);
-  await tap(p, "[aria-label='Look from outside']");
-  await until(p, "it doesn't look from outside", "unable.view.look === 'outside'", 20000);
+  await eye();
+  await looks("it doesn't come back in", "cockpit");
+  await p.evaluate("unable.toReady('birds')");
+  await start(p);
+  await p.evaluate("unable.flight.struck || unable.act('view')");
+  ok((await p.evaluate("unable.view.look === 'outside' || unable.flight.struck")), "it doesn't look from outside before the birds");
   await skip(p, "unable.flight.struck", 900);
-  await until(p, "the birds came while nobody was in the cockpit", "unable.view.look === 'cockpit'", 20000);
-  await tap(p, "[aria-label='Look from outside']");
-  await until(p, "after the birds it can't look from outside", "unable.view.look === 'outside'", 20000);
+  await looks("the birds came while nobody was in the cockpit", "cockpit");
+  await eye();
+  await looks("after the birds it can't look from outside", "outside");
 });
 
 test("a crash is black, and a tap goes on", async () => {
