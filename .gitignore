@@ -16,3 +16,4 @@ dist/
 /apps/android/local.properties
 __pycache__/
 /unable-server
+/geo/

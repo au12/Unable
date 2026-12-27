@@ -6,7 +6,7 @@ LAT0, LON0 = 40.82, -73.95
 KX = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radians(LAT0))
 KY = 111132.92 - 559.82 * math.cos(2 * math.radians(LAT0)) + 1.175 * math.cos(4 * math.radians(LAT0))
 # Where the downloaded sources live. They are gigabytes, so they stay out of the repo.
-SRC = os.environ.get("UNABLE_GEO", "/home/claude/work/geo")
+SRC = os.environ.get("UNABLE_GEO", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../geo"))
 OUT = os.path.join(SRC, "out")
 os.makedirs(OUT, exist_ok=True)
 

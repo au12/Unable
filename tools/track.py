@@ -3,7 +3,7 @@
 Speeds in the last 200 feet come from the report: 15 to 19 knots under a VLS of 145."""
 import os
 import numpy as np,math
-P=np.load(os.path.join(os.environ.get('UNABLE_GEO','/home/claude/work/geo'),'path_full.npy')); s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; L=s[-1]
+P=np.load(os.path.join(os.environ.get('UNABLE_GEO','geo'),'path_full.npy')); s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; L=s[-1]
 # time (s after thrust set 15:24:57), altitude ft MSL, knots calibrated; from the NTSB narrative, CVR and performance sections
 T=np.array([[0,18,0],[9,18,3],[36,18,145],[41,45,154],[54.2,700,165],[65,1150,166],[79,1600,178],[115,2400,206],[134.4,2930,218],[140,3010,208],[153,3060,185],[165,2790,192],[180,2170,204],[193,1650,210],[210,1480,204],[243,1200,193],[270,700,190],[292,270,189],[298,210,186],[303,200,180],[306,250,174],[309,290,170],[313,360,162],[319,340,150],[327,265,137],[332,200,130],[339,100,128],[342,50,127],[346.7,0,125]],float)
 def at(t,c): return np.interp(t,T[:,0],T[:,c])
