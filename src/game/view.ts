@@ -673,7 +673,7 @@ export class View {
       const low = f.struck && f.committed ? clamp((s.ra - 260) / 80, 0, 1) : 1;
       if (this.hoops && !f.ending && low > 0) {
         drawHoops(L, this.cam, HOOPS, i, w, h, on * low, s.edge);
-        if (a.airborne && i < HOOPS.length && !f.struck && !f.challenge && !this.sided) drawWay(L, this.cam, next, w, h, on * low, s.edge);
+        if (a.airborne && !this.sided && !f.struck && !f.challenge && i < HOOPS.length) drawWay(L, this.cam, next, w, h, on * low, s.edge);
       }
       this.frozen = Math.max(0, this.frozen - dt);
       const d = a.touchdown;

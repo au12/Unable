@@ -1,6 +1,6 @@
 # Unable: rules for this repo
 
-One goal: **the flight of January 15, 2009, as true and as smooth as it can be, on a phone.** It remembers *Sully's Flight* (Laminar Research, 2009), which is lost. When in doubt, the question is what somebody who loved that app would want, and then what is true.
+One goal: **an awesome modern game about the flight of January 15, 2009: brutally hard, fair, beautiful, and true.** It began as a memory of *Sully's Flight* (Laminar Research, 2009), which is lost. au12, December 2026: being fun and modern comes before being like that app. What happened that afternoon still comes before both.
 
 ## Settled. Don't reopen without au12
 
@@ -11,7 +11,10 @@ One goal: **the flight of January 15, 2009, as true and as smooth as it can be, 
 - **No blood, no bodies, no jokes about it.** 155 people were aboard and lived. A crash is a black screen and the controller's question.
 - **What the crew said is shown as words, never spoken.** That recording was never released, and faking a voice for it would be a lie.
 - **One tap starts.** No countdown, no calibration screen, no two-thumb gesture (tried, dropped). Again is one tap and about a second.
-- **No Liquid Glass, no glassy 3D buttons.** Flat, translucent gray levers like the original's.
+- **The coach never lies.** One line at a time, at most six words, and only while it is true: the side it names is the side to turn to. Stall, wings, river and sink come before the script.
+- **Nothing covers the numbers** or the marks in the last 150 feet. Instructions at the top, the radio at the bottom.
+- **Green passes, amber doesn't, white is a target, red is lost.** On the glass and in the results.
+- **No Liquid Glass, no glassy 3D buttons.** Flat, translucent levers.
 - **It knows nobody.** No accounts, analytics, crash service, ads or network calls of any kind after loading. The apps have no network permission.
 
 ## How it is built, and why
