@@ -3,6 +3,7 @@ import { coach, RANK_NAME, REAL_LANDING, verdict, type Item, type Score } from "
 import type { Record_, Settings } from "../game/settings.ts";
 import { FT } from "../sim/math.ts";
 import type { Call } from "../story/calls.ts";
+import type { Cockpit } from "../story/cockpit.ts";
 import { FIXES } from "../story/track.ts";
 import { button, el, put, show } from "./dom.ts";
 import { Slider } from "./slider.ts";
@@ -16,6 +17,8 @@ export interface Hooks {
   settings(): void;
   watch(): void;
   look(): void;
+  view(): void;
+  finish(): void;
   flaps(i: number): void;
   throttle(v: number): void;
   speedbrake(v: number): void;
@@ -61,9 +64,18 @@ export class Ui {
   private readonly pad: HTMLElement;
   private readonly nub: HTMLElement;
   private readonly pauseButton: HTMLElement;
+  private readonly viewButton: HTMLElement;
+  private readonly slide: HTMLElement;
+  private readonly night: HTMLElement;
+  private readonly ready2: HTMLElement;
   private readonly watchBar: HTMLElement;
   private captions = true;
-  private quietAt = 0;
+  /** Seconds the caption stays, and whose words it holds. */
+  private quiet = 0;
+  private cabin = false;
+  /** That line stays to its end, and what the radio said in the meantime. */
+  private firm = false;
+  private later: { c: Call; left: number } | null = null;
   private tipSays = "";
   readonly orbiting: HTMLElement;
 
@@ -72,7 +84,7 @@ export class Ui {
     this.h = h;
     this.trim = new Slider({ name: "TRIM", full: "Trim", up: true, cls: "left top", onMove: (v) => h.trim(v * 2 - 1) });
     this.trim.set(0.5);
-    this.throttle = new Slider({ name: "THROT", full: "Throttle", up: true, cls: "left low", onMove: (v) => h.throttle(v) });
+    this.throttle = new Slider({ name: "THROT", full: "Throttle", dead: "NO THRUST", up: true, cls: "left low", onMove: (v) => h.throttle(v) });
     this.speedbrake = new Slider({ name: "SBRK", full: "Speedbrake", up: false, cls: "right top", onMove: (v) => h.speedbrake(v) });
     this.flaps = new Slider({ name: "FLAP", full: "Flaps", up: false, stops: 4, labels: FLAPS, cls: "right low", onMove: (i) => h.flaps(i), onStop: () => h.tick() });
     this.gear = button("key gear", "Landing gear", () => h.gear(), "GEAR");
@@ -97,8 +109,11 @@ export class Ui {
       this.tabs.push(b);
       tabs.append(b);
     }
-    this.ready = el("div", "ready off", el("h1", "", "Unable"), tabs, el("div", "go", this.readyLine, this.readyKeys), el("div", "corner", button("quiet", "Settings and help", () => h.settings(), gearIcon())));
+    this.ready2 = el("div", "go", this.readyLine, this.readyKeys);
+    this.ready = el("div", "ready off", el("h1", "", "Unable"), el("p", "what", "January 15, 2009. Geese stop both engines. Put it in the Hudson."), tabs, this.ready2, el("div", "corner", button("quiet", "Settings and help", () => h.settings(), gearIcon())));
     this.ready.addEventListener("click", () => h.begin());
+    // A second finger never makes a click, and one thumb may be resting on the glass already.
+    this.ready.addEventListener("pointerup", (e) => e.pointerType === "touch" && !e.isPrimary && !(e.target as Element).closest("button") && h.begin());
 
     this.results = el("div", "results off");
     this.orbiting = el("div", "orbit off");
@@ -109,11 +124,17 @@ export class Ui {
       el("div", "sheet", el("h2", "", "Paused"), button("big", "Go on", () => h.pause(false)), button("mid", "Start over", () => h.retry()), button("mid", "Settings and help", () => h.settings()), button("mid", "Leave this flight", () => h.home())),
     );
     this.pauseButton = button("pause off", "Pause", () => h.pause(true), el("i"), el("i"));
+    this.viewButton = button("eye off", "Look from outside", () => h.view(), eyeIcon());
+    // While she still slides: what it was worth, and the way back up. Anywhere else goes to the numbers.
+    this.slide = el("div", "slide off");
+    this.slide.addEventListener("click", () => h.finish());
+    this.night = el("div", "night off");
+    this.night.addEventListener("click", () => h.finish());
 
     this.bar = el("i");
     this.loadNote = el("p", "", "January 15, 2009, 3:24 in the afternoon.");
     this.loading = el("div", "loading", el("h1", "", "Unable"), this.loadNote, el("div", "bar", this.bar));
-    root.append(this.orbiting, this.levers, this.caption, this.tip, this.pauseButton, this.ready, this.results, this.watchBar, this.paused, this.loading);
+    root.append(this.night, this.orbiting, this.levers, this.slide, this.caption, this.tip, this.pauseButton, this.viewButton, this.ready, this.results, this.watchBar, this.paused, this.loading);
     this.orbitPad();
   }
 
@@ -135,7 +156,10 @@ export class Ui {
     show(this.results, false);
     this.showPaused(false);
     show(this.pauseButton, false);
+    show(this.viewButton, false);
+    show(this.slide, false);
     show(this.watchBar, false);
+    show(this.orbiting, false);
     this.levers.classList.add("idle");
     show(this.levers, true);
     STARTS.forEach((x, i) => this.tabs[i].classList.toggle("on", x.id === start));
@@ -156,6 +180,8 @@ export class Ui {
     show(this.levers, true);
     this.levers.classList.remove("idle");
     show(this.pad, touchStick);
+    show(this.slide, false);
+    show(this.viewButton, true);
     show(this.pauseButton, true);
   }
 
@@ -166,8 +192,25 @@ export class Ui {
 
   hideFlying() {
     show(this.levers, false);
-    show(this.pauseButton, false);
+    show(this.viewButton, false);
     this.coachLine("");
+  }
+  /** Black. The radio goes on. */
+  black(on: boolean) {
+    show(this.night, on);
+  }
+  showSlide(f: Flight, s: Score | null) {
+    if (!this.slide.classList.contains("off")) return;
+    this.slide.innerHTML = "";
+    this.slide.dataset.rank = s?.rank ?? "safe";
+    const name = s ? RANK_NAME[s.rank] : f.struck ? "BACK" : "TOO SOON";
+    this.slide.append(el("h2", "", name, s ? el("span", "", String(s.points)) : null), this.again(f, ""), el("p", "", "Tap for the numbers"));
+    show(this.slide, true);
+  }
+
+  /** The same button in the same place on both screens. */
+  private again(f: Flight, how: string) {
+    return button("again", "Again", () => this.h.retry(), el("b", "", "Again"), el("small", "", how || STARTS.find((x) => x.id === f.start)!.note));
   }
 
   /** Follow the airplane. */
@@ -179,21 +222,60 @@ export class Ui {
     this.flaps.set(c.flaps / 4);
     this.gear.dataset.s = a.gear > 0.98 ? "down" : a.gear < 0.02 ? "up" : "moving";
     this.brakes.dataset.s = c.brakes ? "on" : "off";
-    show(this.brakes, !f.struck && a.ra < 60);
-    if (this.quietAt && performance.now() > this.quietAt) this.say(null);
+    show(this.brakes, (!f.struck && a.ra < 60) || f.ending === "runway");
+    // Nobody lowers the wheels for a river.
+    show(this.gear, !f.committed || a.gear > 0.02);
+    this.throttle.root.classList.toggle("dead", f.struck);
+  }
+  /** Once a frame, on every screen. */
+  tick(dt: number) {
+    if (this.later) this.later.left -= dt;
+    if (this.quiet > 0 && (this.quiet -= dt) <= 0) this.say(null);
+  }
+  /** How far in from the side of the screen the levers reach, as a share of its width. */
+  edge(): number {
+    return this.throttle.root.getBoundingClientRect().right / Math.max(innerWidth, 1);
   }
 
   say(c: Call | null) {
-    if (!c || !this.captions || !this.results.classList.contains("off")) {
-      show(this.caption, false);
-      this.quietAt = 0;
+    if (c && this.cabin && this.firm) {
+      this.later = { c, left: c.dur };
       return;
     }
+    this.later = null;
+    if (!c || !this.captions || !this.results.classList.contains("off")) {
+      show(this.caption, false);
+      this.quiet = 0;
+      this.cabin = false;
+      return;
+    }
+    this.cabin = false;
+    this.caption.classList.remove("cabin");
     put(this.who, c.who);
     put(this.words, c.cap);
     this.caption.classList.toggle("own", c.who === "Cactus 1549");
     show(this.caption, true);
-    this.quietAt = performance.now() + c.dur * 1000 + 700;
+    this.quiet = c.dur + 0.7;
+  }
+  /** What the crew said to each other. It was never released as sound, so it is marked for what it is. */
+  word(w: Cockpit["now"]) {
+    if (!w) {
+      if (!this.cabin) return;
+      const l = this.later;
+      this.cabin = false;
+      this.say(l && l.left > 0.8 ? l.c : null);
+      if (l && this.quiet) this.quiet = l.left + 0.7;
+      return;
+    }
+    if (!this.captions) return;
+    put(this.who, `${w.who}, from the cockpit transcript`);
+    put(this.words, w.text);
+    this.caption.classList.remove("own");
+    this.caption.classList.add("cabin");
+    show(this.caption, true);
+    this.cabin = true;
+    this.firm = !!w.firm;
+    this.quiet = 9;
   }
 
   coachLine(s: string) {
@@ -205,7 +287,9 @@ export class Ui {
     show(this.tip, !!s);
   }
 
-  showResults(f: Flight, s: Score | null, rec: { r: Record_; best: boolean } | null, how: string) {
+  showResults(f: Flight, s: Score | null, rec: { r: Record_; best: boolean } | null, wreck: boolean, how: string) {
+    show(this.slide, false);
+    show(this.pauseButton, false);
     const d = f.a.touchdown;
     const r = this.results;
     r.innerHTML = "";
@@ -225,23 +309,23 @@ export class Ui {
       const t = el(
         "table",
         "",
-        el("tr", "", el("th"), el("td", "mine", "you"), el("td"), el("td", "real", "Jan 15")),
+        el("tr", "", el("th"), el("td", "mine", "you"), el("td"), el("td", "real", "the real one")),
         row("speed", "Speed", `${d.kt.toFixed(0)} kt`, String(REAL_LANDING.kt)),
         row("sink", "Sink", `${Math.max(0, d.fpm).toFixed(0)} ft/min`, String(REAL_LANDING.fpm)),
         row("nose", "Nose", `${Math.abs(d.pitch).toFixed(0)}\u00b0 ${d.pitch < -0.5 ? "down" : "up"}`, `${REAL_LANDING.pitch}`),
         row("wings", "Wings", side(d.roll), "level"),
       );
-      r.append(el("section", "numbers", t, el("p", "rule", s.passed ? "Under 120 knots and under 250 feet a minute." : "Your worst number is your score. GOOD takes under 120 kt and under 250 ft/min.")));
+      r.append(el("section", "numbers", t, el("p", "rule", s.passed ? "Under 120 knots and under 250 feet a minute." : "Your worst number is your score. The mark on the bars is GOOD: under 120 kt, under 250 ft/min.")));
       r.append(el("section", "path", sideView(f)));
-      r.append(el("p", "coach", coach(s, d, f.tail)));
+      r.append(el("p", "coach", el("small", "", "Next time"), coach(s, d, f.tail)));
     } else if (early) r.append(el("p", "coach", "Climb away and follow the hoops. The birds come after about six miles."));
     else r.append(el("p", "coach", f.ending === "runway" ? `You touched down at ${d ? d.kt.toFixed(0) : "?"} knots, ${Math.round(f.since)} seconds after the birds.` : crashAdvice(f)));
-    const foot = el("footer", "", button("again", "Again", () => this.h.retry(), el("b", "", "Again"), el("small", "", how)));
-    const more = el("div", "more", button("mid", "Watch it", () => this.h.watch()), button("mid", "Look around", () => this.h.look()));
+    const foot = el("footer", "", this.again(f, how));
+    const more = el("div", "more", button("mid", "Watch it", () => this.h.watch()), wreck ? null : button("mid", "Look around", () => this.h.look()));
     for (const x of STARTS) if (x.id !== f.start) more.append(button("mid", x.name, () => this.h.pick(x.id)));
     foot.append(more);
     if (rec) {
-      const bits = [rec.best && rec.r.best && rec.r.best.points > 0 ? "Your best yet." : rec.r.best ? `Best ${rec.r.best.points}` : "", rec.r.row > 1 ? `${rec.r.row} safe in a row` : rec.r.longest > 1 ? `Longest run ${rec.r.longest}` : "", `Try ${rec.r.tries}`];
+      const bits = [rec.best && rec.r.best && rec.r.best.points >= 40 ? "Your best yet." : rec.r.best ? `Best ${rec.r.best.points}` : "", rec.r.row > 1 ? `${rec.r.row} safe in a row` : rec.r.longest > 1 ? `Longest run ${rec.r.longest}` : "", `Try ${rec.r.tries}`];
       foot.append(el("p", "tally", bits.filter(Boolean).join("  \u00b7  ")));
     }
     r.append(foot);
@@ -329,6 +413,14 @@ export class Ui {
   }
 }
 
+function eyeIcon() {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  // The airplane, from behind.
+  s.innerHTML = '<circle cx="12" cy="12.5" r="3" /><path d="M9 13 1.5 11.2M15 13l7.5-1.8M12 9.5V3.5M8.8 8.2h6.4" />';
+  return s;
+}
+
 const crashAdvice = (f: Flight) =>
   f.ending === "bridge" ? "Cross it high, or go well under it." : f.start === "runway" && !f.struck ? "Flaps down one notch, throttle all the way up, and pull at 140 knots." : "The river is the only runway long enough. Turn down it early and stay over it.";
 
@@ -383,6 +475,17 @@ function sideView(f: Flight): SVGSVGElement {
       break;
     }
   }
+  // Each line says whose it is, where the two are farthest apart.
+  const label = (pts: readonly (readonly [number, number])[], t: string, cls: string, up: number) => {
+    const q = pts.find(([x]) => x > W * 0.12);
+    // Never down among the words under the water line.
+    if (q) text(q[0], Math.max(11, q[1] + (q[1] > H - 46 ? -6 : up)), t, cls);
+  };
+  const theirs = FIXES.filter((q) => q.s > last - span).map((q) => [X(last - q.s), Y(q.z / FT)] as const);
+  const mine = f.tail.filter((q) => q[0] > end - span).map((q) => [X(end - q[0]), Y(q[1])] as const);
+  const above = (mine.find(([x]) => x > W * 0.12)?.[1] ?? 0) < (theirs.find(([x]) => x > W * 0.12)?.[1] ?? 0);
+  label(theirs, "the real one", "dim", above ? 14 : -6);
+  label(mine, "you", "you", above ? -6 : 14);
   text(6, H - 4, "1.6 miles out", "dim");
   text(W - 6, H - 4, "touchdown", "dim", "end");
   return s;

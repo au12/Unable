@@ -69,7 +69,18 @@ export class Input {
   }
 
   private native = false;
+  /** Readings a second, for the report. */
+  rate = 0;
+  private count = 0;
+  private since = 0;
   private heard(x: number, y: number, z: number) {
+    this.count++;
+    const now = performance.now();
+    if (now - this.since > 1000) {
+      this.rate = this.since && now - this.since < 3000 ? Math.round((this.count * 1000) / (now - this.since)) : 0;
+      this.count = 0;
+      this.since = now;
+    }
     this.up.x = x;
     this.up.y = y;
     this.up.z = z;
@@ -92,6 +103,31 @@ export class Input {
     this.zeroRoll = Math.abs(l.r) < 25 * DEG ? l.r : 0;
   }
 
+  private settling = 0;
+  private sumP = 0;
+  private sumR = 0;
+  private samples = 0;
+  /** The tap that starts a flight jolts the phone. So the middle is the average of the half second after it. */
+  centerSoon() {
+    this.center();
+    this.settling = 0.55;
+    this.sumP = this.sumR = this.samples = 0;
+  }
+  private settle(dt: number) {
+    this.settling -= dt;
+    // The first tenth is the jolt itself.
+    if (this.settling < 0.45) {
+      const l = this.lean();
+      this.sumP += l.p;
+      this.sumR += l.r;
+      this.samples++;
+    }
+    if (this.settling > 0 || !this.samples) return;
+    this.zeroPitch = this.sumP / this.samples;
+    const r = this.sumR / this.samples;
+    this.zeroRoll = Math.abs(r) < 25 * DEG ? r : 0;
+  }
+
   /** Ask iPhones for the motion sensor. Must follow a tap. */
   async askForTilt(): Promise<boolean> {
     const D = (globalThis as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
@@ -109,7 +145,8 @@ export class Input {
     this.pad();
     let p = 0;
     let r = 0;
-    if (this.way === "tilt") {
+    if (this.way === "tilt" && this.settling > 0) this.settle(dt);
+    else if (this.way === "tilt") {
       const l = this.lean();
       const f = this.full * DEG;
       // Pull the top edge toward you, like a stick, and the nose comes up. Right edge down banks right.

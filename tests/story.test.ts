@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { Flight, type Start } from "../src/game/flight.ts";
 import { DEG, FT, KT } from "../src/sim/math.ts";
 import { CALL, CALLS } from "../src/story/calls.ts";
+import { WORDS } from "../src/story/cockpit.ts";
 import { Pilot } from "../src/story/pilot.ts";
 import { REAL } from "../src/story/track.ts";
 import { unfold, type World } from "../src/world/unfold.ts";
@@ -21,9 +22,11 @@ const load = () => {
 function run(start: Start, tweak: (p: Pilot, f: Flight) => void = () => {}, limit = 460, fly = true) {
   const calls: Record<string, number> = {};
   const events: [string, number][] = [];
+  const words: [string, number][] = [];
   const f: Flight = new Flight(start, load(), {
     call: (c) => (calls[c.id] = f?.t ?? 0),
     cut: () => {},
+    word: (w) => w && words.push([w.text, f.t]),
     happen: (w) => events.push([w, f.t]),
   });
   const p = new Pilot();
@@ -39,7 +42,7 @@ function run(start: Start, tweak: (p: Pilot, f: Flight) => void = () => {}, limi
     if (end && f.t > end + 45) break;
   }
   const at = (w: string) => events.find((e) => e[0] === w)?.[1] ?? NaN;
-  return { f, calls, events, at, end };
+  return { f, calls, events, words, at, end };
 }
 
 test("a whole flight from the runway tells the story in the right order at the right time", () => {
@@ -58,6 +61,44 @@ test("a whole flight from the runway tells the story in the right order at the r
   }
   for (const c of CALLS) if (c.t > REAL.splash && calls[c.id] !== undefined) ok(calls[c.id] > end, `${c.id} came before the splash`);
   console.log(`        birds at ${strike.toFixed(1)} s, water at ${end.toFixed(1)} s, ${f.a.touchdown!.kt.toFixed(0)} kt, ${f.a.touchdown!.fpm.toFixed(0)} ft/min, ${((f.inHoops / f.hoopTime) * 100).toFixed(0)}% in the hoops`);
+});
+
+test("what the crew says is only ever on the screen while it is true, and never over the radio", () => {
+  for (const start of ["runway", "birds", "river"] as const) {
+    const air: [number, number][] = [];
+    const shown: [string, number, number][] = [];
+    const f: Flight = new Flight(start, load(), {
+      call: (c) => air.push([f.t, f.t + c.dur]),
+      cut: () => (air[air.length - 1][1] = f.t),
+      word: (w) => {
+        if (!w) return void (shown[shown.length - 1][2] = f.t);
+        shown.push([w.text, f.t, 1e9]);
+        if (w.text === "Birds.") ok(!f.struck && f.radio.strikeIn! < 1.2, "the birds are seen too early, or too late");
+        if (/rolling back|APU|aircraft|coming back|Brace|flaps out/.test(w.text)) ok(f.struck, `"${w.text}" before the birds`);
+        if (/ideas|Actually/.test(w.text)) ok(f.committed && !f.a.touchdown, `"${w.text}" at ${(f.a.z / FT).toFixed(0)} feet`);
+        ok(!f.ending, `"${w.text}" after the end`);
+      },
+      happen: () => {},
+    });
+    const p = new Pilot();
+    p.reset(f.route.s);
+    while (!f.ending && f.t < 460) {
+      p.fly(f.a, f.c, 1 / 60);
+      f.update(1 / 60);
+    }
+    // Clips end in a little silence, and the next call really did start in it: that much is not talking.
+    for (const [text, a, b] of shown) {
+      if (text === "Actually not.") continue;
+      for (const [c, d] of air) {
+        if (c < a) ok(d <= a + 0.51, `"${text}" came on while somebody was talking`);
+        else if (text !== "Birds." && text !== "Got any ideas?") ok(c > Math.min(b, a + 1.6), `"${text}" was cut off after ${(c - a).toFixed(1)} s`);
+      }
+    }
+    const at = (t: string) => shown.findIndex((s) => s[0].startsWith(t));
+    if (start === "runway") for (const t of ["V one", "Gear up", "Birds", "My aircraft", "Got any ideas", "Actually"]) ok(at(t) >= 0, `nobody said "${t}"`);
+    ok(at("Got any") <= at("Actually"), "the answer came before the question");
+    ok(shown.length <= WORDS.length && new Set(shown.map((s) => s[0])).size === shown.length, "something was said twice");
+  }
 });
 
 test("starting at the birds and starting at the river pick the story up where it is", () => {
@@ -92,7 +133,7 @@ test("flying into Manhattan is not flying into the river", () => {
 
 test("the bridge is solid, and there is room under it", () => {
   const through = (z: number, dx = 0) => {
-    const f = new Flight("river", load(), { call() {}, cut() {}, happen() {} });
+    const f = new Flight("river", load(), { call() {}, cut() {}, word() {}, happen() {} });
     f.a.place({ x: -228 + 400 * Math.sin(14.5 * DEG) + dx * Math.sin(104.5 * DEG), y: 3520 + 400 * Math.cos(14.5 * DEG) + dx * Math.cos(104.5 * DEG), z, heading: 194.5, pitch: 6, kt: 200, gamma: 0 });
     f.a.killEngines();
     for (let t = 0; t < 7 && !f.ending; t += 1 / 60) {
@@ -108,7 +149,7 @@ test("the bridge is solid, and there is room under it", () => {
 });
 
 test("the real airplane's numbers are in reach of the ghost", () => {
-  const f = new Flight("river", load(), { call() {}, cut() {}, happen() {} });
+  const f = new Flight("river", load(), { call() {}, cut() {}, word() {}, happen() {} });
   const g = f.ghost();
   near(g.x, f.a.x, 60, "ghost east");
   near(g.z / FT, f.a.z / FT, 40, "ghost height");

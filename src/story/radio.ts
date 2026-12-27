@@ -142,6 +142,8 @@ export class Radio {
   strikeIn: number | null = null;
   /** Story seconds per real second, for the debug record. */
   rate = 1;
+  /** Seconds until somebody talks again, as far as anyone can tell. */
+  free = 99;
 
   private i = 0;
   private dropped = new Set<string>();
@@ -207,6 +209,25 @@ export class Radio {
       this.queue.shift();
       this.say(q.c);
     }
+    this.free = this.room(m);
+  }
+
+  private room(m: Moment): number {
+    if (this.now) return 0;
+    const q = this.queue[0];
+    if (q) return Math.max(0, q.wait - this.quiet);
+    if (!m.struck) return this.strikeIn === null ? Math.max(0, m.toStrike - STRIKE_LEAD) : 99;
+    let best = 99;
+    for (let k = this.i; k < GLIDE.length; k++) {
+      const c = GLIDE[k];
+      const r = RULES[c.id];
+      if (this.played.has(c.id) || (r.chain && this.dropped.has(r.chain)) || r.lie?.(m)) continue;
+      const due = Math.max(0, (c.t - this.clock) / Math.max(this.rate, 0.3));
+      if (!r.gate || r.gate(m)) return Math.min(best, due);
+      // Waiting for something to be true, which could be any moment.
+      best = Math.min(best, Math.max(due, 4));
+    }
+    return best;
   }
 
   private climb(m: Moment, dt: number) {

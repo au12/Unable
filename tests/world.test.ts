@@ -70,3 +70,18 @@ test("solid heights: water is low, the city is tall, the runway is flat", () => 
     ok(at(f.x, f.y) < f.z + 1, `something ${at(f.x, f.y).toFixed(0)} m high stands in the real path at ${t} s, where they were at ${f.z.toFixed(0)}`);
   }
 });
+
+test("towers that were not there yet are not there", () => {
+  const w = load();
+  // Latitude and longitude of the site, and the most that may stand on it, meters.
+  for (const [name, lat, lon, most] of [
+    ["MiMA, topped out in 2010", 40.759, -73.99504, 60],
+    ["250 West 55th Street, a hole until 2011", 40.76483, -73.9834, 90],
+    ["8 Spruce Street, half way up", 40.71091, -74.0056, 135],
+    ["One World Trade Center", 40.71301, -74.01317, 90],
+    ["432 Park Avenue", 40.7616, -73.9719, 120],
+  ] as const) {
+    const h = solidAt(w, (lon + 73.95) * 84363.73, (lat - 40.82) * 111050.4);
+    ok(h < most, `${name}: ${h.toFixed(0)} m stand there`);
+  }
+});

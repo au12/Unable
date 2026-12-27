@@ -25,6 +25,8 @@ export interface HudState {
   vls: number;
   /** 0 to 1: how much of the picture to show (blinks and fades). */
   on: number;
+  /** How far in the levers reach, in the picture's own pixels. */
+  edge: number;
 }
 
 export interface Hoop {
@@ -42,6 +44,7 @@ export const HOOP_H = 40;
 
 const GREEN: [number, number, number] = [0.42, 1, 0.33];
 const AMBER: [number, number, number] = [1, 0.76, 0.28];
+const WHITE: [number, number, number] = [0.94, 0.97, 1];
 const RED: [number, number, number] = [1, 0.36, 0.3];
 
 const at = { x: 0, y: 0 };
@@ -126,14 +129,21 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
       if (stall) L.text("STALL", x, y - 26 * k, 11 * k, 0);
       // Low over the water the two numbers that decide everything sit beside the path marker.
       if (s.ra < 220) {
-        const fade = clamp((220 - s.ra) / 40, 0, 1);
-        ink(GREEN, 0.95 * fade);
-        L.w = bold * 1.1;
-        L.text(String(Math.round(s.ra)), x + 24 * k, y + 15 * k, 20 * k, -1);
+        // Speed, sink and height in one row. Each is green only when it would pass as it stands.
+        const fade = 0.95 * clamp((220 - s.ra) / 40, 0, 1);
         const f = Math.round(Math.max(0, -s.fpm) / 10) * 10;
-        ink(f < 250 ? GREEN : AMBER, 0.95 * fade);
-        L.w = bold;
-        L.text(String(f), x - 24 * k, y + 15 * k, 15 * k, 1);
+        const mx = clamp(x, w * 0.4, w * 0.6);
+        const my = y + 27 * k;
+        const cell = (dx: number, v: number, name: string, c: [number, number, number]) => {
+          ink(c, fade);
+          L.w = bold * 1.15;
+          L.text(String(v), mx + dx * k, my, 18 * k, 0);
+          L.w = thin;
+          L.text(name, mx + dx * k, my + 17 * k, 7.5 * k, 0);
+        };
+        cell(-64, Math.round(s.kt), "KT", s.kt < 120 ? GREEN : WHITE);
+        cell(0, f, "DOWN", f < 250 ? GREEN : AMBER);
+        cell(64, Math.round(s.ra), "FT", GREEN);
       }
       ink(GREEN);
     }
@@ -141,8 +151,10 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
 
   // Tapes.
   const reach = h * 0.335;
-  const lx = cx - h * 0.60;
-  const rx = cx + h * 0.60;
+  // As wide as the original's, or as wide as the levers leave room for.
+  const half = Math.min(h * 0.6, cx - s.edge - 53 * k);
+  const lx = cx - half;
+  const rx = cx + half;
   const ty = cy - h * 0.02;
   const tape = (x: number, dir: number, v: number, per: number, minor: number, major: number, size: number) => {
     L.w = bold;
@@ -182,7 +194,9 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   };
   if (s.ra < 600 && s.airborne) mark(120, [1, 1, 1]);
   readout(lx, 1, String(Math.round(s.kt)), 38);
-  readout(rx, -1, String(Math.round(s.ft / (s.ft > 1000 ? 10 : 1)) * (s.ft > 1000 ? 10 : 1)), 47);
+  // Low over the river both heights are the same height.
+  const shown = s.airborne && s.ra < 220 ? s.ra : s.ft;
+  readout(rx, -1, String(Math.round(shown / (shown > 1000 ? 10 : 1)) * (shown > 1000 ? 10 : 1)), 47);
   L.w = thin;
   L.text(s.mach.toFixed(2), lx - 12 * k, ty + reach + 11 * k, 9 * k, 0);
   const f = Math.round(s.fpm / 10) * 10;
@@ -220,6 +234,27 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   }
 }
 
+/** Which way to look for the next hoop when it is out of sight: a chevron at that edge of the picture. */
+export function drawWay(L: Lines, cam: Camera, o: Hoop, w: number, h: number, on: number, edge: number) {
+  const [dx, dy, dz] = [o.x - cam.x, o.y - cam.y, o.z - cam.z];
+  const r = dx * cam.r[0] + dy * cam.r[1] + dz * cam.r[2];
+  const u = dx * cam.u[0] + dy * cam.u[1] + dz * cam.u[2];
+  const f = dx * cam.f[0] + dy * cam.f[1] + dz * cam.f[2];
+  const t = Math.tan(cam.fov / 2);
+  const [sx, sy] = [r / (Math.max(f, 1) * t * cam.aspect), u / (Math.max(f, 1) * t)];
+  if (f > 0 && Math.abs(sx) < 0.86 && Math.abs(sy) < 0.95) return;
+  const a = Math.atan2(-u, r);
+  const k = h / 390;
+  // As far out as the scales allow, along the way it lies.
+  const [X, Y] = [Math.min(h * 0.6, w / 2 - edge - 53 * k) - 62 * k, h * 0.33];
+  const q = 1 / Math.max(Math.abs(Math.cos(a)) / X, Math.abs(Math.sin(a)) / Y);
+  const [x, y] = [w / 2 + Math.cos(a) * q, h / 2 + Math.sin(a) * q];
+  L.w = 1.5 * k;
+  L.ink(GREEN[0], GREEN[1], GREEN[2], 0.95 * on);
+  for (const g of [0, 9 * k])
+    for (const d of [-1, 1]) L.line(x - Math.cos(a) * g, y - Math.sin(a) * g, x - Math.cos(a) * g - Math.cos(a + d * 0.7) * 16 * k, y - Math.sin(a) * g - Math.sin(a + d * 0.7) * 16 * k);
+}
+
 const near = 3;
 /** The real flight's way through the air, as nested rectangles. */
 export function drawHoops(L: Lines, cam: Camera, hoops: readonly Hoop[], from: number, w: number, h: number, on: number) {
@@ -229,7 +264,7 @@ export function drawHoops(L: Lines, cam: Camera, hoops: readonly Hoop[], from: n
   const ay = (t * h) / 2;
   const v = new Float64Array(12);
   let drawn = 0;
-  for (let i = from; i < hoops.length && drawn < 14; i++) {
+  for (let i = from; i < hoops.length && drawn < 7; i++) {
     const o = hoops[i];
     const sx = Math.cos(o.heading);
     const sy = -Math.sin(o.heading);
@@ -238,7 +273,7 @@ export function drawHoops(L: Lines, cam: Camera, hoops: readonly Hoop[], from: n
     const dz = o.z - cam.z;
     const d = Math.hypot(dx, dy, dz);
     drawn++;
-    const fade = clamp((d - 25) / 90, 0, 1) * clamp(1.15 - d / 5200, 0.12, 1);
+    const fade = clamp((d - 25) / 90, 0, 1) * (1.06 - drawn * 0.13);
     L.w = clamp(((2.2 * h) / 390) * (260 / Math.max(d, 200)) + 0.45, 0.55, 1.5 * (h / 390) + 0.3);
     L.ink(GREEN[0], GREEN[1], GREEN[2], 0.8 * fade * on);
     for (let c = 0; c < 4; c++) {

@@ -14,6 +14,11 @@ export class Quality {
   /** For the report: how often the picture had to give way, and the frame rate. */
   drops = 0;
   fps = 60;
+  /** Five seconds a line while flying: frames a second, share of late frames, sharpness. For the report. */
+  readonly history: { fps: number; late: number; scale: number }[] = [];
+  private hN = 0;
+  private hT = 0;
+  private hLate = 0;
   private readonly canvas: HTMLCanvasElement;
   /** Seconds a frame takes here when nothing is late. */
   private beat = 1 / 60;
@@ -43,6 +48,16 @@ export class Quality {
   tick(dt: number, live: boolean, height = 1e3) {
     if (dt <= 0) return;
     this.fps += (1 / dt - this.fps) * 0.03;
+    if (live) {
+      this.hN++;
+      this.hT += dt;
+      if (dt > this.beat * 1.4) this.hLate++;
+      if (this.hT >= 5) {
+        this.history.push({ fps: this.hN / this.hT, late: this.hLate / this.hN, scale: this.scale });
+        if (this.history.length > 240) this.history.shift();
+        this.hN = this.hT = this.hLate = 0;
+      }
+    }
     if (!live || this.fixed) {
       this.n = this.sum = this.late = 0;
       if (!live) this.near = 1;

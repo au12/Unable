@@ -19,6 +19,22 @@ KEEP = 90  # square pixels at closest approach
 TR = Transformer.from_crs(2263, 4326, always_xy=True)
 
 
+# Towers the city's records date to 2008 or earlier, or not at all, and that were not there yet on that day:
+# meters of them that were. MiMA topped out in August 2010, 250 West 55th was a hole in the ground until 2011,
+# and 8 Spruce Street was about half way up.
+NOT_YET = {1088437: 12, 1089439: 0, 1087485: 115}
+
+
+def as_it_stood(b):
+    """One building, cut down to what was standing on 15 January 2009. None if nothing was."""
+    bin_, base, d, levels = b
+    if bin_ not in NOT_YET:
+        return b
+    top = base + NOT_YET[bin_]
+    levels = [(lo, min(hi, top), ps) for lo, hi, ps in levels if lo < top - 1]
+    return (bin_, base, d, levels) if levels else None
+
+
 def polys(g):
     if g.is_empty:
         return []
@@ -163,7 +179,7 @@ if __name__ == "__main__":
             jobs.append((g, r))
     jobs.sort(key=lambda j: -len(j[1]))
     with Pool(2) as p:
-        res = [b for r in p.imap_unordered(work, jobs) for b in r]
+        res = [c for r in p.imap_unordered(work, jobs) for b in r if (c := as_it_stood(b))]
     pickle.dump(res, open(out("nyc_prisms.pkl"), "wb"))
     pr = [l for b in res for l in b[3]]
     print("buildings", len(res), "levels", len(pr), "corners", sum(len(p[0]) + sum(map(len, p[1])) for l in pr for p in l[2]))

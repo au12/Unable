@@ -1,4 +1,4 @@
-import { clamp, rng } from "../sim/math.ts";
+import { rng } from "../sim/math.ts";
 import type { Camera } from "./camera.ts";
 import { COMMON } from "./common.ts";
 import { Program, type GL } from "./gl.ts";
@@ -7,33 +7,47 @@ import type { Lines } from "./lines.ts";
 const VS = `${COMMON}
 layout(location=0) in vec4 a_p;  // from the camera, and size in meters
 layout(location=1) in vec2 a_l;  // strength, seed
+layout(location=2) in vec3 a_v;  // the way it flies, meters a second
 out float v_a;
 out float v_s;
-out vec3 v_rel;
+out vec3 v_d; // that way on the screen, and how much it is drawn out
+out vec3 v_lo; // its color in its own shade, and in the sun
+out vec3 v_hi;
 uniform float u_k;
 void main() {
-  v_rel = a_p.xyz;
+  // Haze and light once for each drop: there are few drops and very many pixels under them.
+  v_lo = show(air(vec3(0.62, 0.66, 0.70), a_p.xyz));
+  v_hi = show(air(vec3(0.62, 0.66, 0.70) + SUNC * 0.42, a_p.xyz));
   v_a = a_l.x;
   v_s = a_l.y;
   gl_Position = vp * vec4(a_p.xyz, 1.0);
   gl_PointSize = clamp(a_p.w * u_k / max(gl_Position.w, 1.0), 1.0, 220.0);
+  vec4 q = vp * vec4(a_p.xyz + a_v * 0.04, 1.0);
+  vec2 d = (q.xy / max(q.w, 0.1) - gl_Position.xy / max(gl_Position.w, 0.1)) * view.xy * 0.5;
+  float l = length(d);
+  v_d = l > 0.5 && q.w > 0.5 ? vec3(d.x / l, -d.y / l, 1.0 + 1.5 * min(1.0, l / gl_PointSize * 1.6)) : vec3(1.0, 0.0, 1.0);
 }`;
 const FS = `${COMMON}
 uniform sampler2D u_waves;
 in float v_a;
 in float v_s;
-in vec3 v_rel;
+in vec3 v_d;
+in vec3 v_lo;
+in vec3 v_hi;
 out vec4 color;
 void main() {
   vec2 q = gl_PointCoord - 0.5;
-  float n = texture(u_waves, gl_PointCoord * 0.12 + vec2(v_s, v_s * 7.0)).a;
-  float a = smoothstep(0.5, 0.12, length(q) + (n - 0.5) * 0.55) * v_a;
+  // Torn along the way it flies, ragged at the edges.
+  vec2 r = vec2(dot(q, v_d.xy), dot(q, vec2(-v_d.y, v_d.x)) * v_d.z);
+  vec2 at = vec2(v_s, v_s * 7.0);
+  float n = texture(u_waves, r * vec2(0.10, 0.13) + at).a * 0.55 + texture(u_waves, r * vec2(0.42, 0.55) + at.yx).a * 0.45;
+  float a = smoothstep(0.46, 0.10, length(r) + (n - 0.5) * 1.05) * smoothstep(0.5, 0.40, length(q)) * v_a;
   if (a < 0.01) discard;
-  vec3 c = vec3(0.62, 0.66, 0.70) + SUNC * 0.42 * (0.5 - q.y);
-  color = vec4(show(air(c, v_rel)) * a, a);
+  color = vec4(mix(v_lo, v_hi, clamp(0.55 - q.y * 0.7 + (0.5 - n) * 0.9, 0.0, 1.0)) * a, a);
 }`;
 
-const MAX = 700;
+const MAX = 1100;
+const ROW = 12; // x, y, z, vx, vy, vz, age, life, size, seed, thickness, drag
 
 /** Water in the air: what the hull throws up when it meets the river. */
 export class Spray {
@@ -41,9 +55,8 @@ export class Spray {
   private readonly p: Program;
   private readonly vao: WebGLVertexArrayObject;
   private readonly vbo: WebGLBuffer;
-  private readonly buf = new Float32Array(MAX * 6);
-  /** x, y, z, vx, vy, vz, age, life, size, seed */
-  private readonly s = new Float32Array(MAX * 10);
+  private readonly buf = new Float32Array(MAX * 9);
+  private readonly s = new Float32Array(MAX * ROW);
   private next = 0;
   private live = 0;
   private readonly rand = rng(77);
@@ -57,9 +70,11 @@ export class Spray {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferData(gl.ARRAY_BUFFER, this.buf.byteLength, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 36, 0);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 36, 16);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
     gl.bindVertexArray(null);
     this.p.use();
     gl.uniform1i(this.p.u.u_waves, 2);
@@ -70,11 +85,11 @@ export class Spray {
     this.live = 0;
   }
 
-  /** Throw water from a point: along a direction, with a spread, in meters and seconds. */
-  throw(n: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, spread: number, size: number, life: number) {
+  /** Throw water from a point: along a direction, with a spread, in meters and seconds. Thin water is slowed by the air. */
+  throw(n: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, spread: number, size: number, life: number, thick = 0.72) {
     const { s, rand } = this;
     for (let i = 0; i < n; i++) {
-      const o = this.next * 10;
+      const o = this.next * ROW;
       this.next = (this.next + 1) % MAX;
       const r = () => rand() + rand() - 1;
       s[o] = x + r() * size;
@@ -87,6 +102,8 @@ export class Spray {
       s[o + 7] = life * (0.55 + rand() * 0.7);
       s[o + 8] = size * (0.5 + rand());
       s[o + 9] = rand();
+      s[o + 10] = thick;
+      s[o + 11] = 2.1 - 1.7 * thick;
     }
     this.live = MAX;
   }
@@ -95,10 +112,10 @@ export class Spray {
     if (!this.live) return;
     const s = this.s;
     let n = 0;
-    const drag = Math.exp(-dt * 0.55);
     for (let i = 0; i < MAX; i++) {
-      const o = i * 10;
+      const o = i * ROW;
       if (s[o + 6] >= s[o + 7]) continue;
+      const drag = Math.max(0, 1 - s[o + 11] * dt);
       s[o + 6] += dt;
       s[o + 3] *= drag;
       s[o + 4] *= drag;
@@ -117,16 +134,19 @@ export class Spray {
     const { gl, buf, s } = this;
     let n = 0;
     for (let i = 0; i < MAX; i++) {
-      const o = i * 10;
+      const o = i * ROW;
       const u = s[o + 6] / s[o + 7];
       if (!(u < 1)) continue;
-      const q = n * 6;
+      const q = n * 9;
       buf[q] = s[o] - cam.x;
       buf[q + 1] = s[o + 1] - cam.y;
       buf[q + 2] = s[o + 2] - cam.z;
       buf[q + 3] = s[o + 8] * (0.8 + u * 2.4);
-      buf[q + 4] = 0.72 * Math.min(1, (1 - u) * 1.6) * Math.min(1, u * 8 + 0.3);
+      buf[q + 4] = s[o + 10] * Math.min(1, (1 - u) * 1.6) * Math.min(1, u * 8 + 0.3);
       buf[q + 5] = s[o + 9];
+      buf[q + 6] = s[o + 3];
+      buf[q + 7] = s[o + 4];
+      buf[q + 8] = s[o + 5];
       n++;
     }
     if (!n) return;
@@ -134,7 +154,7 @@ export class Spray {
     gl.uniform1f(this.p.u.u_k, height / (2 * Math.tan(cam.fov / 2)));
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf, 0, n * 6);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf, 0, n * 9);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -213,45 +233,73 @@ export class Glass {
   }
 }
 
-/** Canada geese, a dozen or so, for the second before they hit. Drawn as brush strokes. */
-export class Geese {
-  private readonly b: { x: number; y: number; z: number; f: number }[] = [];
-  constructor() {
-    const r = rng(1549);
-    for (let i = 0; i < 17; i++) {
-      // A ragged V, a little higher on one side, a few of them right on the nose.
-      const side = i % 2 ? 1 : -1;
-      const k = Math.ceil(i / 2);
-      this.b.push({ x: side * k * 2.6 + (r() - 0.5) * 2.2, y: k * 2.4 + (r() - 0.5) * 2, z: (r() - 0.45) * 5 + side * 0.4, f: r() * 6.28 });
-    }
+/**
+ * What the birds leave on the glass: three stars and a dull smear, and they stay. Clear of the middle,
+ * where the flying is done, and of the two scales.
+ */
+const STARS = [
+  { x: 0.318, y: 0.185, size: 1, at: 0 },
+  { x: 0.705, y: 0.3, size: 0.7, at: 0.31 },
+  { x: 0.722, y: 0.79, size: 0.86, at: 0.62 },
+] as const;
+export class Cracks {
+  private readonly lines: Lines;
+  private made = "";
+  constructor(lines: Lines) {
+    this.lines = lines;
   }
-
-  /** `eta` seconds until they arrive; negative while they go by. */
-  draw(L: Lines, cam: Camera, eta: number, speed: number, w: number, h: number, t: number) {
-    if (eta > 2.4 || eta < -0.25) return;
-    const at = { x: 0, y: 0 };
-    const { r, u, f } = cam;
-    const p = (a: number, b: number, c: number) => {
-      const ok = cam.project(r[0] * a + u[0] * b + f[0] * c, r[1] * a + u[1] * b + f[1] * c, r[2] * a + u[2] * b + f[2] * c, at);
-      return ok && c > 1.2 ? [w / 2 + (at.x * w) / 2, h / 2 - (at.y * h) / 2] : null;
-    };
-    for (const g of this.b) {
-      const d = eta * speed + g.y;
-      if (d < 1.5) continue;
-      const flap = Math.sin(t * 27 + g.f);
-      const z = g.z - 0.6;
-      const px = (h / (2 * Math.tan(cam.fov / 2))) / d;
-      L.ink(0.12, 0.1, 0.085, clamp(1.4 - d / 260, 0.1, 0.96));
-      const c = p(g.x, z, d);
-      const a = p(g.x - 0.85, z + 0.42 * flap, d + 0.15);
-      const b = p(g.x + 0.85, z + 0.42 * flap, d + 0.15);
-      const n = p(g.x, z + 0.05, d - 0.55);
-      if (!c || !a || !b || !n) continue;
-      L.w = clamp(0.1 * px, 0.45, 26);
-      L.line(a[0], a[1], c[0], c[1]);
-      L.line(c[0], c[1], b[0], b[1]);
-      L.w = clamp(0.17 * px, 0.6, 40);
-      L.line(c[0], c[1], n[0], n[1]);
+  /** `since`: seconds after the first bird. */
+  draw(w: number, h: number, since: number) {
+    const n = STARS.filter((s) => since >= s.at).length;
+    if (!n) return;
+    const key = `${w} ${h} ${n}`;
+    const same = key === this.made;
+    if (!same) {
+      this.made = key;
+      this.build(w, h, n);
+    }
+    this.lines.flush(w, h, same);
+  }
+  private build(w: number, h: number, count: number) {
+    const L = this.lines;
+    const r = rng(2818);
+    const k = h / 390;
+    L.begin();
+    for (const s of STARS.slice(0, count)) {
+      const [x, y] = [s.x * w, s.y * h];
+      // The smear first: dull, and blown back by the wind.
+      for (let i = 0; i < 9; i++) {
+        const a = r() * 6.283;
+        const d = 8 * r() * k * s.size;
+        const [sx, sy] = [x + Math.cos(a) * d, y + Math.sin(a) * d];
+        const len = (10 + 34 * r()) * k * s.size;
+        const out = Math.atan2(sy - h * 0.5, sx - w * 0.5) + (r() - 0.5) * 0.5;
+        L.w = (2.4 + 5.5 * r()) * k * s.size;
+        L.ink(0.30, 0.28, 0.25, 0.10 + 0.07 * r());
+        L.line(sx, sy, sx + Math.cos(out) * len, sy + Math.sin(out) * len);
+      }
+      const arms = 26;
+      for (let i = 0; i < arms; i++) {
+        let a = ((i + r() * 0.8) / arms) * 6.283;
+        const len = (18 + 100 * r() * r()) * k * s.size;
+        let [px, py] = [x + Math.cos(a) * 2 * k, y + Math.sin(a) * 2 * k];
+        for (let j = 1; j <= 4; j++) {
+          a += (r() - 0.5) * 0.34;
+          const [qx, qy] = [px + (Math.cos(a) * len) / 4, py + (Math.sin(a) * len) / 4];
+          L.w = (0.78 - j * 0.13) * k;
+          L.ink(0.94, 0.96, 0.98, 0.66 - j * 0.11);
+          L.line(px, py, qx, qy);
+          [px, py] = [qx, qy];
+        }
+      }
+      for (let i = 0; i < 26; i++) {
+        const a = r() * 6.283;
+        const d = (3 + r() * 13) * k * s.size;
+        const b = a + 0.25 + r() * 0.5;
+        L.w = 0.5 * k;
+        L.ink(0.94, 0.96, 0.98, 0.5);
+        L.line(x + Math.cos(a) * d, y + Math.sin(a) * d, x + Math.cos(b) * d, y + Math.sin(b) * d);
+      }
     }
   }
 }

@@ -28,9 +28,15 @@ void main() {
     p.x = hx + d.x * c - d.y * s - u_move.x * 0.9;
     p.z = hz - d.x * s + d.y * c + u_move.x * 0.25;
   } else if (m == 3.0) p = u_move.y < 0.02 ? vec3(0.0) : p - vec3(0.0, 0.0, (1.0 - u_move.y) * 2.4);
+  v_c = a_c.rgb;
+  if (m == 6.0) {
+    // Geese. Green is how far out on the wing, blue the bird's own beat; red is the shade.
+    float f = sin(u_move.x + a_c.b * 18.85);
+    p.z -= a_c.g * (0.30 * f + 0.08) + a_c.g * a_c.g * 0.16 * sin(u_move.x + a_c.b * 18.85 - 0.8);
+    v_c = mix(vec3(0.20, 0.17, 0.15), vec3(0.84, 0.81, 0.77), a_c.r);
+  }
   v_body = p;
   v_m = m;
-  v_c = a_c.rgb;
   v_n = u_rot * n;
   v_rel = u_rot * p + u_at;
   gl_Position = vp * vec4(v_rel, 1.0);
@@ -50,13 +56,21 @@ void main() {
   vec3 a = v_c * v_c;
   float shine = 0.05;
   if (v_m == 1.0) {
-    // Cabin windows, and the flight deck's.
-    float row = abs(v_body.z + 0.42);
-    float w = fwidth(v_body.x) + fwidth(v_body.z);
-    float win = smoothstep(0.20, 0.16, row) * smoothstep(0.15, 0.11, abs(fract(v_body.x / 0.53) - 0.5) * 0.53);
-    win *= step(v_body.x, 11.2) * step(-13.4, v_body.x) * clamp(1.5 - w * 3.0, 0.0, 1.0);
-    float deck = step(13.55, v_body.x) * step(v_body.x, 14.9) * step(-1.32, v_body.z) * step(v_body.z, -0.62 - (v_body.x - 13.5) * 0.16);
-    a = mix(a, vec3(0.012, 0.015, 0.02), max(win, deck));
+    // Cabin windows, doors, and the flight deck's six panes.
+    float up = -v_body.z, x = v_body.x, side = abs(v_body.y);
+    float w = fwidth(x) + fwidth(up);
+    float win = smoothstep(0.20, 0.16, abs(up - 0.42)) * smoothstep(0.15, 0.11, abs(fract(x / 0.53) - 0.5) * 0.53);
+    win *= step(x, 10.6) * step(-13.0, x) * clamp(1.5 - w * 3.0, 0.0, 1.0);
+    // Two doors each side, and two exits over the wing: a thin line round each.
+    float d1 = max(abs(x - 11.75) - 0.42, abs(up - 0.28) - 0.93), d2 = max(abs(x + 14.1) - 0.42, abs(up - 0.34) - 0.93);
+    float d3 = max(abs(abs(x + 0.55) - 0.46) - 0.27, abs(up - 0.34) - 0.52);
+    float door = min(abs(d1), min(abs(d2), abs(d3)));
+    float edge = smoothstep(0.045, 0.02, door) * clamp(1.3 - w * 6.0, 0.0, 1.0) * step(0.3, side);
+    float lo = 0.55 + (14.75 - x) * 0.17;
+    float deck = step(13.62, x) * step(x, 14.78) * step(lo, up) * step(0.045, side);
+    float pane = step(12.72, x) * step(x, 13.56) * step(lo, up) * step(up, 1.36 - (13.56 - x) * 0.42);
+    deck = max(deck, pane);
+    a = mix(a * (1.0 - 0.45 * edge), vec3(0.012, 0.015, 0.02), max(win, deck));
     shine = mix(0.05, 0.35, max(win, deck));
   } else if (v_m == 5.0) {
     float row = abs(fract(v_body.z / 2.4 + 0.12) - 0.5);

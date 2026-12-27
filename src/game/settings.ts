@@ -13,14 +13,16 @@ export interface Settings {
   radio: number;
   world: number;
   callouts: boolean;
-  /** Ground proximity and stall voices. */
+  /** Chimes, the stall voice and the ground warnings, as on the recorder. */
   warnings: boolean;
   haptics: boolean;
   /** Picture: 0 lets the game decide, otherwise a share of full sharpness. */
   sharp: number;
   start: Start;
+  /** Has taken off once and tidied up, so nobody explains it again. */
+  tookOff: boolean;
 }
-export const DEFAULTS: Settings = { steer: "auto", tilt: 26, law: "classic", hoops: true, captions: true, radio: 1, world: 0.8, callouts: true, warnings: false, haptics: true, sharp: 0, start: "runway" };
+export const DEFAULTS: Settings = { steer: "auto", tilt: 26, law: "classic", hoops: true, captions: true, radio: 1, world: 0.8, callouts: true, warnings: true, haptics: true, sharp: 0, start: "runway", tookOff: false };
 export const readSettings = (): Settings => ({ ...DEFAULTS, ...load<Partial<Settings>>("settings", {}) });
 export const writeSettings = (s: Settings) => save("settings", s);
 

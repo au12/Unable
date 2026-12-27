@@ -1,14 +1,15 @@
 import { Camera } from "../render/camera.ts";
-import { Geese, Glass, Spray } from "../render/effects.ts";
+import { Cracks, Glass, Spray } from "../render/effects.ts";
 import type { GL } from "../render/gl.ts";
-import { drawHoops, drawHud, HOOP_H, type Hoop, type HudState } from "../render/hud.ts";
+import { drawHoops, drawHud, drawWay, HOOP_H, type Hoop, type HudState } from "../render/hud.ts";
 import { Lines } from "../render/lines.ts";
 import { bodyMatrix } from "../render/mesh.ts";
 import type { Scene } from "../render/scene.ts";
 import { clamp, DEG, FT, KT, lerp, smooth, wrapPi } from "../sim/math.ts";
 import { atDistance, atTime, REAL, STRIKE_S, TOTAL_S } from "../story/track.ts";
-import { airliner, ferry, flapAngle, legOut } from "../world/models.ts";
+import { airliner, ferry, flapAngle, legOut, rescue, skein } from "../world/models.ts";
 import type { Flight } from "./flight.ts";
+import { Splash } from "./splash.ts";
 import { newPose, type Pose, type Tape } from "./tape.ts";
 
 /** The real route as hoops, a quarter mile apart or so, from just after the runway to the river. */
@@ -32,12 +33,17 @@ const FERRIES = [
 ];
 
 export type Look = "cockpit" | "outside";
+interface Shape {
+  vao: WebGLVertexArrayObject;
+  count: number;
+}
 
 /** Puts a flight on the screen: camera, airplane, instruments, water, and the boats that come. */
 export class View {
   readonly cam = new Camera();
   readonly lines: Lines;
   readonly spray: Spray;
+  private readonly splash: Splash;
   private readonly glass: Glass;
   look: Look = "cockpit";
   hoops = true;
@@ -47,21 +53,30 @@ export class View {
   readonly orbit = { a: 2.3, e: 0.13, d: 74 };
   private readonly gl: GL;
   private readonly scene: Scene;
-  private readonly plane: { vao: WebGLVertexArrayObject; count: number };
-  private readonly boat: { vao: WebGLVertexArrayObject; count: number };
-  private readonly geese = new Geese();
+  private readonly plane: Shape;
+  private readonly boat: Shape;
+  private readonly geese: Shape;
+  /** The slides and the people, and how much of the shape each of them takes. */
+  private readonly out: Shape & { first: number; each: number };
+  private readonly cracks: Cracks;
+  /** How far in the levers reach, as a share of the width. */
+  edge = 0.106;
   private readonly m = new Float32Array(9);
   private readonly pose = newPose();
+  private readonly pose2 = newPose();
+  /** How far the replay has come. */
+  private watched = 0;
   /** Cockpit shake, meters and radians, and its speed. */
   private shake = 0;
   private kick = 0;
   private blend = 0;
   private time = 0;
-  /** The nose has gone in, and seconds since. */
-  private dug = false;
-  washed = 0;
+  /** Seconds since the river came over the nose. */
+  get washed() {
+    return this.splash.washed;
+  }
   private readonly rescue = FERRIES.map(() => ({ x: 0, y: 0, h: 0, on: false }));
-  private readonly hudState: HudState = { kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, vls: 0, on: 1 };
+  private readonly hudState: HudState = { kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, vls: 0, on: 1, edge: 0 };
   private fpm = 0;
 
   constructor(gl: GL, scene: Scene) {
@@ -70,8 +85,17 @@ export class View {
     this.lines = new Lines(gl);
     this.spray = new Spray(gl);
     this.glass = new Glass(gl);
+    this.splash = new Splash(this.spray, scene.wake);
+    this.splash.onNose = (k, first) => {
+      this.glass.hit(k);
+      if (first) this.kick += 0.5 + k;
+    };
     this.plane = scene.mesh.load(airliner());
     this.boat = scene.mesh.load(ferry());
+    this.geese = scene.mesh.load(skein());
+    const r = rescue();
+    this.out = { ...scene.mesh.load(r.model), first: r.first, each: r.each };
+    this.cracks = new Cracks(new Lines(gl, 480));
   }
 
   /** The chip finishes a program the first time it draws with it. Better while loading than at the splash. */
@@ -93,23 +117,36 @@ export class View {
     this.lines.begin();
     this.lines.line(0, 0, 9, 9);
     this.lines.flush(64, 32);
+    this.cracks.draw(64, 32, 99);
     this.reset();
   }
 
   reset() {
     this.look = "cockpit";
+    this.chasing = false;
     this.blend = 0;
     this.shake = this.kick = 0;
-    this.spray.clear();
+    this.splash.clear();
     this.glass.clear();
-    this.dug = false;
-    this.washed = 0;
-    this.scene.wake.on = 0;
+    this.saved = false;
     this.rescue.forEach((r) => (r.on = false));
     this.orbit.a = 2.3;
     this.orbit.e = 0.13;
     this.orbit.d = 74;
     this.fpm = 0;
+  }
+
+  /** From behind and a little above, while flying. */
+  chasing = false;
+  chase(on: boolean) {
+    this.chasing = on;
+    this.look = on ? "outside" : "cockpit";
+    if (on) Object.assign(this.orbit, { a: Math.PI - 0.12, e: 0.14, d: 78 });
+    else Object.assign(this.orbit, { a: 2.3, e: 0.13, d: 74 });
+  }
+  /** The first touch of the river: drops on the glass at once, whatever comes after. */
+  touched(force: number) {
+    this.glass.hit(0.16 + 0.2 * force);
   }
 
   /** Something hit something. */
@@ -135,27 +172,46 @@ export class View {
     this.time += dt;
     const { cam } = this;
     this.kick *= Math.exp(-dt * 5);
-    const rough = clamp((3 - a.margin) / 3, 0, 1) * (a.tas > 25 && !a.inWater ? 1 : 0) * 0.35 + (a.onGround ? clamp(a.gs / 70, 0, 1) * 0.12 : 0) + (a.inWater ? clamp(a.gs / 60, 0, 1) * 0.6 : 0) + (f.struck && !a.inWater ? 0.05 : 0.02);
+    // The recorder has a rumble for a minute after the birds. It is strongest while the fans are still running down.
+    const hurt = f.struck && !a.inWater && f.start !== "river" ? 0.05 + 0.55 * Math.exp(-f.since / 4) + 0.14 * clamp((57 - f.since) / 20, 0, 1) : 0.02;
+    const rough = clamp((3 - a.margin) / 3, 0, 1) * (a.tas > 25 && !a.inWater ? 1 : 0) * 0.35 + (a.onGround ? clamp(a.gs / 70, 0, 1) * 0.12 : 0) + (a.inWater ? clamp(a.gs / 60, 0, 1) * 0.9 : 0) + hurt;
     this.shake = lerp(this.shake, rough, Math.min(1, dt * 6));
     const out = this.look === "outside" ? 1 : 0;
     this.blend = clamp(this.blend + (out - this.blend) * Math.min(1, dt * 1.6), 0, 1);
     if (out && this.blend > 0.995) this.blend = 1;
-    this.wet(f, dt);
+    this.splash.step(p, a.ve, a.vn, a.vs, dt);
     this.camera(p, w / h);
     this.scene.begin(cam, this.time, w, h);
-    if (this.look === "outside") this.airplane(p, 0);
+    if (this.look === "outside") {
+      this.airplane(p, 0);
+      this.people(f, p);
+    }
     this.ferries(f, dt);
+    this.birds(f, p);
     this.scene.world(cam, this.time);
     this.spray.step(dt);
     this.spray.draw(cam, h);
-    if (this.look === "cockpit") this.glass.draw(w / h, dt);
+    if (this.look === "cockpit") {
+      this.glass.draw(w / h, dt);
+      if (f.struck) this.cracks.draw(w, h, f.start === "river" ? 99 : f.since);
+    }
     this.instruments(f, dt, w, h);
+  }
+
+  /** The replay starts over. */
+  rewind() {
+    this.watched = 1e9;
   }
 
   /** Draw a moment of an earlier flight from outside, with the real one beside it. */
   replay(tape: Tape, t: number, w: number, h: number, dt: number, ghost: boolean) {
     const p = tape.at(t, this.pose);
     this.time += dt;
+    // Back at the beginning: dry again.
+    if (t < this.watched) this.splash.clear();
+    this.watched = t;
+    const { x, y, z } = tape.at(t - 0.06, this.pose2);
+    this.splash.step(p, (p.x - x) / 0.06, (p.y - y) / 0.06, (p.z - z) / 0.06, dt);
     this.blend = 1;
     this.look = "outside";
     this.camera(p, w / h);
@@ -216,6 +272,30 @@ export class View {
     if (ghost) gl.disable(gl.BLEND);
   }
 
+  /** The skein, for the three seconds it takes to arrive. It crosses from the right, as geese on their way south would. */
+  private birds(f: Flight, p: Pose) {
+    if (f.start === "river" || this.look !== "cockpit") return;
+    const eta = f.struck ? -f.since : (f.radio.strikeIn ?? 99);
+    if (eta > 3 || eta < -0.45) return;
+    const a = f.a;
+    const { cam, m } = this;
+    bodyMatrix(a.track, a.gamma, 0, m);
+    const ahead = 13 + eta * a.tas;
+    const across = eta * 13;
+    this.scene.mesh.draw(this.geese, m, p.x + m[0] * ahead + m[3] * across - cam.x, p.y + m[1] * ahead + m[4] * across - cam.y, p.z + m[2] * ahead + m[5] * across - cam.z, this.time * 27, 0);
+  }
+
+  /** Once she has stopped, and only where everyone gets out: the slides first, then people, one after another. */
+  private people(f: Flight, p: Pose) {
+    if (f.ending !== "water" || !this.saved || f.after < 16) return;
+    const o = this.out;
+    const n = Math.floor((f.after - 24) / 0.55);
+    const count = Math.min(o.count, o.first + Math.max(0, n) * o.each);
+    this.scene.mesh.draw({ vao: o.vao, count }, bodyMatrix(p.psi, p.theta, p.phi, this.m), p.x - this.cam.x, p.y - this.cam.y, p.z - this.cam.z);
+  }
+  /** Set with the score: whether this was a landing people walk away from. */
+  saved = false;
+
   private ferries(f: Flight, dt: number) {
     const { cam, m } = this;
     if (Math.hypot(cam.x + 4600, cam.y + 5700) > 9000) return;
@@ -237,7 +317,7 @@ export class View {
         const d = Math.hypot(dx, dy);
         const want = Math.atan2(dx, dy);
         r.h += clamp(wrapPi(want - r.h), -0.22 * dt, 0.22 * dt);
-        const stop = 34 + i * 9;
+        const stop = 62 + i * 13;
         const v = 14.5 * clamp((d - stop) / 90, 0, 1);
         r.x += Math.sin(r.h) * v * dt;
         r.y += Math.cos(r.h) * v * dt;
@@ -250,48 +330,11 @@ export class View {
     });
   }
 
-  /** Spray and foam while the hull is in the river. */
-  private wet(f: Flight, dt: number) {
-    const a = f.a;
-    const w = this.scene.wake;
-    if (this.dug) this.washed += dt;
-    if (!a.inWater) {
-      w.on = Math.max(0, w.on - dt * 0.3);
-      return;
-    }
-    const v = clamp(a.gs / 60, 0, 1);
-    w.x = a.x - Math.sin(a.track) * 6;
-    w.y = a.y - Math.cos(a.track) * 6;
-    w.on = Math.min(1, w.on + dt * 3) * (f.after > 14 ? Math.max(0.25, 1 - (f.after - 14) * 0.05) : 1);
-    w.r = 26 + 20 * v + Math.min(f.after, 12) * 1.5;
-    if (v < 0.05) return;
-    const n = Math.floor(v * 420 * dt + Math.random());
-    const [rx, ry] = [Math.cos(a.psi), -Math.sin(a.psi)];
-    for (const s of [-1, 1]) this.spray.throw(n, a.x + rx * 5 * s, a.y + ry * 5 * s, 0.3, a.ve * 0.55 + rx * s * 9 * v, a.vn * 0.55 + ry * s * 9 * v, 9 * v, 3.5, 1.1 + 1.8 * v, 1.5);
-    // The tail goes in first. A second or two later the nose comes down, and the river comes over it.
-    const nose = a.z + Math.sin(a.theta) * 14.5 - Math.cos(a.theta) * 0.9;
-    const dig = clamp((2.2 - nose) / 1.6, 0, 1) * v;
-    if (dig <= 0) return;
-    const m = Math.floor(dig * 520 * dt + Math.random());
-    const [fx, fy] = [Math.sin(a.psi), Math.cos(a.psi)];
-    for (const s of [-1, 1]) this.spray.throw(m, a.x + fx * 19 + rx * 2.2 * s, a.y + fy * 19 + ry * 2.2 * s, 0.2, a.ve * 0.94 + rx * s * 8 * v, a.vn * 0.94 + ry * s * 8 * v, 10 * v, 3, 0.7 + 1.1 * v, 0.9);
-    if (nose < 1.1) {
-      if (!this.dug) {
-        this.dug = true;
-        this.glass.hit(clamp(0.45 + 0.75 * v, 0, 1));
-        this.kick += 0.5 + v;
-      } else if (v > 0.5 && Math.random() < dt * 1.6) this.glass.hit(0.5 * v);
-    }
-  }
-
   private instruments(f: Flight, dt: number, w: number, h: number) {
     const L = this.lines;
     const { a } = f;
     const s = this.hudState;
     L.begin();
-    const near = f.radio.strikeIn;
-    if (this.look === "cockpit" && !f.struck && near !== null && near < 2.5) this.geese.draw(L, this.cam, near, a.tas, w, h, this.time);
-    else if (this.look === "cockpit" && f.struck && f.since < 0.3 && f.start !== "river") this.geese.draw(L, this.cam, -f.since, a.tas, w, h, this.time);
     const on = this.hud * (this.look === "cockpit" ? 1 : 0);
     if (on > 0.01) {
       // Sink is what a landing is made of. Smooth it just enough to read.
@@ -311,11 +354,17 @@ export class View {
       s.airborne = a.airborne && !a.onGround;
       s.vls = a.vls;
       s.on = on;
+      s.edge = this.edge * w;
       let i = 0;
       while (i < HOOPS.length && HOOPS[i].s < f.route.s + 15) i++;
       const next = HOOPS[Math.min(i + 1, HOOPS.length - 1)];
       s.to = this.hoops && a.airborne && i < HOOPS.length ? Math.atan2(next.x - a.x, next.y - a.y) : null;
-      if (this.hoops && !f.ending) drawHoops(L, this.cam, HOOPS, i, w, h, on);
+      // The real flight put the flaps out at 270 feet and hit hard. From there the hoops would only teach that.
+      const low = f.struck && f.committed ? clamp((s.ra - 260) / 80, 0, 1) : 1;
+      if (this.hoops && !f.ending && low > 0) {
+        drawHoops(L, this.cam, HOOPS, i, w, h, on * low);
+        if (a.airborne && i < HOOPS.length) drawWay(L, this.cam, next, w, h, on * low, s.edge);
+      }
       drawHud(L, this.cam, s, w, h, this.time);
     }
     L.flush(w, h);

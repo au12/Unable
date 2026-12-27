@@ -20,7 +20,9 @@ uniform sampler2DArray u_tiles;
 uniform sampler2DArray u_shore;
 uniform sampler2D u_waves;
 uniform vec4 u_sea;  // drift of the two wave layers
-uniform vec4 u_wake; // where the airplane touches the water: x, y, strength, length
+uniform vec4 u_wake; // where the airplane first touched the water: x, y, how much foam, how wide by now
+uniform vec4 u_hull; // the middle of the hull, and which way it points
+uniform vec3 u_line; // its waterline: rear end, front end, half the width
 in vec3 v_rel;
 in vec3 v_uv;
 out vec4 color;
@@ -99,24 +101,60 @@ void main() {
     float open = smoothstep(0.052, 0.098, land.g);
     vec3 w = sea(p, vec3(0.030, 0.050, 0.054) * (0.45 + 0.75 * open), open);
     if (u_wake.z > 0.0) {
-      float r = length(p - u_wake.xy);
-      w = mix(w, vec3(0.75, 0.80, 0.85), u_wake.z * smoothstep(u_wake.w, u_wake.w * 0.3, r) * texture(u_waves, p * 0.09).a);
+      // Behind her a trail of foam, back to where she touched. It spreads and thins as it is left behind.
+      vec2 h = p - u_hull.xy, back = u_wake.xy - u_hull.xy;
+      float L = max(length(back), 1.0);
+      float t = clamp(dot(h, back) / (L * L), 0.0, 1.0);
+      float left = t * L;
+      float froth = texture(u_waves, p * 0.083).a * 0.6 + texture(u_waves, p * 0.29).a * 0.4;
+      float wide = mix(7.0, u_wake.w, smoothstep(0.0, 260.0, left));
+      float foam = smoothstep(wide, wide * 0.3, length(h - back * t) + (froth - 0.5) * wide * 1.5);
+      foam *= mix(1.0, 0.5, smoothstep(0.0, 500.0, left)) * smoothstep(0.30, 0.62, froth);
+      w = mix(w, vec3(0.70, 0.75, 0.80) * (0.62 + 0.38 * open), 0.9 * u_wake.z * foam);
+      // Where hull and river meet: her shade on the water, and a broken line of foam.
+      if (u_line.z > 0.0) {
+        float along = clamp(dot(h, u_hull.zw), u_line.x + u_line.z, u_line.y - u_line.z);
+        float d = length(h - u_hull.zw * along) - u_line.z * mix(0.45, 1.0, smoothstep(u_line.x, u_line.x + 7.0, along));
+        w *= 1.0 - 0.42 * smoothstep(6.5, 0.0, d);
+        w = mix(w, vec3(0.70, 0.75, 0.80), 0.7 * smoothstep(0.55, 0.05, abs(d - 0.15) + (froth - 0.45) * 1.5));
+      }
     }
     col = mix(land, w, wet);
   }
   color = vec4(show(air(col, v_rel)), 1.0);
 }`;
 
+/** What the airplane does to the river. */
+export interface Wake {
+  /** Where she first touched, how much foam there is, 0 to 1, and how wide it has spread. */
+  x: number;
+  y: number;
+  on: number;
+  r: number;
+  /** The middle of the hull and the way it points. */
+  hx: number;
+  hy: number;
+  dx: number;
+  dy: number;
+  /** Where the surface cuts the hull: meters from the middle, and half the width. */
+  rear: number;
+  front: number;
+  half: number;
+}
+
 export class TerrainView {
   private readonly gl: GL;
   private readonly p: Program;
   private readonly vao: WebGLVertexArrayObject;
   private readonly t: Terrain;
+  private readonly far: Float64Array;
+  private readonly close: number[] = [];
   drawn = 0;
 
   constructor(gl: GL, t: Terrain) {
     this.gl = gl;
     this.t = t;
+    this.far = new Float64Array(t.ranges.length);
     this.p = new Program(gl, VS, FS, "terrain");
     this.vao = vertexArray(
       gl,
@@ -135,28 +173,51 @@ export class TerrainView {
     gl.uniform1i(this.p.u.u_waves, 2);
   }
 
-  draw(cam: Camera, time: number, wake: { x: number; y: number; on: number; r: number }) {
-    const { gl, p, t } = this;
+  draw(cam: Camera, time: number, wake: Wake) {
+    const { gl, p, t, far, close } = this;
     p.use();
     // Waves run down the wind, from the northwest.
     gl.uniform4f(p.u.u_sea, time * 0.0118, -time * 0.0131, time * 0.031, -time * 0.0236);
     gl.uniform4f(p.u.u_wake, wake.x, wake.y, wake.on, wake.r);
+    gl.uniform4f(p.u.u_hull, wake.hx, wake.hy, wake.dx, wake.dy);
+    gl.uniform3f(p.u.u_line, wake.rear, wake.front, wake.half);
     gl.bindVertexArray(this.vao);
     this.drawn = 0;
-    // Neighbors in the list are often neighbors on the ground, so runs merge into one call.
+    // The twelve nearest pieces go first. The edges of the pieces behind them hang down out of sight, and what
+    // cannot be seen is then not painted: in the flare that is almost half of all the water.
+    close.length = 0;
+    for (let i = 0; i < t.ranges.length; i++) {
+      const r = t.ranges[i];
+      const seen = cam.sees(r.x, r.y, (r.lo + r.hi) / 2, r.r + (r.hi - r.lo) / 2);
+      far[i] = seen ? Math.max(Math.abs(r.x - cam.x), Math.abs(r.y - cam.y)) - r.r * 0.7071 : Infinity;
+      if (!seen) continue;
+      let k = close.length;
+      while (k > 0 && far[close[k - 1]] > far[i]) k--;
+      if (k < 12) close.splice(k, 0, i);
+      if (close.length > 12) close.pop();
+    }
+    for (const i of close) {
+      this.piece(t.ranges[i].first, t.ranges[i].count);
+      far[i] = Infinity;
+    }
+    // Neighbors in the list are often neighbors on the ground, so the rest merges into a few calls.
     let from = -1;
     let n = 0;
-    for (const r of t.ranges) {
-      if (cam.sees(r.x, r.y, (r.lo + r.hi) / 2, r.r + (r.hi - r.lo) / 2)) {
-        if (from >= 0 && from + n === r.first) n += r.count;
-        else {
-          if (from >= 0) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4);
-          from = r.first;
-          n = r.count;
-          this.drawn++;
-        }
+    for (let i = 0; i < t.ranges.length; i++) {
+      if (far[i] === Infinity) continue;
+      const r = t.ranges[i];
+      if (from >= 0 && from + n === r.first) n += r.count;
+      else {
+        if (from >= 0) this.piece(from, n);
+        from = r.first;
+        n = r.count;
       }
     }
-    if (from >= 0) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4);
+    if (from >= 0) this.piece(from, n);
+  }
+
+  private piece(first: number, count: number) {
+    this.gl.drawElements(this.gl.TRIANGLES, count, this.gl.UNSIGNED_INT, first * 4);
+    this.drawn++;
   }
 }

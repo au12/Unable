@@ -81,22 +81,20 @@ async function tapBeside(p, hold, sel) {
   const two = { id: 1, x: b.x + b.width / 2, y: b.y + b.height / 2 };
   await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one] });
   await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one, two] });
-  await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [one] });
+  await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [two] });
   await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await c.detach();
 }
-const thumbs = (p) => {
-  const { width, height } = p.viewportSize();
-  return fingers(p, [[width * 0.36, height * 0.6], [width * 0.64, height * 0.6]], 1);
+const tap = async (p, sel) => {
+  const b = await box(p, sel);
+  await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
 };
-/** First tap wakes the sound, two thumbs start. */
+/** One tap anywhere wakes the sound and starts. */
 async function start(p) {
-  await thumbs(p);
-  await until(p, "the first touch didn't wake the sound", "unable.sound.ctx && unable.sound.ctx.state === 'running'");
-  await new Promise((r) => setTimeout(r, 600));
-  ok((await p.evaluate("unable.state")) === "ready", "the touch that wakes the sound started the flight as well");
-  await thumbs(p);
-  await until(p, "two thumbs didn't start the flight", "unable.state === 'flying'");
+  const { width, height } = p.viewportSize();
+  await p.touchscreen.tap(width * 0.5, height * 0.86);
+  await until(p, "one tap didn't start the flight", "unable.state === 'flying'", 6000);
+  await until(p, "the tap didn't wake the sound", "unable.sound.ctx && unable.sound.ctx.state === 'running'");
 }
 
 /** Everything that can be pressed is on the screen, big enough for a thumb, and clear of the rest. */
@@ -157,34 +155,80 @@ test("a whole flight by thumb", async () => {
   await shot(p, "04-birds");
   await skip(p, "unable.flight.ending");
   ok((await p.evaluate("unable.flight.ending")) === "water", "the autopilot missed the river");
-  await skip(p, "unable.state === 'results'", 3000);
-  await shot(p, "05-results");
+  // What it was worth shows while she still slides. A tap goes to the numbers.
+  await until(p, "the score doesn't show while she slides", "!document.querySelector('.slide').classList.contains('off')");
+  await shot(p, "05-sliding");
+  await p.touchscreen.tap(422, 200);
+  await until(p, "a tap didn't go to the numbers", "unable.state === 'results'", 3000);
+  await shot(p, "06-results");
   await laidOut(p, "results");
   const text = await p.evaluate("document.querySelector('.results').innerText");
-  for (const w of [/Speed/i, /Sink/i, /Nose/i, /Wings/i, /Jan 15/i]) ok(w.test(text), `the results don't say ${w}`);
-  await p.evaluate("window.__t = performance.now()");
-  const b = await box(p, ".again");
-  await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  for (const w of [/Speed/i, /Sink/i, /Nose/i, /Wings/i, /the real one/i]) ok(w.test(text), `the results don't say ${w}`);
+  await tap(p, ".results .again");
   await until(p, "Again didn't start again", "unable.state === 'flying'", 5000);
   ok((await p.evaluate("unable.flight.t")) < 3, "it didn't start from the beginning");
 });
 
-test("a finger on a button is not a thumb that starts a flight", async () => {
+test("a thumb already resting on the glass is in nobody's way", async () => {
   const p = await open(844, 390, true);
-  await thumbs(p);
-  await new Promise((r) => setTimeout(r, 600));
-  // A thumb is resting on the glass, and the other picks where to start.
   const { width, height } = p.viewportSize();
-  const c = await p.context().newCDPSession(p);
+  /** One finger down and staying, and another that taps. */
+  const beside = async (x, y) => {
+    const c = await p.context().newCDPSession(p);
+    const one = { id: 0, x: width * 0.3, y: height * 0.85 };
+    await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one] });
+    const two = { id: 1, x, y };
+    await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one, two] });
+    // The one named here is the one that is lifted.
+    await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [two] });
+    return async () => {
+      await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await c.detach();
+    };
+  };
   const b = await box(p, ".tab:nth-child(3)");
-  const one = { id: 0, x: width * 0.3, y: height * 0.8 };
-  await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one] });
-  await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one, { id: 1, x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
-  await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [one] });
-  await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await (await beside(b.x + b.width / 2, b.y + b.height / 2))();
   await new Promise((r) => setTimeout(r, 300));
   ok((await p.evaluate("unable.flight.start")) === "river", "the start wasn't chosen");
-  ok((await p.evaluate("unable.state")) === "ready", "it started by itself");
+  ok((await p.evaluate("unable.state")) === "ready", "choosing a start began the flight");
+  const up = await beside(width * 0.7, height * 0.85);
+  await until(p, "a second finger can't start the flight", "unable.state === 'flying'", 6000);
+  await up();
+});
+
+test("outside and back in, and back in by itself for the birds", async () => {
+  const p = await open(844, 390, true);
+  await p.evaluate("unable.toReady('birds')");
+  await start(p);
+  await tap(p, "[aria-label='Look from outside']");
+  ok((await p.evaluate("unable.view.look")) === "outside", "it doesn't look from outside");
+  await laidOut(p, "outside");
+  await shot(p, "12-outside");
+  await tap(p, "[aria-label='Look from outside']");
+  ok((await p.evaluate("unable.view.look")) === "cockpit", "it doesn't come back in");
+  await tap(p, "[aria-label='Look from outside']");
+  await skip(p, "unable.flight.struck", 900);
+  ok((await p.evaluate("unable.view.look")) === "cockpit", "the birds came while nobody was in the cockpit");
+  await tap(p, "[aria-label='Look from outside']");
+  ok((await p.evaluate("unable.view.look")) === "outside", "after the birds it can't look from outside");
+});
+
+test("a crash is black, and a tap goes on", async () => {
+  const p = await open(844, 390, true);
+  await p.evaluate("unable.toReady('river')");
+  await start(p);
+  await p.evaluate("unable.flight.a.place({ x: -3300, y: -6300, z: 160, heading: 100, pitch: 3, kt: 190, gamma: -4 })");
+  await skip(p, "unable.flight.ending", 3000);
+  ok(["building", "land"].includes(await p.evaluate("unable.flight.ending")), "it didn't hit anything");
+  await until(p, "it isn't black", "!document.querySelector('.night').classList.contains('off')", 3000);
+  await p.touchscreen.tap(422, 200);
+  await until(p, "a tap didn't go on", "unable.state === 'results'", 3000);
+  ok(!(await p.evaluate("document.querySelector('.results').innerText")).includes("Look around"), "there is nothing to look at after that");
+  await laidOut(p, "crash results");
+  await shot(p, "13-crash");
+  await tap(p, ".results .again");
+  await until(p, "Again didn't start again", "unable.state === 'flying'", 5000);
+  ok(await p.evaluate("document.querySelector('.night').classList.contains('off')"), "it stayed black");
 });
 
 test("pausing, and going on", async () => {
@@ -198,9 +242,11 @@ test("pausing, and going on", async () => {
   ok((await p.evaluate("unable.flight.t")) === t, "time went on while paused");
   ok((await p.evaluate("unable.sound.ctx.state")) === "suspended", "the radio went on while paused");
   await laidOut(p, "paused");
-  await shot(p, "06-paused");
+  await shot(p, "07-paused");
   await p.locator("text=Go on").tap();
-  await until(p, "it didn't go on", `unable.state === 'flying' && unable.flight.t > ${t}`);
+  ok((await p.evaluate("unable.state")) === "flying" && (await p.evaluate("unable.flight.t")) === t, "there is no breath before it goes on");
+  await until(p, "it didn't go on", `unable.flight.t > ${t}`);
+  await until(p, "the radio didn't go on", "unable.sound.ctx.state === 'running'");
   // A phone call, or another app in front.
   await p.evaluate("unablePause()");
   await until(p, "being put away didn't pause it", "unable.state === 'paused'");
@@ -211,7 +257,7 @@ test("every settings page, on a small phone", async () => {
   await p.locator("[aria-label='Settings and help']").first().tap();
   await until(p, "Settings didn't open", "document.querySelector('.settings')");
   await laidOut(p, "settings");
-  await shot(p, "07-settings");
+  await shot(p, "08-settings");
   const pages = await p.evaluate("[...document.querySelectorAll('.settings .row')].filter((e) => e.matches('button') && !e.matches('[role=switch]')).map((e) => e.getAttribute('aria-label'))");
   ok(pages.length >= 5, `only ${pages.length} pages`);
   for (const name of pages) {
@@ -251,7 +297,7 @@ test("held upright it asks to be turned", async () => {
 
 test("mouse and keys on a desktop", async () => {
   const p = await open(1440, 900, false);
-  await shot(p, "08-desktop");
+  await shot(p, "09-desktop");
   await laidOut(p, "ready");
   await p.mouse.click(720, 600);
   await until(p, "a click didn't start the flight", "unable.state === 'flying'");
@@ -279,9 +325,12 @@ for (const [w, h, name] of [[640, 360, "smallest phone"], [932, 430, "largest ph
     await laidOut(p, "flying");
     await shot(p, `10-${w}`);
     await p.evaluate(auto);
-    await p.evaluate("unable.pick('river'); unable.begin()");
+    await p.evaluate("unable.toReady('river'); unable.begin()");
     await until(p, "the river didn't start", "unable.state === 'flying'");
     await p.evaluate("auto(true, (q) => { q.hold = true; q.landFlaps = 4; q.level = 12; })");
+    await skip(p, "unable.flight.ending");
+    await until(p, "the score doesn't show while she slides", "!document.querySelector('.slide').classList.contains('off')");
+    await laidOut(p, "sliding");
     await skip(p, "unable.state === 'results'");
     await laidOut(p, "results");
     await shot(p, `11-${w}-results`);

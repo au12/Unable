@@ -94,6 +94,11 @@ export class Sound {
     }
   }
 
+  /** Somebody is on the radio. */
+  get talking() {
+    return !!this.onAir;
+  }
+
   get ready() {
     return !!this.tape;
   }
@@ -253,6 +258,24 @@ export class Sound {
     src.connect(g).connect(this.master);
     src.start(t, at, len);
     this.saying = t + len;
+  }
+
+  /** The flight deck's single chime. */
+  chime() {
+    if (!this.ctx || !this.volume.voice) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    for (const [hz, v] of [[784, 0.10], [1568, 0.035], [2352, 0.012]]) {
+      const o = c.createOscillator();
+      o.frequency.value = hz;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v * this.volume.voice, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
+      o.connect(g).connect(this.master);
+      o.start(t);
+      o.stop(t + 0.8);
+    }
   }
 
   /** A dull blow: birds, wheels, the river. Weight 0 to 1. */

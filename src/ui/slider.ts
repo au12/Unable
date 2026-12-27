@@ -12,6 +12,8 @@ export interface SliderOptions {
   stops?: number;
   /** Springs back to this when let go. */
   labels?: string[];
+  /** What it says once it does nothing anymore. */
+  dead?: string;
   cls: string;
   onMove(v: number): void;
   onStop?(i: number): void;
@@ -35,7 +37,7 @@ export class Slider {
   constructor(o: SliderOptions) {
     this.o = o;
     this.note = el("small");
-    this.knob = el("div", "knob", el("b", "", o.name), this.note);
+    this.knob = el("div", "knob", el("b", "", o.name), this.note, o.dead ? el("em", "", o.dead) : null);
     this.root = el("div", `slider ${o.cls}`, this.knob);
     this.root.setAttribute("role", "slider");
     this.root.setAttribute("aria-label", o.full);

@@ -7,7 +7,7 @@ import type { GL } from "./gl.ts";
 import { MeshView } from "./mesh.ts";
 import { RunwayView } from "./runway.ts";
 import { SkyView } from "./sky.ts";
-import { TerrainView } from "./terrain.ts";
+import { TerrainView, type Wake } from "./terrain.ts";
 
 const BC1 = 0x8c4c; // sRGB flavors, so the chip blends light and not numbers
 const ETC2 = 0x9275;
@@ -26,7 +26,7 @@ export class Scene {
   readonly skyView: SkyView;
   readonly mesh: MeshView;
   private readonly runway: RunwayView;
-  readonly wake = { x: 0, y: 0, on: 0, r: 1 };
+  readonly wake: Wake = { x: 0, y: 0, on: 0, r: 8, hx: 0, hy: 0, dx: 0, dy: 1, rear: 0, front: 0, half: 0 };
   private readonly frame: WebGLBuffer;
   private readonly data = new Float32Array(28);
   private readonly tiles: WebGLTexture;

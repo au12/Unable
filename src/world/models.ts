@@ -1,4 +1,4 @@
-import { clamp, lerp, smooth } from "../sim/math.ts";
+import { clamp, lerp, rng, smooth } from "../sim/math.ts";
 
 /**
  * The airplane, the ferries and the rafts, built from numbers at load time. Axes are the airplane's
@@ -15,6 +15,7 @@ export const FLAP = 2;
 export const LEG = 3;
 export const DARK = 4;
 export const FERRY = 5;
+export const GOOSE = 6;
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -103,68 +104,139 @@ const WHITE: RGB = [0.86, 0.87, 0.88];
 const BELLY: RGB = [0.52, 0.55, 0.58];
 const FIN: RGB = [0.20, 0.26, 0.34];
 const METAL: RGB = [0.60, 0.62, 0.64];
+const WING: RGB = [0.68, 0.70, 0.72];
+const TAU = 2 * Math.PI;
+
+/** A smooth line through a few measured points, as many steps between each as asked for. */
+function through(pts: readonly (readonly number[])[], steps: number): number[][] {
+  const o: number[][] = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [p0, p1, p2, p3] = [pts[Math.max(0, i - 1)], pts[i], pts[i + 1], pts[Math.min(pts.length - 1, i + 2)]];
+    // Tangents follow the spacing, so uneven stations don't make bulges.
+    const h = p2[0] - p1[0] || 1e-6;
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      o.push(
+        p1.map((_, c) => {
+          const m1 = ((p2[c] - p0[c]) / (p2[0] - p0[0] || 1e-6)) * h;
+          const m2 = ((p3[c] - p1[c]) / (p3[0] - p1[0] || 1e-6)) * h;
+          const [t2, t3] = [t * t, t * t * t];
+          return (2 * t3 - 3 * t2 + 1) * p1[c] + (t3 - 2 * t2 + t) * m1 + (3 * t2 - 2 * t3) * p2[c] + (t3 - t2) * m2;
+        }),
+      );
+    }
+  }
+  o.push([...pts[pts.length - 1]]);
+  return o;
+}
+
+/** A tube round the x axis: rings of [x, radius] about a line at y, z. */
+function tube(b: Builder, st: readonly (readonly [number, number])[], y: number, z: number, n: number, col: (ring: number) => RGB, m: number, inside = false) {
+  b.skin(
+    st.map(([x, r]) => Array.from({ length: n }, (_, k): V3 => [x, y + Math.sin(((inside ? -k : k) / n) * TAU) * r, z - Math.cos((k / n) * TAU) * r])),
+    col,
+    m,
+  );
+}
 
 /** A twin-engine narrowbody the size of an A320, 37.6 m long and 34.1 m across, in nobody's colors. */
 export function airliner(): Model {
   const b = new Builder();
-  // Fuselage: stations from nose to tail, with radius and how far the center rises or droops.
-  const st: [number, number, number][] = [
-    [16.4, 0.05, 0.55],
-    [16.1, 0.52, 0.5],
-    [15.5, 0.98, 0.4],
-    [14.5, 1.45, 0.24],
-    [13.2, 1.8, 0.09],
-    [11.6, 1.98, 0],
-    [6, 2.02, 0],
-    [0, 2.02, 0],
-    [-6, 2.02, 0],
-    [-9, 2.0, -0.02],
-    [-12, 1.8, -0.2],
-    [-15, 1.38, -0.55],
-    [-18, 0.82, -0.98],
-    [-20.4, 0.32, -1.3],
-    [-21.2, 0.12, -1.38],
-  ];
-  const n = 20;
-  const rings = st.map(([x, r, z]) => Array.from({ length: n }, (_, k): V3 => [x, Math.sin((k / n) * 2 * Math.PI) * r, z - Math.cos((k / n) * 2 * Math.PI) * r * 1.03]));
-  b.skin(rings, (_, k) => (Math.cos((k / n) * 2 * Math.PI) < -0.45 ? BELLY : WHITE), CABIN);
-  // Wings, both sides: sections of leading edge, chord and height, each a thin lens.
-  const foil = (sec: [number, number, number, number, number][], col: RGB, vertical = false, m = PAINT) => {
+  // Fuselage, nose to tail: station, then top, bottom and half width above the middle of the cabin.
+  const body = through(
+    [
+      [16.4, -0.56, -0.66, 0.04],
+      [16.22, -0.26, -0.96, 0.36],
+      [15.85, 0.02, -1.25, 0.7],
+      [15.3, 0.34, -1.51, 1.03],
+      [14.6, 0.7, -1.72, 1.33],
+      [13.9, 1.2, -1.85, 1.56],
+      [13.2, 1.62, -1.94, 1.73],
+      [12.3, 1.88, -2.01, 1.86],
+      [11, 2.03, -2.06, 1.95],
+      [9.4, 2.07, -2.07, 1.975],
+      [4, 2.07, -2.07, 1.975],
+      [-3, 2.07, -2.07, 1.975],
+      [-8.4, 2.07, -2.07, 1.975],
+      [-10.4, 2.07, -1.9, 1.95],
+      [-12.5, 2.06, -1.45, 1.84],
+      [-14.6, 2.03, -0.8, 1.6],
+      [-16.6, 1.95, -0.08, 1.23],
+      [-18.6, 1.8, 0.6, 0.8],
+      [-20.2, 1.62, 1.04, 0.42],
+      [-21.17, 1.44, 1.22, 0.13],
+    ].map((q) => [-q[0], q[1], q[2], q[3]]),
+    3,
+  );
+  const n = 36;
+  b.skin(
+    body.map(([x, top, bot, w]) =>
+      Array.from({ length: n }, (_, k): V3 => {
+        const a = (k / n) * TAU;
+        const [mid, h] = [(top + bot) / 2, (top - bot) / 2];
+        return [-x, Math.sin(a) * w, -(mid + Math.cos(a) * h)];
+      }),
+    ),
+    (_, k) => (Math.cos((k / n) * TAU) < -0.5 ? BELLY : WHITE),
+    CABIN,
+  );
+  // The belly fairing, where the wing goes through.
+  tube(b, [[5.6, 0.02], [5.1, 0.62], [4.2, 1.02], [2.6, 1.3], [-1.6, 1.34], [-3.6, 1.1], [-4.8, 0.66], [-5.5, 0.02]], 0, 1.12, 20, () => BELLY, PAINT);
+
+  // Wings and tail: a real airfoil's outline, thinned and swept from section to section.
+  const prof: [number, number][] = [];
+  const N = 22;
+  for (let k = 0; k < N; k++) {
+    const a = (k / N) * TAU;
+    const c = 0.5 - 0.5 * Math.cos(a);
+    const t = 1.45 * (0.2969 * Math.sqrt(c) - 0.126 * c - 0.3516 * c * c + 0.2843 * c ** 3 - 0.1015 * c ** 4) * 5 * 0.69;
+    prof.push([c, a < Math.PI ? t : -t * 0.78]);
+  }
+  const foil = (sec: readonly (readonly number[])[], col: RGB, vertical = false) => {
     // [span, leading edge x, chord, z, thickness share]
     for (const side of vertical ? [1] : [1, -1]) {
-      const rr = sec.map(([y, le, ch, z, t]) => {
-        const pts: V3[] = [];
-        const prof: [number, number][] = [
-          [0, 0],
-          [0.12, 0.42],
-          [0.38, 0.5],
-          [0.7, 0.3],
-          [1, 0.02],
-          [0.7, -0.24],
-          [0.38, -0.42],
-          [0.12, -0.36],
-        ];
-        for (const [cx, h] of prof) {
-          const d = h * t * ch;
-          pts.push(vertical ? [le - cx * ch, d, z] : [le - cx * ch, side * y, z - d]);
-        }
-        return pts;
-      });
-      if (side < 0) for (const r of rr) r.reverse();
-      if (vertical) for (const r of rr) r.reverse();
-      b.skin(rr, () => col, m);
-      const tip = rr[rr.length - 1];
-      const c: V3 = [tip.reduce((a, p) => a + p[0], 0) / 8, tip.reduce((a, p) => a + p[1], 0) / 8, tip.reduce((a, p) => a + p[2], 0) / 8];
-      for (let k = 0; k < 8; k += 2) b.quad(c, tip[k], tip[k + 1], tip[(k + 2) % 8], col, m);
+      const rr = sec.map(([y, le, ch, z, t]) => prof.map(([c, h]): V3 => (vertical ? [le - c * ch, h * t * ch, z] : [le - c * ch, side * y, z - h * t * ch])));
+      if ((side < 0) !== vertical) for (const r of rr) r.reverse();
+      b.skin(rr, () => col, PAINT);
     }
   };
   foil(
     [
-      [1.2, 4.0, 6.6, 1.15, 0.15],
-      [6.4, 1.3, 4.1, 0.66, 0.12],
-      [17.05, -4.24, 1.6, -0.28, 0.1],
+      [1.2, 4.05, 6.75, 1.15, 0.15],
+      [1.98, 3.66, 6.3, 1.09, 0.15],
+      [4.2, 2.48, 5.1, 0.87, 0.135],
+      [6.4, 1.32, 3.95, 0.66, 0.12],
+      [9.2, -0.14, 3.2, 0.42, 0.115],
+      [12.4, -1.8, 2.5, 0.13, 0.11],
+      [15.4, -3.36, 1.85, -0.13, 0.105],
+      [16.7, -4.04, 1.56, -0.25, 0.1],
+      [17.02, -4.3, 1.3, -0.28, 0.06],
+      [17.05, -4.5, 0.9, -0.28, 0.005],
     ],
-    [0.70, 0.72, 0.74],
+    WING,
+  );
+  foil(
+    [
+      [0.4, -16.2, 4.05, -1.0, 0.1],
+      [2.2, -17.05, 3.3, -1.2, 0.1],
+      [4.4, -18.2, 2.3, -1.44, 0.095],
+      [6.1, -19.08, 1.52, -1.63, 0.09],
+      [6.24, -19.3, 1.2, -1.65, 0.01],
+    ],
+    WHITE,
+  );
+  foil(
+    [
+      [0, -10.6, 8.2, -1.85, 0.02],
+      [0, -12.6, 6.8, -2.15, 0.055],
+      [0, -14.0, 5.75, -2.6, 0.1],
+      [0, -15.7, 4.45, -4.6, 0.1],
+      [0, -17.4, 3.1, -6.7, 0.095],
+      [0, -18.3, 2.35, -7.75, 0.09],
+      [0, -18.6, 1.95, -7.86, 0.01],
+    ],
+    FIN,
+    true,
   );
   // Flaps hang behind the wing as their own slabs, so they can move.
   for (const s of [1, -1])
@@ -182,82 +254,216 @@ export function airliner(): Model {
       b.quad(o[0], o[1], o[2], o[3], [0.62, 0.64, 0.66], FLAP);
       b.quad(o[3], o[2], o[1], o[0], [0.5, 0.52, 0.54], FLAP);
     }
-  foil(
-    [
-      [0.5, -16.3, 4.0, -1.0, 0.1],
-      [6.22, -19.2, 1.4, -1.65, 0.09],
-    ],
-    WHITE,
-  );
-  foil(
-    [
-      [0, -13.6, 6.0, -1.6, 0.1],
-      [0, -18.9, 1.9, -7.55, 0.09],
-    ],
-    FIN,
-    true,
-  );
-  // Wingtip fences.
-  for (const s of [1, -1]) b.quad([-4.4, s * 17.05, -0.85], [-6.1, s * 17.08, -0.95], [-6.0, s * 17.08, 0.4], [-4.6, s * 17.05, 0.25], WHITE, DARK - 4);
-  // Engines.
   for (const s of [1, -1]) {
-    const e: [number, number][] = [
-      [4.15, 0.86],
-      [4.25, 1.02],
-      [3.4, 1.18],
-      [1.8, 1.16],
-      [0.3, 0.9],
-      [-0.6, 0.55],
+    // The fairings over the flap tracks.
+    for (const [y, x, z, l] of [
+      [4.1, -1.4, 1.02, 3.0],
+      [8.3, -2.1, 0.68, 2.7],
+      [12.1, -3.3, 0.36, 2.3],
+    ])
+      tube(b, [[x + l * 0.42, 0.02], [x + l * 0.3, 0.13], [x + l * 0.1, 0.2], [x - l * 0.2, 0.18], [x - l * 0.45, 0.1], [x - l * 0.58, 0.01]], s * y, z, 10, () => WING, PAINT);
+    // Wingtip fences: a swept arrowhead above and below the tip.
+    const f = (dy: number): V3[] => [
+      [-4.35, s * (17.05 + dy), -0.28],
+      [-5.75, s * (17.05 + dy), -1.2],
+      [-6.2, s * (17.05 + dy), -1.16],
+      [-5.95, s * (17.05 + dy), -0.28],
+      [-6.05, s * (17.05 + dy), 0.38],
+      [-5.7, s * (17.05 + dy), 0.42],
     ];
-    b.skin(
-      e.map(([x, r]) => Array.from({ length: 14 }, (_, k): V3 => [x, s * 5.75 + Math.sin((k / 14) * 2 * Math.PI) * r, 1.72 - Math.cos((k / 14) * 2 * Math.PI) * r])),
-      (r) => (r < 2 ? METAL : WHITE),
-      PAINT,
-    );
-    const face = Array.from({ length: 14 }, (_, k): V3 => [4.0, s * 5.75 + Math.sin((k / 14) * 2 * Math.PI) * 0.88, 1.72 - Math.cos((k / 14) * 2 * Math.PI) * 0.88]);
-    for (let k = 0; k < 14; k += 2) b.quad([4.02, s * 5.75, 1.72], face[k], face[k + 1], face[(k + 2) % 14], [0.05, 0.05, 0.06], DARK);
-    b.box(-0.6, 2.6, s * 5.75 - 0.14, s * 5.75 + 0.14, 0.55, 1.0, WHITE, PAINT);
+    const [o, i] = [f(0.035), f(-0.035)];
+    for (const [u, flip] of [[o, s < 0], [i, s > 0]] as const)
+      for (const [p, q, r, t] of [[0, 1, 2, 3], [0, 3, 4, 5]]) flip ? b.quad(u[t], u[r], u[q], u[p], WHITE, PAINT) : b.quad(u[p], u[q], u[r], u[t], WHITE, PAINT);
+
+    // Engines: lip, cowl and nozzle, the dark duct, the fan and its spinner, the hot end.
+    const [y, z] = [s * 5.75, 1.72];
+    tube(b, [[4.42, 0.9], [4.52, 0.95], [4.5, 1.02], [4.34, 1.08], [3.8, 1.16], [2.8, 1.21], [1.6, 1.19], [0.5, 1.08], [-0.3, 0.92], [-0.62, 0.84]], y, z, 28, (r) => (r < 4 ? METAL : WHITE), PAINT);
+    tube(b, [[4.42, 0.9], [4.1, 0.87], [3.6, 0.87]], y, z, 28, () => [0.09, 0.09, 0.1], DARK, true);
+    tube(b, [[3.62, 0.88], [3.6, 0.3]], y, z, 28, (r) => (r ? [0.16, 0.16, 0.17] : [0.06, 0.06, 0.065]), DARK);
+    tube(b, [[3.62, 0.3], [3.8, 0.24], [3.96, 0.13], [4.03, 0.01]].reverse() as [number, number][], y, z, 14, () => [0.2, 0.2, 0.21], DARK);
+    tube(b, [[-0.3, 0.66], [-1.0, 0.58], [-1.7, 0.42], [-1.72, 0.3], [-2.4, 0.02]], y, z, 18, () => [0.33, 0.31, 0.3], PAINT);
+    const pylon: V3[] = [
+      [3.1, 0, 0.62],
+      [0.9, 0, 0.42],
+      [-1.8, 0, 0.72],
+      [-0.9, 0, 1.0],
+    ];
+    for (const d of [0.13, -0.13]) {
+      const q = pylon.map((v): V3 => [v[0], y + d, v[2]]);
+      d > 0 ? b.quad(q[3], q[2], q[1], q[0], WHITE, PAINT) : b.quad(q[0], q[1], q[2], q[3], WHITE, PAINT);
+    }
   }
   // Landing gear: legs and wheels that fold up into the belly.
-  for (const [x, y, w] of [
-    [11.3, 0, 0.18],
-    [-1.35, -3.8, 0.42],
-    [-1.35, 3.8, 0.42],
+  for (const [x, y, two, r] of [
+    [11.3, 0, 0.24, 0.38],
+    [-1.35, -3.8, 0.46, 0.58],
+    [-1.35, 3.8, 0.46, 0.58],
   ]) {
-    b.box(x - 0.12, x + 0.12, y - 0.1, y + 0.1, 1.3, 3.0, METAL, LEG);
-    b.box(x - 0.52, x + 0.52, y - w, y + w, 2.5, 3.55, [0.05, 0.05, 0.05], LEG, 0.12);
+    b.box(x - 0.1, x + 0.1, y - 0.1, y + 0.1, 1.3, 3.55 - r, METAL, LEG);
+    b.box(x - 0.05, x + 0.05, y - two, y + two, 3.45 - r, 3.63 - r, METAL, LEG);
+    for (const d of [-two, two]) wheel(b, x, y + d, 3.55 - r, r, r * 0.36);
   }
   return b.done();
 }
 
-/** One of the commuter ferries that were alongside in four minutes. */
+function wheel(b: Builder, x: number, y: number, z: number, r: number, half: number) {
+  const n = 16;
+  const at = (k: number, rr: number, dy: number): V3 => [x + Math.cos((k / n) * TAU) * rr, y + dy, z + Math.sin((k / n) * TAU) * rr];
+  const black: RGB = [0.045, 0.045, 0.05];
+  b.skin([-half, -half * 0.8, half * 0.8, half].map((dy, i) => Array.from({ length: n }, (_, k) => at(k, i % 3 ? r : r * 0.86, dy))), () => black, LEG);
+  for (const [dy, flip] of [[-half, true], [half, false]] as const)
+    for (let k = 0; k < n; k += 2) {
+      const q: V3[] = [[x, y + dy, z], at(k, r * 0.86, dy), at(k + 1, r * 0.86, dy), at((k + 2) % n, r * 0.86, dy)];
+      flip ? b.quad(q[3], q[2], q[1], q[0], [0.2, 0.2, 0.21], LEG) : b.quad(q[0], q[1], q[2], q[3], [0.2, 0.2, 0.21], LEG);
+    }
+}
+
+/** One of the commuter ferries that were alongside within minutes: about 26 m, two decks and a wheelhouse. */
 export function ferry(): Model {
   const b = new Builder();
-  const hull: RGB = [0.16, 0.22, 0.42];
-  const deck: RGB = [0.82, 0.84, 0.86];
-  const ring = (z: number, k: number): V3[] => [
-    [13 * k + 1.5, 0, z],
-    [8.5 * k, 3.7 * k, z],
-    [-12 * k, 4 * k, z],
-    [-12 * k, -4 * k, z],
-    [8.5 * k, -3.7 * k, z],
-  ];
-  const lo = ring(1, 0.93);
-  const hi = ring(-1.6, 1);
-  for (let k = 0; k < 5; k++) b.quad(hi[k], hi[(k + 1) % 5], lo[(k + 1) % 5], lo[k], hull, PAINT);
-  b.quad(hi[0], hi[4], hi[3], hi[2], deck, PAINT);
-  b.quad(hi[0], hi[2], hi[1], hi[0], deck, PAINT);
-  b.box(-10.5, 7, -3.4, 3.4, -4.3, -1.6, deck, FERRY, 0.15);
-  b.box(-6, 4.5, -2.2, 2.2, -6.4, -4.3, deck, FERRY, 0.25);
+  const blue: RGB = [0.13, 0.20, 0.42];
+  const white: RGB = [0.84, 0.86, 0.88];
+  const gray: RGB = [0.44, 0.47, 0.50];
+  const dark: RGB = [0.10, 0.11, 0.13];
+  // The hull: flared at the bow, square at the stern. Rows from the keel to the rail.
+  const plan = (k: number, z: number, sheer: number): V3[] => {
+    const o: V3[] = [];
+    const m = 12;
+    for (let i = 0; i <= m; i++) {
+      const t = i / m;
+      const x = -12.4 + 26.2 * t;
+      const w = 3.9 * k * Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.55) / 0.45) ** 2.2));
+      o.push([x * (0.93 + 0.07 * k), w, z - sheer * Math.max(0, t - 0.4)]);
+    }
+    return [...o, ...o.slice(0, -1).reverse().map((p): V3 => [p[0], -p[1], p[2]])];
+  };
+  const rows = [plan(0.62, 1.15, 0), plan(0.9, 0.3, 0.1), plan(0.97, -0.75, 0.5), plan(1, -1.45, 0.95), plan(1, -1.75, 0.95)];
+  b.skin(rows, (r) => (r < 2 ? dark : r < 4 ? blue : white), PAINT);
+  const top = rows[4];
+  for (let i = 0; i < 12; i++) b.quad(top[i], top[i + 1], top[(24 - i - 1) % 25], top[24 - i], gray, PAINT);
+  // Cabin, upper deck, wheelhouse.
+  b.box(-10.8, 7.4, -3.35, 3.35, -4.35, -1.7, white, FERRY, 0.12);
+  b.box(-11.2, 7.9, -3.6, 3.6, -4.5, -4.35, gray, PAINT);
+  b.box(-1.2, 5.6, -2.25, 2.25, -6.6, -4.5, white, FERRY, 0.22);
+  b.box(-1.7, 6.2, -2.6, 2.6, -6.75, -6.6, white, PAINT);
+  b.box(-2.6, -1.6, -0.5, 0.5, -8.2, -4.5, blue, PAINT, 0.1);
+  b.box(1.9, 2.05, -0.07, 0.07, -9.6, -6.75, dark, PAINT);
+  b.box(1.2, 2.7, -0.09, 0.09, -8.6, -8.45, white, PAINT);
+  // Rails round the upper deck.
+  for (const y of [-3.45, 3.45]) for (const z of [-5.45, -5.0]) b.box(-11, 6, y - 0.035, y + 0.035, z - 0.035, z + 0.035, white, PAINT);
+  for (let x = -11; x <= 6; x += 1.7) for (const y of [-3.45, 3.45]) b.box(x - 0.03, x + 0.03, y - 0.03, y + 0.03, -5.45, -4.5, white, PAINT);
+  for (const z of [-5.45, -5.0]) b.box(-11.03, -10.97, -3.45, 3.45, z - 0.035, z + 0.035, white, PAINT);
   return b.done();
 }
 
-/** An evacuation raft, and the slide it was. */
-export function raft(): Model {
+/**
+ * The geese: one skein as one shape, so it costs one draw call. Each wing vertex carries how far out
+ * on the wing it is and its bird's own beat, and the shader does the flapping.
+ */
+export function skein(): Model {
   const b = new Builder();
-  b.box(-3.2, 3.2, -1.3, 1.3, -0.55, 0.25, [0.92, 0.72, 0.14], PAINT, 0.2);
-  b.box(-2.8, 2.8, -0.9, 0.9, -0.6, -0.5, [0.14, 0.14, 0.15], PAINT);
+  const rand = rng(2818);
+  const birds = 46;
+  for (let i = 0; i < birds; i++) {
+    // A ragged line abreast, thick in the middle, with a few on the nose and in front of each engine.
+    const near = i < 9;
+    const side = i % 2 ? 1 : -1;
+    const y = near ? [0, -0.9, 1.3, -5.6, 5.9, -6.4, 5.2, -2.6, 3.1][i] + (rand() - 0.5) * 0.5 : side * (4 + 38 * rand() * rand() + 3 * rand());
+    const z = near ? [-0.9, -0.2, -1.7, 1.3, 2.0, 2.2, 1.2, -0.4, 0.3][i] : (rand() - 0.5) * 13;
+    const x = near ? [1, 9, 15, 4, 8, 17, 22, 12, 19][i] : 6 + Math.abs(y) * 0.55 + rand() * 13;
+    goose(b, [x, y, z], -1.75 + (rand() - 0.5) * 0.3, 0.9 + rand() * 0.25, rand());
+  }
   return b.done();
+}
+
+function goose(b: Builder, at: V3, heading: number, k: number, beat: number) {
+  const [c, s] = [Math.cos(heading) * k, Math.sin(heading) * k];
+  const put = (p: V3): V3 => [at[0] + p[0] * c - p[1] * s, at[1] + p[0] * s + p[1] * c, at[2] + p[2] * k];
+  // Shade, share of the wing, beat: not a color. The shader knows.
+  const shade = (v: number, out: number): RGB => [v, out, beat];
+  const ring = (x: number, z: number, r: number, n = 7): V3[] => Array.from({ length: n }, (_, j): V3 => put([x, Math.sin((j / n) * TAU) * r, z - Math.cos((j / n) * TAU) * r]));
+  // Tail, body, breast, then the long neck and the head.
+  b.skin(
+    [ring(-0.5, -0.02, 0.01), ring(-0.36, 0, 0.07), ring(-0.16, 0.02, 0.14), ring(0.08, 0.02, 0.155), ring(0.26, 0, 0.11), ring(0.36, -0.03, 0.055)],
+    (r, j) => shade(r < 1 ? 0.9 : j > 2 && j < 5 ? 0.85 : r > 3 ? 0.62 : 0.4, 0),
+    GOOSE,
+  );
+  b.skin([ring(0.32, -0.03, 0.055, 5), ring(0.5, -0.06, 0.036, 5), ring(0.68, -0.07, 0.034, 5), ring(0.75, -0.075, 0.05, 5), ring(0.82, -0.07, 0.04, 5), ring(0.92, -0.05, 0.008, 5)], (r) => shade(r === 3 ? 0.9 : 0.03, 0), GOOSE);
+  // Wings: arm and hand, swept, a little cupped.
+  for (const m of [1, -1]) {
+    const arm = [
+      [0.1, 0.20, -0.2, 0.0],
+      [0.4, 0.27, -0.12, 0.45],
+      [0.66, 0.16, -0.13, 0.8],
+      [0.86, -0.08, -0.17, 1.0],
+    ].map(([y, le, te, o]) => ({ a: put([le, m * y, -0.08]), b: put([te, m * y, -0.06]), o }));
+    for (let j = 0; j + 1 < arm.length; j++) {
+      const [p, q] = [arm[j], arm[j + 1]];
+      const f = b.v.length / 10;
+      const dark = j === 2 ? 0.12 : 0.34;
+      b.vert(p.a, [0, 0, -1], shade(dark, p.o), GOOSE);
+      b.vert(q.a, [0, 0, -1], shade(dark, q.o), GOOSE);
+      b.vert(q.b, [0, 0, -1], shade(0.16, q.o), GOOSE);
+      b.vert(p.b, [0, 0, -1], shade(0.2, p.o), GOOSE);
+      b.i.push(f, f + 1, f + 2, f, f + 2, f + 3);
+    }
+  }
+}
+
+/**
+ * Everyone out: the slides at the four doors, and people standing on the wings, in the airplane's own
+ * axes. Listed in the order they come, so drawing the first part of it draws the first of them.
+ */
+export function rescue(): { model: Model; each: number; first: number } {
+  const b = new Builder();
+  const rand = rng(155);
+  const yellow: RGB = [0.95, 0.78, 0.16];
+  // Slides float beside the forward doors as rafts.
+  const floor: RGB = [0.46, 0.45, 0.42];
+  for (const s of [1, -1]) {
+    const [y0, y1] = s > 0 ? [2.05, 7.7] : [-7.7, -2.05];
+    b.box(10.95, 12.55, y0, y1, 0.44, 0.9, floor, PAINT, 0.1);
+    b.box(10.8, 11.16, y0, y1, 0.08, 0.94, yellow, PAINT, 0.12);
+    b.box(12.34, 12.7, y0, y1, 0.08, 0.94, yellow, PAINT, 0.12);
+    const end = s > 0 ? y1 : y0;
+    b.box(10.8, 12.7, end - 0.18, end + 0.18, 0.08, 0.94, yellow, PAINT, 0.12);
+  }
+  const first = b.i.length;
+  const coats: RGB[] = [[0.10, 0.11, 0.14], [0.16, 0.17, 0.22], [0.24, 0.20, 0.17], [0.13, 0.19, 0.29], [0.34, 0.13, 0.13], [0.40, 0.38, 0.35], [0.08, 0.08, 0.09], [0.22, 0.26, 0.21]];
+  const wing = (y: number) => {
+    const t = (y - 1.98) / (17.05 - 1.98);
+    const lead = y < 6.4 ? 3.66 + ((1.32 - 3.66) * (y - 1.98)) / 4.42 : 1.32 + ((-4.3 - 1.32) * (y - 6.4)) / 10.6;
+    const chord = y < 6.4 ? 6.3 + ((3.95 - 6.3) * (y - 1.98)) / 4.42 : 3.95 + ((1.4 - 3.95) * (y - 6.4)) / 10.6;
+    return { lead, chord, z: 1.09 - 1.37 * t - chord * 0.055 };
+  };
+  let each = 0;
+  const person = (cx: number, cy: number, z: number, tall: number) => {
+    const at = b.i.length;
+    const coat = coats[Math.floor(rand() * coats.length)];
+    const vest = rand() < 0.62;
+    b.box(cx - 0.11, cx + 0.11, cy - 0.15, cy + 0.15, z - tall * 0.48, z, [0.09, 0.10, 0.13], PAINT, 0.02);
+    b.box(cx - 0.14, cx + 0.14, cy - 0.22, cy + 0.22, z - tall * 0.85, z - tall * 0.46, vest ? yellow : coat, PAINT, 0.03);
+    b.box(cx - 0.17, cx + 0.17, cy - 0.27, cy + 0.27, z - tall * 0.66, z - tall * 0.44, coat, PAINT, 0.02);
+    b.box(cx - 0.095, cx + 0.095, cy - 0.095, cy + 0.095, z - tall, z - tall * 0.86, rand() < 0.4 ? [0.09, 0.07, 0.06] : [0.60, 0.45, 0.36], PAINT, 0.02);
+    each = b.i.length - at;
+  };
+  // Out over the wings, and every fourth one into a raft, sitting.
+  const n = 112;
+  let onWing = 0;
+  let inRaft = 0;
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 ? 1 : -1;
+    if (i % 8 > 5) {
+      const y = 3.0 + (inRaft >> 1) * 0.31;
+      person(11.45 + (inRaft % 4 > 1 ? 0.66 : 0) + rand() * 0.1, side * y, 0.5, 1.12 + rand() * 0.12);
+      inRaft++;
+      continue;
+    }
+    const y = 2.7 + (onWing++ / 84) * 9.6 + rand() * 1.1;
+    const w = wing(y);
+    person(w.lead - w.chord * (0.22 + 0.52 * rand()), side * y, w.z, 1.55 + rand() * 0.3);
+  }
+  return { model: b.done(), each, first };
 }
 
 /** How deep the flaps hang at each lever position, radians and meters aft. */

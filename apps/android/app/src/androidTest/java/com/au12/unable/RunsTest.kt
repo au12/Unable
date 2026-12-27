@@ -29,7 +29,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * The whole app on an emulator or a phone, used the way it is used: two thumbs to start, levers dragged, the motion
+ * The whole app on an emulator or a phone, used the way it is used: a tap to start, levers dragged, the motion
  * sensor heard, the back gesture, a report shared, the page's process gone. A picture of each is kept.
  */
 @RunWith(AndroidJUnit4::class)
@@ -146,13 +146,14 @@ class RunsTest {
 
     private fun labeled(name: String) = "[...document.querySelectorAll('button, [role=slider], [role=switch]')].find((e) => (e.getAttribute('aria-label') || e.textContent).trim().startsWith('$name') && e.getClientRects().length)"
 
-    private fun thumbs(w: WebView) {
-        val h = js(w, "return innerHeight").toFloat()
-        val l = js(w, "return innerWidth").toFloat()
-        val a = glass(w, l * 0.36f, h * 0.55f)
-        val b = glass(w, l * 0.64f, h * 0.55f)
-        fingers(a to a, b to b)
-        SystemClock.sleep(500)
+    /** One tap anywhere starts the flight. A machine that has just started may miss the first. */
+    private fun start(w: WebView) {
+        val p = glass(w, js(w, "return innerWidth").toFloat() * 0.5f, js(w, "return innerHeight").toFloat() * 0.86f)
+        until("a tap didn't start the flight", 40) {
+            if (yes(w, "unable.state === 'ready'")) fingers(p to p)
+            SystemClock.sleep(500)
+            yes(w, "unable.state === 'flying'")
+        }
     }
 
     private fun back() {
@@ -178,12 +179,11 @@ class RunsTest {
         }
     }
 
-    @Test fun b_twoThumbsAndTheLevers() = ActivityScenario.launch(MainActivity::class.java).use { s ->
+    @Test fun b_oneTapAndTheLevers() = ActivityScenario.launch(MainActivity::class.java).use { s ->
         val w = page(s)
         up(w)
-        thumbs(w)
-        until("the first touch didn't wake the sound", 20) { yes(w, "unable.sound.ctx && unable.sound.ctx.state === 'running'") }
-        until("two thumbs didn't start the flight", 30) { if (!yes(w, "unable.state === 'flying'")) thumbs(w); yes(w, "unable.state === 'flying'") }
+        start(w)
+        until("there is no sound", 20) { yes(w, "unable.sound.ctx && unable.sound.ctx.state === 'running'") }
         val (x, y, dx, dy) = box(w, labeled("Throttle"))
         fingers(glass(w, x + dx / 2, y + dy * 0.9f) to glass(w, x + dx / 2, y + dy * 0.02f), steps = 24)
         until("the throttle didn't follow the finger") { js(w, "return unable.flight.c.throttle").toFloat() > 0.9f }
@@ -200,8 +200,7 @@ class RunsTest {
         val s = ActivityScenario.launch(MainActivity::class.java)
         val w = page(s)
         up(w)
-        thumbs(w)
-        until("two thumbs didn't start the flight", 30) { if (!yes(w, "unable.state === 'flying'")) thumbs(w); yes(w, "unable.state === 'flying'") }
+        start(w)
         back()
         until("back didn't pause the flight") { yes(w, "unable.state === 'paused'") }
         picture("03-paused")

@@ -12,13 +12,24 @@ export interface Check {
 
 /** What the checks need to see of the game. */
 export interface Subject {
-  graphics(): { renderer: string; format: string; size: string; scale: number; fps: number; drops: number; lost: boolean };
-  sound(): { state: string; tape: boolean; volume: number };
-  motion(): { heard: boolean; way: string; up: string };
+  graphics(): { renderer: string; format: string; size: string; scale: number; fps: number; drops: number; lost: boolean; history: readonly { fps: number; late: number; scale: number }[] };
+  /** `state` is "waiting" until somebody has tapped, which is how it should be. `delay` in milliseconds. */
+  sound(): { state: string; tape: boolean; volume: number; delay: number };
+  motion(): { heard: boolean; asked: boolean; rate: number; way: string; up: string };
   world(): { tiles: number; ok: boolean };
   flights(): { tries: number; last: string };
   wakeSound(): Promise<unknown>;
   askMotion(): Promise<unknown>;
+}
+
+/** The frames of every flight since the start, in a few words: how even they were, and the worst ten seconds. */
+export function smoothness(h: readonly { fps: number; late: number; scale: number }[]): string {
+  if (h.length < 2) return "Nothing flown yet.";
+  let worst = 0;
+  for (let i = 1; i < h.length; i++) worst = Math.max(worst, (h[i].late + h[i - 1].late) / 2);
+  const mean = (k: "fps" | "late") => h.reduce((a, x) => a + x[k], 0) / h.length;
+  const s = h.map((x) => x.scale);
+  return `${Math.round(mean("fps"))} frames a second over ${h.length * 5} seconds of flying, ${(mean("late") * 100).toFixed(1)}% late, ${(worst * 100).toFixed(0)}% in the worst ten seconds, sharpness ${Math.min(...s).toFixed(2)} to ${Math.max(...s).toFixed(2)}`;
 }
 
 export function checkAll(g: Subject): Check[] {
@@ -36,17 +47,17 @@ export function checkAll(g: Subject): Check[] {
   const s = g.sound();
   out.push({
     name: "Radio",
-    state: !s.tape ? "bad" : s.state !== "running" ? "warn" : s.volume === 0 ? "off" : "good",
-    says: !s.tape ? "The recording did not load, or has not been opened yet." : s.state !== "running" ? "The sound is asleep. Phones wake it only after a tap." : s.volume === 0 ? "The radio is turned down to nothing." : "The recording is ready to play.",
-    fix: s.state !== "running" || !s.tape ? { label: "Wake the sound", act: () => g.wakeSound() } : undefined,
+    state: !s.tape ? "bad" : s.state === "waiting" ? "off" : s.state !== "running" && s.state !== "suspended" ? "warn" : s.volume === 0 ? "off" : "good",
+    says: !s.tape ? "The recording did not load." : s.state === "waiting" ? "The recording is here. Sound starts with the first tap in the game." : s.state !== "running" && s.state !== "suspended" ? "Something else has the sound: a call, or another app." : s.volume === 0 ? "The radio is turned down to nothing." : "The recording is ready to play.",
+    fix: !s.tape ? { label: "Load again", act: () => location.reload() } : s.state !== "running" ? { label: "Wake the sound", act: () => g.wakeSound() } : undefined,
   });
   const m = g.motion();
   const phone = matchMedia("(pointer: coarse)").matches;
   if (phone || m.heard)
     out.push({
       name: "Tilt",
-      state: m.heard ? "good" : "warn",
-      says: m.heard ? "The motion sensor is speaking." : "Nothing from the motion sensor. It needs permission, or this browser has none. Dragging works without it.",
+      state: m.heard ? "good" : m.asked ? "warn" : "off",
+      says: m.heard ? `The motion sensor speaks ${m.rate ? `${m.rate} times a second` : "up"}.` : !m.asked ? "The motion sensor starts with the first tap in the game." : "Nothing from the motion sensor. It needs permission, or this browser has none. Dragging works without it.",
       fix: m.heard ? undefined : { label: "Ask for it", act: () => g.askMotion() },
     });
   let store = true;
@@ -76,6 +87,8 @@ Made ${stamp(now)} by version ${host.version}${host.info ? `, ${host.info.platfo
 
 ${bad.length ? bad.map((c) => `- ${c.name}: ${c.says}`).join("\n") : "- Everything that could be checked is in order."}
 ${record.warnings.length ? `- Newest trouble: ${stamp(record.warnings[record.warnings.length - 1].t)} ${record.warnings[record.warnings.length - 1].s}` : "- No errors have been recorded."}
+- Smoothness: ${smoothness(g.graphics().history)}.
+- Sound reaches the ear ${g.sound().delay || "?"} ms late; tilt is read ${g.motion().rate || 0} times a second.
 - Debug mode is ${record.on ? `on since ${stamp(record.since)}` : "off, so the timeline below holds only warnings"}.
 
 ## Checks

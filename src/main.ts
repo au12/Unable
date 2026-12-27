@@ -1,4 +1,6 @@
 import { Sound } from "./audio/engine.ts";
+import type { Subject } from "./debug/check.ts";
+import { record } from "./debug/record.ts";
 import { Flight, type Start } from "./game/flight.ts";
 import { grade, type Score } from "./game/score.ts";
 import { enter, page, readBook, readSettings, writeSettings } from "./game/settings.ts";
@@ -7,19 +9,23 @@ import { View } from "./game/view.ts";
 import { Input, type Action } from "./input/input.ts";
 import { host } from "./native/host.ts";
 import { openContext, type GL } from "./render/gl.ts";
-import { pickFormat, Scene } from "./render/scene.ts";
 import { Quality } from "./render/quality.ts";
-import { clamp, FT } from "./sim/math.ts";
+import { pickFormat, Scene } from "./render/scene.ts";
+import { clamp, FT, KT } from "./sim/math.ts";
 import { el } from "./ui/dom.ts";
 import { backInSettings, closeSettings, openSettings, settingsOpen, type SettingsContext } from "./ui/settings-page.ts";
-import { record } from "./debug/record.ts";
-import type { Subject } from "./debug/check.ts";
 import { Ui } from "./ui/ui.ts";
 import { WorldLoader } from "./world/load.ts";
 import type { World } from "./world/unfold.ts";
 
 declare const __DEV__: boolean;
+/**
+ * ready: the first screen. flying: hands on. after: down, or worse, and still moving. results: the
+ * numbers. look and watch: from outside, now or again. paused: over whatever was going on.
+ */
 type State = "loading" | "ready" | "flying" | "after" | "results" | "look" | "watch" | "paused";
+
+const coarse = () => matchMedia("(pointer: coarse)").matches;
 
 class Game {
   state: State = "loading";
@@ -38,7 +44,7 @@ class Game {
   flight!: Flight;
   /** True once somebody has touched the page, so sound and motion are allowed. The apps are allowed from the start. */
   private woken = false;
-  private wokenAt = -1e9;
+  private starting = false;
   /** Out of sight: another app, another tab, a phone call. */
   private asleep = false;
   /** Frames drawn since the picture stopped moving. */
@@ -47,12 +53,15 @@ class Game {
   private pace = 16;
   private seen = 0;
   private last = 0;
+  /** Seconds left of the breath between "Go on" and going on. */
+  private breath = 0;
   private replayT = 0;
   private score: Score | null = null;
   private said = 0;
   private before: State = "ready";
-  private thumbs = new Set<number>();
-  private lesson = 0;
+  /** Tries over the river, one after another. */
+  private riverRun = 0;
+  private dark = 0;
 
   constructor() {
     this.gl = openContext(this.canvas, true);
@@ -60,12 +69,14 @@ class Game {
     this.ui = new Ui(document.getElementById("ui")!, {
       begin: () => void this.begin(),
       retry: () => this.retry(),
-      pick: (s) => this.pick(s),
+      pick: (s) => this.toReady(s),
       pause: (on) => this.pause(on),
       home: () => this.toReady(this.flight.start),
       settings: () => this.openSettings(),
       watch: () => this.watch(),
       look: () => this.toggleLook(),
+      view: () => this.act("view"),
+      finish: () => this.finish(),
       flaps: (i) => (this.flight.c.flaps = i),
       throttle: (v) => (this.flight.c.throttle = v),
       speedbrake: (v) => (this.flight.c.speedbrake = v),
@@ -89,26 +100,13 @@ class Game {
     document.addEventListener("visibilitychange", () => (document.hidden ? this.leave() : this.comeBack()));
     window.addEventListener("blur", () => this.leave());
     window.addEventListener("focus", () => this.comeBack());
-    window.addEventListener("resize", () => (this.stillFor = 0));
+    window.addEventListener("resize", () => {
+      this.stillFor = 0;
+      if (this.view) this.view.edge = this.ui.edge();
+    });
     host.onPause = () => this.leave();
     host.onResume = () => this.comeBack();
     host.onBack = () => this.back();
-    // Both thumbs down is the way to start on a phone: hands are then where they will be flying.
-    window.addEventListener("pointerdown", (e) => {
-      // A finger on a button means the button.
-      if (e.pointerType !== "touch" || (e.target as Element).closest?.("button")) return;
-      this.thumbs.add(e.pointerId);
-      if (this.woken && this.thumbs.size >= 2 && this.state === "ready") void this.begin();
-      else if (this.woken && this.thumbs.size >= 2 && this.state === "results") this.retry();
-    });
-    for (const n of ["pointerup", "pointercancel"] as const)
-      window.addEventListener(n, (e) => {
-        this.thumbs.delete(e.pointerId);
-        // Seen enough of the slide.
-        if (n === "pointerup" && this.state === "after" && this.flight.after > 1.2 && !(e.target as Element).closest?.("button")) return this.finish();
-        // Two thumbs at once never make a click, and they are how a flight starts. So the first touch of any kind wakes the page.
-        if (n === "pointerup" && e.pointerType === "touch" && !this.woken && this.state === "ready" && !(e.target as Element).closest?.("button")) void this.begin();
-      });
   }
 
   async load() {
@@ -149,8 +147,7 @@ class Game {
   /** Which way to steer, given the setting and the device. */
   private steerBy() {
     const s = this.settings.steer;
-    const touch = matchMedia("(pointer: coarse)").matches;
-    this.input.way = s === "auto" ? (touch ? (this.input.tilting || !this.woken ? "tilt" : "touch") : "mouse") : s;
+    this.input.way = s === "auto" ? (coarse() ? (this.input.tilting || !this.woken ? "tilt" : "touch") : "mouse") : s;
     this.input.full = this.settings.tilt;
   }
 
@@ -159,10 +156,13 @@ class Game {
     this.tape.clear();
     this.score = null;
     this.said = 1e9;
-    this.lesson = 0;
+    this.dark = 0;
+    this.breath = 0;
+    if (start !== "river") this.riverRun = 0;
     view.reset();
     view.hoops = this.settings.hoops;
     sound.cut();
+    ui.black(false);
     this.flight = new Flight(
       start,
       this.world,
@@ -173,10 +173,12 @@ class Game {
           ui.say(c);
         },
         cut: () => sound.cut(),
+        word: (w) => ui.word(w),
         happen: (what, force) => this.happen(what, force),
       },
       this.settings.law,
       Math.floor(Math.random() * 1e9),
+      this.riverRun > 0,
     );
   }
 
@@ -189,60 +191,49 @@ class Game {
     this.invite();
   }
 
-  /** Say how to start and what steers. */
+  /** Say what steers and how to start. One tap does everything. */
   private invite() {
     this.steerBy();
-    const start = this.flight.start;
     const w = this.input.way;
-    const how = !this.woken
-      ? w === "mouse" || w === "keys"
-        ? "The mouse is the stick. Pull back to climb.\nClick to fly."
-        : "Turn the sound on.\nTap to begin."
-      : w === "tilt"
-        ? "Hold the phone the way you like to hold it.\nBoth thumbs down when ready."
-        : w === "touch"
-          ? "Drag anywhere to steer.\nBoth thumbs down when ready."
-          : w === "mouse"
-            ? "The mouse is the stick. Pull back to climb.\nClick to fly."
-            : "Arrow keys steer. Down is pull.\nPress space to fly.";
-    const keys = w === "mouse" || w === "keys" ? "F flaps   +/- throttle   G gear   B brakes   [ ] trim   / speedbrake   R again   P pause" : "";
-    this.ui.showReady(this.settings, start, how, keys);
+    const how = {
+      tilt: "Tilt to steer, like a stick. Hold it however you like.\nTap to fly.",
+      touch: "Drag anywhere to steer. Pull down to climb.\nTap to fly.",
+      mouse: "The mouse is the stick. Pull back to climb.\nClick to fly.",
+      keys: "Arrow keys steer. Down is pull.\nPress space to fly.",
+      pad: "The left stick is the stick. Pull back to climb.\nPress A to fly.",
+    }[w];
+    const more = w === "mouse" || w === "keys" ? "F flaps   +/- throttle   G gear   B brakes   [ ] trim   / speedbrake   C outside   R again   P pause" : this.woken ? "" : "Best with the sound on. The radio is the real one.";
+    this.ui.showReady(this.settings, this.flight.start, how, more);
     this.ui.sync(this.flight);
+    this.view.edge = this.ui.edge();
   }
 
-  private pick(start: Start) {
-    this.toReady(start);
-  }
-
-  /** The first touch wakes sound and motion. After that a flight begins at once. */
+  /** The first tap also wakes sound and motion, which browsers allow only then. */
   private async begin() {
-    // The click that belongs to the waking touch comes right after it, and must not start the flight as well.
-    if (this.state !== "ready" || performance.now() - this.wokenAt < 400) return;
-    if (!this.woken) {
-      const waking = this.wake();
-      if (matchMedia("(pointer: coarse)").matches) return;
-      await waking;
-      if (this.state !== "ready") return;
+    if (this.state !== "ready" || this.starting) return;
+    this.starting = true;
+    try {
+      if (!this.woken) await this.wake();
+    } finally {
+      this.starting = false;
     }
+    if (this.state !== "ready") return;
     void this.sound.pause(false);
-    this.steerBy();
-    this.input.center();
     this.fly();
   }
 
   private async wake() {
     this.woken = true;
-    this.wokenAt = performance.now();
     const tilt = this.settings.steer === "auto" || this.settings.steer === "tilt" ? this.input.askForTilt() : Promise.resolve(false);
     await this.sound.unlock();
     this.levels();
     // Give the sensor a moment to speak before deciding there is none.
-    if (await tilt) await new Promise((r) => setTimeout(r, 160));
-    // Somebody quick is flying by now, and must not be sent back.
-    if (this.state === "ready") this.invite();
+    if ((await tilt) && coarse()) for (const end = performance.now() + 500; !this.input.tilting && performance.now() < end; ) await new Promise((r) => setTimeout(r, 25));
   }
 
   private fly() {
+    this.steerBy();
+    this.input.centerSoon();
     this.state = "flying";
     this.note = 0;
     record.doing(`flying from the ${this.flight.start}`);
@@ -252,10 +243,9 @@ class Game {
   }
 
   retry() {
+    this.count();
     this.sound.cut();
     this.fresh(this.flight.start);
-    this.steerBy();
-    this.input.center();
     void this.sound.pause(false);
     this.fly();
   }
@@ -290,10 +280,12 @@ class Game {
     } else if (this.state === "paused") {
       this.state = this.before;
       this.ui.showPaused(false);
-      void this.sound.pause(false);
       host.flying(true);
-      // The hands have moved. Where the phone is now is the middle again.
-      if (this.input.way === "tilt") this.input.center();
+      // The hands have moved. A second to settle, and where the phone is then is the middle again.
+      if (this.state === "flying") {
+        this.breath = 1;
+        this.ui.coachLine("And |on|");
+      } else void this.sound.pause(false);
     }
   }
 
@@ -333,9 +325,12 @@ class Game {
       return String(this.gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : this.gl.RENDERER));
     };
     return {
-      graphics: () => ({ renderer: name(), format: this.scene?.kind ?? "?", size: `${this.canvas.width} by ${this.canvas.height}`, scale: this.quality.scale, fps: this.quality.fps, drops: this.quality.drops, lost: this.gl.isContextLost() }),
-      sound: () => ({ state: this.sound.ctx?.state ?? "not started", tape: this.sound.ready || !this.woken, volume: this.settings.radio }),
-      motion: () => ({ heard: this.input.tilting, way: this.input.way, up: `${this.input.up.x.toFixed(2)} ${this.input.up.y.toFixed(2)} ${this.input.up.z.toFixed(2)}` }),
+      graphics: () => ({ renderer: name(), format: this.scene?.kind ?? "?", size: `${this.canvas.width} by ${this.canvas.height}`, scale: this.quality.scale, fps: this.quality.fps, drops: this.quality.drops, lost: this.gl.isContextLost(), history: this.quality.history }),
+      sound: () => {
+        const c = this.sound.ctx;
+        return { state: this.woken ? (c?.state ?? "not started") : "waiting", tape: this.sound.ready, volume: this.settings.radio, delay: c ? Math.round(((c.outputLatency || 0) + (c.baseLatency || 0)) * 1000) : 0 };
+      },
+      motion: () => ({ heard: this.input.tilting, asked: this.woken, rate: this.input.rate, way: this.input.way, up: `${this.input.up.x.toFixed(2)} ${this.input.up.y.toFixed(2)} ${this.input.up.z.toFixed(2)}` }),
       world: () => ({ tiles: this.world?.tiles.length ?? 0, ok: this.state !== "loading" }),
       flights: () => ({ tries: Object.values(this.book).reduce((a, r) => a + r.tries, 0), last: this.flight?.ending ?? "none" }),
       wakeSound: async () => {
@@ -366,12 +361,10 @@ class Game {
     if (a === "go") {
       if (this.state === "ready") void this.begin();
       else if (this.state === "results") this.retry();
-      else if (this.state === "after" && this.flight.after > 1.2) this.finish();
+      else if (this.state === "after") this.finish();
       else if (this.state === "paused") this.pause(false);
-    } else if (a === "retry" && this.state !== "ready" && this.state !== "loading") {
-      if (this.state === "paused") this.ui.showPaused(false);
-      this.retry();
-    } else if (a === "pause") this.pause(this.state !== "paused");
+    } else if (a === "retry" && this.state !== "ready" && this.state !== "loading") this.retry();
+    else if (a === "pause") this.pause(this.state !== "paused");
     else if (a === "view" && (this.state === "results" || this.state === "look")) this.toggleLook();
     if (!flying) return;
     const step = (v: number, d: number, lo: number, hi: number) => clamp(v + d, lo, hi);
@@ -385,6 +378,8 @@ class Game {
     else if (a === "sbrk") c.speedbrake = c.speedbrake > 0.5 ? 0 : 1;
     else if (a === "trim+") c.trim = step(c.trim, 0.04, -1, 1);
     else if (a === "trim-") c.trim = step(c.trim, -0.04, -1, 1);
+    else if (a === "view") this.view.chase(this.view.look !== "outside");
+    else if (a === "mark") record.warn("mark", "marked by hand");
     this.ui.sync(this.flight);
   }
 
@@ -395,7 +390,7 @@ class Game {
     if (!record.on || f.t - this.note < 1) return;
     this.note = f.t;
     const a = f.a;
-    record.add("fly", `t ${f.t.toFixed(0)} clock ${f.radio.clock.toFixed(0)} ${(a.cas / 0.514444).toFixed(0)}kt ${(a.z / FT).toFixed(0)}ft ${((a.vs / FT) * 60).toFixed(0)}fpm pitch ${(a.theta * 57.3).toFixed(0)} bank ${(a.phi * 57.3).toFixed(0)} aoa ${(a.alpha * 57.3).toFixed(1)} flaps ${f.c.flaps} stick ${f.c.pitch.toFixed(2)},${f.c.roll.toFixed(2)} off ${f.route.off.toFixed(0)}m ${this.quality.fps.toFixed(0)}fps`);
+    record.add("fly", `t ${f.t.toFixed(0)} clock ${f.radio.clock.toFixed(0)} ${(a.cas / KT).toFixed(0)}kt ${(a.z / FT).toFixed(0)}ft ${((a.vs / FT) * 60).toFixed(0)}fpm pitch ${(a.theta * 57.3).toFixed(0)} bank ${(a.phi * 57.3).toFixed(0)} aoa ${(a.alpha * 57.3).toFixed(1)} flaps ${f.c.flaps} stick ${f.c.pitch.toFixed(2)},${f.c.roll.toFixed(2)} off ${f.route.off.toFixed(0)}m ${this.quality.fps.toFixed(0)}fps`);
   }
 
   private happen(what: string, force: number) {
@@ -403,7 +398,7 @@ class Game {
     const buzz = (k: "tick" | "light" | "heavy") => this.settings.haptics && host.haptic(k);
     if (what === "bird") {
       sound.thump(force, 62 + Math.random() * 40, 0.42);
-      view.jolt(force * 0.9);
+      view.jolt(force * 4.5);
       buzz("heavy");
     } else if (what === "wheels") {
       sound.thump(0.25 + 0.6 * force, 55, 0.2);
@@ -411,39 +406,33 @@ class Game {
       buzz(force > 0.5 ? "heavy" : "light");
     } else if (what === "touch") {
       sound.splash(force);
-      view.jolt(0.5 + force * 2);
+      view.jolt(2.6 + force * 5);
+      view.touched(force);
       buzz("heavy");
-      this.burst(force);
     } else if (what === "skip") {
       sound.splash(force * 0.6);
-      view.jolt(0.4 + force);
+      view.jolt(1.6 + force * 2);
       buzz("heavy");
-      this.burst(force * 0.6);
     } else if (what === "crash") {
       sound.cut();
       sound.thump(1, 40, 0.9);
       sound.burst(1, 500, 1.6, 0.2);
-      view.jolt(4);
+      view.jolt(8);
       buzz("heavy");
     }
     host.log(`event ${what} ${force.toFixed(2)}`);
   }
 
-  private burst(force: number) {
-    const a = this.flight.a;
-    for (const s of [-1, 1]) this.view.spray.throw(60 + Math.floor(120 * force), a.x + Math.cos(a.psi) * 6 * s, a.y - Math.sin(a.psi) * 6 * s, 0.3, a.ve * 0.6 + Math.cos(a.psi) * s * 14, a.vn * 0.6 - Math.sin(a.psi) * s * 14, 9 + 12 * force, 6, 2 + 2.4 * force, 2);
-  }
-
   private still() {
     const a = this.flight.a;
-    return { n1: a.n1, tas: a.tas, gs: a.gs, gear: a.gear, flap: a.flap, sbrk: a.sbrk, onGround: a.onGround, inWater: a.inWater, margin: a.airborne && !a.onGround ? a.margin : 99, outside: this.view.look === "outside", struck: this.flight.struck ? this.flight.since : 0, still: false };
+    return { n1: a.n1, tas: a.tas, gs: a.gs, gear: a.gear, flap: a.flap, sbrk: a.sbrk, onGround: a.onGround, inWater: a.inWater, margin: a.airborne && !a.onGround ? a.margin : 99, outside: this.view.look === "outside", struck: this.flight.struck ? this.flight.since : 0, still: this.dark > 0 };
   }
 
-  /** Heights spoken on the way down, as the real airplane does. */
-  private callouts() {
+  /** What the airplane says by itself: heights on the way down, the stall, and the chimes and warnings of that afternoon. */
+  private callouts(dt: number) {
     const f = this.flight;
     const h = f.a.ra / FT;
-    if (!f.a.airborne || f.ending || !f.struck) {
+    if (!f.a.airborne || f.a.touchdown || !f.struck) {
       this.said = h;
       return;
     }
@@ -463,47 +452,126 @@ class Game {
           this.sound.say(w);
           break;
         }
-    if (this.settings.warnings && f.a.margin < 1.2 && f.a.tas > 25) this.sound.say("stall");
     this.said = h > this.said ? Math.min(h, this.said + 40) : h;
+    if (!this.settings.warnings) return;
+    if (f.a.margin < 1.2 && f.a.tas > 25) this.sound.say("stall");
+    // As the recorder has them, on the story's clock: chimes for the first minute, then the ground warnings,
+    // until there is something more useful to hear.
+    const now = f.radio.clock;
+    const was = now - dt * f.radio.rate;
+    const due = (t: number) => was < t && now >= t;
+    for (const t of [145.4, 147.4, 149.5, 153, 158.7, 164.4, 170.1, 175.8, 181.5]) if (due(t)) this.sound.chime();
+    if (h > 260 && h < 1100 && f.committed && !this.sound.talking) {
+      if (due(280) || due(284)) this.sound.say("toolow");
+      if (due(288)) this.sound.say("terrain");
+      if (due(292)) this.sound.say("pullup");
+    }
   }
 
-  /** One line at a time for somebody who has never taken off. Each goes when it is done. */
+  /** Somebody who has never done it gets one line at a time. Each goes when it is done, and all of them for good after the first GOOD. */
   private teach() {
     const f = this.flight;
     const c = f.c;
     const a = f.a;
-    if (f.start !== "runway" || f.struck || f.ending || a.z > 230) return this.ui.coachLine("");
-    const touch = matchMedia("(pointer: coarse)").matches;
+    if (this.breath > 0) return;
+    if (f.ending || a.touchdown) return this.ui.coachLine("");
+    const touch = coarse();
     const w = this.input.way;
-    let s = "";
-    if (a.gs < 2 && c.flaps === 0) s = touch ? "Slide |FLAP| down one or two notches" : "Press |F| for flaps, once or twice";
-    else if (c.throttle < 0.9 && a.gs < 45) s = touch ? "Slide |THROT| all the way up" : "Hold |+| for full throttle";
-    else if (c.brakes) s = touch ? "Tap |BRAKES| to let go" : "Press |B| to let go of the brakes";
-    else if (a.onGround && a.cas < 65) s = "Wait for |140| knots";
-    else if (a.onGround) s = w === "tilt" ? "Pull the top of the phone |toward you|" : w === "mouse" ? "|Pull back|, gently" : "|Pull|, gently";
-    else if (c.gearDown) s = touch ? "Tap |GEAR|, then follow the hoops" : "|G| for gear up, then follow the hoops";
-    else if (a.z < 200) s = "Follow the hoops. They are the |real| flight path.";
-    this.ui.coachLine(s);
-    void this.lesson;
+    if (!f.struck) {
+      if (this.settings.tookOff || f.start !== "runway") return this.ui.coachLine("");
+      if (a.z > 230) {
+        if (!c.gearDown) {
+          this.settings.tookOff = true;
+          writeSettings(this.settings);
+        }
+        return this.ui.coachLine(c.gearDown ? (touch ? "Tap |GEAR|" : "|G| for gear up") : "");
+      }
+      let s = "";
+      if (a.gs < 2 && c.flaps === 0) s = touch ? "Slide |FLAP| down one or two notches" : "Press |F| for flaps, once or twice";
+      else if (c.throttle < 0.9 && a.gs < 45) s = touch ? "Slide |THROT| all the way up" : "Hold |+| for full throttle";
+      else if (c.brakes) s = touch ? "Tap |BRAKES| to let go" : "Press |B| to let go of the brakes";
+      else if (a.onGround && a.cas < 68) s = "Wait for |140| knots";
+      else if (a.onGround) s = w === "tilt" ? "Pull the top of the phone |toward you|" : w === "mouse" ? "|Pull back|, gently" : "|Pull|, gently";
+      else if (c.gearDown) s = touch ? "Tap |GEAR|, then follow the hoops" : "|G| for gear up, then follow the hoops";
+      else s = "Follow the hoops. They are the |real| flight path.";
+      return this.ui.coachLine(s);
+    }
+    if (Object.values(this.book).some((r) => (r.counts.good ?? 0) + (r.counts.perfect ?? 0) > 0)) return this.ui.coachLine("");
+    const ft = a.ra / FT;
+    if (f.start !== "river" && f.since > 1 && f.since < 9) return this.ui.coachLine("Both engines are out. Nose down, hold |200| knots");
+    if (f.start !== "river" && f.since >= 9 && f.since < 20) return this.ui.coachLine("Turn |left| with the hoops, to the river");
+    if (!f.committed) return this.ui.coachLine("");
+    if (ft < 25) return this.ui.coachLine("Hold it here. Keep easing back until under |120|");
+    if (ft < 130) return this.ui.coachLine("Level off. Be level by |15| feet");
+    if (ft < 340 && c.flaps < 2) return this.ui.coachLine(touch ? "Slide |FLAP| down to 2 or 3" : "Press |F| until the flaps say 2 or 3");
+    if (ft < 340 && ft > 200) return this.ui.coachLine("The real one hit hard from here. Yours must be |softer|");
+    this.ui.coachLine("");
+  }
+
+  /** The moment the flight is over: what it was worth, and what to show of it. */
+  private ended() {
+    const f = this.flight;
+    const d = f.a.touchdown;
+    this.state = "after";
+    // Without the birds it is not this flight, however soft: nothing to grade and nothing to count.
+    this.score = f.ending === "water" && d && f.struck ? grade(d) : null;
+    const rank = this.score?.rank;
+    this.view.saved = rank === "safe" || rank === "good" || rank === "perfect";
+    this.ui.hideFlying();
+    if (this.wreck) {
+      // Black, and then the controller asks. Nothing more needs to be seen.
+      this.dark = 0.001;
+      this.ui.black(true);
+    }
+    this.counted = false;
+    if (d) host.log(`touchdown ${f.ending} ${d.kt.toFixed(1)} kt ${d.fpm.toFixed(0)} fpm pitch ${d.pitch.toFixed(1)} roll ${d.roll.toFixed(1)} flaps ${d.flaps}`);
+  }
+  private get wreck() {
+    const f = this.flight;
+    return f.ending !== null && f.ending !== "runway" && (f.ending !== "water" || f.wrecked);
+  }
+
+  private counted = true;
+  private rec: ReturnType<typeof enter> | null = null;
+  /** Into the book, once, even if somebody is too quick to read the results. */
+  private count() {
+    const f = this.flight;
+    if (this.counted || !f?.ending) return;
+    this.counted = true;
+    const d = f.a.touchdown;
+    const rank = this.score?.rank ?? (f.ending === "runway" ? "good" : "crash");
+    this.rec = !f.struck && (f.ending === "water" || f.ending === "runway") ? null : enter(this.book, page(f.start, this.settings.law), rank, this.score && d ? { points: this.score.points, kt: d.kt, fpm: d.fpm } : null);
+    if (f.start === "river") this.riverRun++;
+  }
+
+  private finish() {
+    if (this.state !== "after") return;
+    this.count();
+    this.state = "results";
+    record.doing("reading the results");
+    host.flying(false);
+    this.ui.showResults(this.flight, this.score, this.rec, this.wreck, coarse() ? "" : "or press space");
   }
 
   private watch() {
     if (this.state !== "results") return;
     this.state = "watch";
-    this.replayT = Math.max(this.tape.start, this.tape.end - this.flight.after - 38);
-    this.view.orbit.a = 2.5;
-    this.view.orbit.e = 0.1;
-    this.view.orbit.d = 92;
+    this.ui.black(false);
+    this.replayT = Math.max(this.tape.start, this.tape.end - Math.min(this.flight.after, 14) - 38);
+    this.view.rewind();
+    Object.assign(this.view.orbit, { a: 2.5, e: 0.1, d: 92 });
     this.ui.showLook(true, "You, and the real one as a ghost");
   }
 
   private toggleLook() {
     if (this.state === "results") {
+      if (this.wreck) return;
       this.state = "look";
       this.ui.showLook(true);
     } else if (this.state === "look" || this.state === "watch") {
       this.state = "results";
       this.view.look = "outside";
+      if (this.wreck) this.ui.black(true);
       this.ui.backToResults();
     }
   }
@@ -512,21 +580,7 @@ class Game {
     const o = this.view.orbit;
     o.a += dx * 0.006;
     o.e = clamp(o.e + dy * 0.004, 0.02, 1.3);
-    o.d = clamp(o.d * zoom, 34, 420);
-  }
-
-  private finish() {
-    const f = this.flight;
-    const d = f.a.touchdown;
-    // Without the birds it is not this flight, however soft: nothing to grade and nothing to count.
-    this.score = f.ending === "water" && d && f.struck ? grade(d) : null;
-    const rank = this.score?.rank ?? (f.ending === "runway" ? "good" : "crash");
-    const rec = !f.struck && (f.ending === "water" || f.ending === "runway") ? null : enter(this.book, page(f.start, this.settings.law), rank, this.score && d ? { points: this.score.points, kt: d.kt, fpm: d.fpm } : null);
-    this.state = "results";
-    record.doing("reading the results");
-    host.flying(false);
-    this.ui.showResults(f, this.score, rec, this.input.way === "tilt" ? "or both thumbs down" : this.input.way === "touch" ? "or both thumbs down" : "or press space");
-    if (d) host.log(`touchdown ${f.ending} ${d.kt.toFixed(1)} kt ${d.fpm.toFixed(0)} fpm pitch ${d.pitch.toFixed(1)} roll ${d.roll.toFixed(1)} flaps ${d.flaps}`);
+    o.d = clamp(o.d * zoom, 40, 420);
   }
 
   private frame = (now: number) => {
@@ -539,40 +593,50 @@ class Game {
     this.last = now;
     // Behind the pause screen and the settings nothing moves: the last picture stays, and the chip rests.
     this.stillFor = this.state === "paused" || settingsOpen() ? this.stillFor + 1 : 0;
-    if (this.stillFor < 4) this.step(dt, now);
+    if (this.stillFor < 4) this.step(dt);
   };
 
   /** One frame. Kept apart from the browser's clock so tests can drive it. */
-  step(dt: number, now = performance.now()) {
+  step(dt: number) {
     const { flight: f, view, ui, input } = this;
-    this.quality.tick(dt, this.state === "flying", f.a.ra);
+    ui.tick(dt);
+    this.quality.tick(dt, this.state === "flying" || this.state === "after", f.a.ra);
     const { width: w, height: h } = this.quality.fit();
-    if (this.state === "flying" || this.state === "after") {
+    if (this.state === "flying" && this.breath > 0) {
+      this.breath -= dt;
+      if (this.breath <= 0) {
+        input.center();
+        void this.sound.pause(false);
+      }
+      view.draw(f, 0, w, h);
+    } else if (this.state === "flying" || this.state === "after") {
       if (!f.ending || f.ending === "runway") input.sample(f.c, dt);
+      else {
+        // The river has her. The stick goes back to the middle, and the nose comes down.
+        const k = Math.exp(-dt * 2.5);
+        f.c.pitch *= k;
+        f.c.roll *= k;
+        f.c.rudder *= k;
+      }
       f.update(dt);
       this.tape.add(f.t, f.radio.clock, f.a);
       this.trace();
-      this.callouts();
+      this.callouts(dt);
       ui.sync(f);
       this.teach();
-      if (f.ending && this.state === "flying") {
-        this.state = "after";
-        ui.hideFlying();
-      }
-      if (this.state === "after") {
-        const wet = f.ending === "water";
-        view.hud = clamp(1 - f.after / 1.2, 0, 1);
-        // Stay in the seat until the river has come over the glass, then watch her slow down from outside.
-        if (wet && (view.washed > 2.2 || f.after > 7)) view.look = "outside";
-        if (f.after > (wet ? 20 : f.ending === "runway" ? 5 : 1.8) || (wet && f.after > 5 && f.a.gs < 7)) this.finish();
-      } else view.hud = 1;
+      // The geese are not to be missed.
+      if (view.chasing && f.radio.strikeIn !== null && !f.struck && f.radio.strikeIn < 3) view.chase(false);
+      if (f.ending && this.state === "flying") this.ended();
+      if (this.state === "after") this.after(dt);
+      else view.hud = f.a.touchdown && f.a.inWater ? 0.35 : 1;
       this.sound.update(this.still());
-      view.draw(f, dt, w, h);
+      if (this.dark < 0.35) view.draw(f, dt, w, h);
     } else if (this.state === "watch") {
+      const end = this.wreck ? this.tape.end - f.after : this.tape.end;
       this.replayT += dt;
-      if (this.replayT > this.tape.end) this.replayT = Math.max(this.tape.start, this.tape.end - f.after - 38);
-      view.replay(this.tape, this.replayT, w, h, dt, true);
-    } else {
+      if (this.replayT > end + (this.wreck ? 1.2 : 0)) this.replayT = Math.max(this.tape.start, this.tape.end - Math.min(f.after, 14) - 38);
+      view.replay(this.tape, Math.min(this.replayT, end), w, h, dt, true);
+    } else if (!(this.state === "results" && this.wreck)) {
       // Waiting, reading or paused: the river still moves.
       if (this.state !== "paused" && this.state !== "ready") {
         f.update(dt);
@@ -583,7 +647,23 @@ class Game {
       view.hud = this.state === "ready" ? 0 : 1;
       view.draw(f, this.state === "paused" ? 0 : dt, w, h);
     }
-    void now;
+  }
+
+  /** From the end of the flight to the results. A tap goes there at once. */
+  private after(dt: number) {
+    const { flight: f, view, ui } = this;
+    if (this.wreck) {
+      this.dark += dt;
+      // Long enough for "you still on?", if nobody has asked yet.
+      const asked = f.radio.played.has("stillon");
+      if (this.dark > (asked && !f.radio.now ? 2.2 : 8) || (this.dark > 3.6 && !f.radio.now && f.radio.quiet > 1.2)) this.finish();
+      return;
+    }
+    view.hud = clamp(1 - f.after / 0.8, 0, 1);
+    if (f.after > 0.6) ui.showSlide(f, this.score);
+    // Stay in the seat until the river has come over the glass, then watch her slow down from outside.
+    if (f.ending === "water" && (view.washed > 2.2 || f.after > 6)) view.look = "outside";
+    if (f.after > (f.ending === "water" ? 20 : 6) || (f.after > 5 && f.a.gs < 3)) this.finish();
   }
 }
 

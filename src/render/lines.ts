@@ -213,14 +213,15 @@ export class Lines {
     }
   }
 
-  flush(w: number, h: number) {
+  /** `same`: nothing changed since the last time, so the chip already has it. */
+  flush(w: number, h: number, same = false) {
     if (!this.n) return;
     const gl = this.gl;
     this.p.use();
     gl.uniform2f(this.p.u.u_px, 2 / w, 2 / h);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bytes, 0, this.n * 4 * STRIDE);
+    if (!same) gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bytes, 0, this.n * 4 * STRIDE);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

@@ -90,9 +90,19 @@ export function verdict(ending: Ending, s: Score | null, struck = true): string 
     return {
       perfect: "She sits on the river as if she had been moored there. Everyone walks out onto the wings.",
       good: "The hull holds. Everyone walks out onto the wings.",
-      safe: s.worst === "sink" ? "The tail is torn and the water comes in, but everyone gets out. That is how it went." : "It is rough, but the hull holds and everyone gets out.",
-      hard: "The hull breaks open.",
-      crash: "The airplane does not survive this.",
+      safe: {
+        sink: "The tail is torn and the water comes in, but everyone gets out. That is how it went.",
+        speed: "Fast, and the hull takes a beating. It holds, and everyone gets out.",
+        nose: "The river grabs her and lets go again. The hull holds, and everyone gets out.",
+        wings: "One wing catches and she swings around. The hull holds, and everyone gets out.",
+      }[s.worst],
+      hard: {
+        sink: "Too hard. The hull would not have held.",
+        speed: "Too fast. The hull would not have held.",
+        nose: "She digs in. The hull would not have held.",
+        wings: "A wing digs in and spins her around. The hull would not have held.",
+      }[s.worst],
+      crash: "The airplane would not have survived this.",
     }[s.rank];
   if (ending === "runway") return "You made it back. In the NTSB's simulator, so did about half of the pilots who turned the moment the birds hit. The one who took 35 seconds to understand it did not.";
   if (ending === "bridge") return "The George Washington Bridge. The real flight crossed about 650 feet above its towers.";

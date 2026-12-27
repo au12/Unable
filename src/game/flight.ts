@@ -3,11 +3,13 @@ import { Airplane, newControls, type Controls, type Ground } from "../sim/airpla
 import { clamp, DEG, FT, G, KT, lerp, wrapPi } from "../sim/math.ts";
 import type { Call } from "../story/calls.ts";
 import { aoaFor } from "../story/pilot.ts";
-import { Radio, STRIKE_LEAD, type Moment } from "../story/radio.ts";
+import { Cockpit, type Now } from "../story/cockpit.ts";
+import { Radio, STRIKE_LEAD } from "../story/radio.ts";
 import { atDistance, atTime, Progress, REAL, STRIKE_S, TOTAL_S } from "../story/track.ts";
 import { onRunway, RUNWAY_Z, RUNWAYS } from "../world/airport.ts";
 import { GWB, hitsBridge } from "../world/bridge.ts";
 import { solidAt, type World } from "../world/unfold.ts";
+import { grade } from "./score.ts";
 
 export type Start = "runway" | "birds" | "river";
 export type Ending = "water" | "runway" | "land" | "building" | "bridge" | "ground";
@@ -15,12 +17,16 @@ export type Ending = "water" | "runway" | "land" | "building" | "bridge" | "grou
 export interface FlightEvents {
   call(c: Call): void;
   cut(c: Call): void;
+  /** What the crew said to each other, as words only. Null when it is over. */
+  word(w: Cockpit["now"]): void;
   /** Something the player should feel or hear. */
   happen(what: "strike" | "bird" | "flameout" | "wheels" | "liftoff" | "touch" | "skip" | "down" | "crash" | "master", force: number): void;
 }
 
 /** Times on the recorder's clock where the shorter starts begin. */
 export const START_AT = { birds: REAL.strike - STRIKE_LEAD - 3, river: REAL.hudson - 1.2 } as const;
+/** From the second try in a row over the river: 407 feet, 189 knots and a minute to go. */
+export const RIVER_AGAIN = 285;
 
 const STEP = 1 / 240;
 const LGA = { x: 6650, y: -4700 };
@@ -33,6 +39,7 @@ export class Flight {
   readonly a: Airplane;
   readonly c: Controls = newControls();
   readonly radio: Radio;
+  readonly cockpit = new Cockpit();
   readonly route = new Progress();
   readonly start: Start;
   /** Seconds since this attempt began. */
@@ -43,6 +50,8 @@ export class Flight {
   /** Seconds since the birds. */
   since = 0;
   ending: Ending | null = null;
+  /** Met the river too hard for anybody to answer the radio. */
+  wrecked = false;
   /** Seconds since the ending. */
   after = 0;
   /** Heading down the Hudson with nowhere else to go. */
@@ -62,19 +71,19 @@ export class Flight {
   /** Seconds the river has held on without letting go. */
   private held = 0;
   private readonly g: Ground = { h: 0, water: true };
-  private readonly m: Moment = { alt: 0, climb: 0, airborne: false, toStrike: 1e9, toWater: 1e9, bridge: 1e9, overBridge: false, jerseyRight: true, newarkRight: true, committed: false, returning: false, landed: false, struck: false, splashed: false, crashed: false };
+  private readonly m: Now = { kt: 0, flaps: 0, gearDown: true, birdsIn: null, onAir: false, free: 99, alt: 0, climb: 0, airborne: false, toStrike: 1e9, toWater: 1e9, bridge: 1e9, overBridge: false, jerseyRight: true, newarkRight: true, committed: false, returning: false, landed: false, struck: false, splashed: false, crashed: false };
 
-  constructor(start: Start, world: Pick<World, "solid" | "land"> | null, ev: FlightEvents, law: Controls["law"] = "classic", seed = 1549) {
+  constructor(start: Start, world: Pick<World, "solid" | "land"> | null, ev: FlightEvents, law: Controls["law"] = "classic", seed = 1549, again = false) {
     this.start = start;
     this.world = world;
     this.ev = ev;
     this.a = new Airplane((x, y) => this.ground(x, y));
     this.radio = new Radio({ start: (c) => ev.call(c), cut: (c) => ev.cut(c) });
     this.c.law = law;
-    this.place(seed);
+    this.place(seed, again);
   }
 
-  private place(seed: number) {
+  private place(seed: number, again: boolean) {
     const { a, c } = this;
     a.wind.gust = 0.35;
     if (this.start === "runway") {
@@ -88,7 +97,7 @@ export class Flight {
       this.radio.begin("roll");
       this.route.reset(0);
     } else {
-      const t = START_AT[this.start];
+      const t = this.start === "river" && again ? RIVER_AGAIN : START_AT[this.start];
       const f = atTime(t);
       const n = atTime(t + 2);
       const heading = Math.atan2(n.x - f.x, n.y - f.y) / DEG;
@@ -111,6 +120,7 @@ export class Flight {
       }
       this.radio.begin(t);
     }
+    this.cockpit.begin(this.radio.clock);
     a.wind.reset(seed);
     this.route.update(a.x, a.y);
   }
@@ -176,8 +186,17 @@ export class Flight {
   private first() {
     const { a } = this;
     const d = a.touchdown!;
-    if (d.water) this.ev.happen("touch", clamp(d.fpm / 1500, 0.08, 1));
-    else if (onRunway(a.x, a.y)) {
+    if (d.water) {
+      const { rank } = grade(d);
+      a.leak = { perfect: 0.4, good: 0.6, safe: 1, hard: 4, crash: 9 }[rank];
+      this.ev.happen("touch", clamp(d.fpm / 1500, 0.08, 1));
+      // Nothing flies on from that.
+      if (rank === "crash") {
+        this.wrecked = true;
+        this.end("water");
+        this.ev.happen("crash", 1);
+      }
+    } else if (onRunway(a.x, a.y)) {
       // A hop during the takeoff is no landing.
       if (!this.struck) a.touchdown = null;
       else this.end("runway");
@@ -259,9 +278,15 @@ export class Flight {
     m.splashed = this.ending === "water";
     m.landed = this.ending === "runway";
     m.crashed = !!this.ending && !m.splashed && !m.landed;
-    // The transmission a player hears while hitting the river hard also stops.
-    if (m.splashed && a.touchdown && a.touchdown.fpm > 2400) m.crashed = true;
+    if (this.wrecked) m.crashed = true;
     this.radio.update(m, dt);
+    m.kt = a.cas / KT;
+    m.flaps = this.c.flaps;
+    m.gearDown = this.c.gearDown;
+    m.birdsIn = this.radio.strikeIn;
+    m.onAir = !!this.radio.now;
+    m.free = this.radio.free;
+    if (this.cockpit.update(m, this.radio.clock, !!this.ending || !!a.touchdown, dt)) this.ev.word(this.cockpit.now);
 
     // The first officer shuts the left engine down to try starting it again.
     if (this.struck && this.radio.clock >= REAL.leftOff && a.n1[0] > 15 && !this.ending) {

@@ -50,8 +50,18 @@ void main() {
   float n = texture(u_waves, (v_rel.xy + cam.xy) * 0.031).a * 0.6 + texture(u_waves, (v_rel.xy + cam.xy) * 0.23).a * 0.4;
   float e = min(x, L - x);          // from the nearer end
   float yy = x < L * 0.5 ? y : -y;  // seen from that end
-  vec3 c = vec3(0.075, 0.076, 0.082) * (0.75 + 0.5 * n);
-  c *= 1.0 - 0.45 * band(ay, 1.5, 6.5, 2.0) * smoothstep(120.0, 260.0, e) * smoothstep(900.0, 500.0, e);
+  float fine = texture(u_waves, v_p * vec2(1.7, 2.3)).a;
+  float near = clamp(1.4 - w.x * 4.0, 0.0, 1.0);
+  // Asphalt laid in lanes, a different day each, with tarred seams between them.
+  float lane = floor(y / 7.62 + 0.5);
+  vec3 c = vec3(0.078, 0.079, 0.085) * (0.66 + 0.55 * n) * (0.90 + 0.2 * fract(sin(lane * 12.99 + floor(x / 183.0) * 4.7) * 43758.5)) * (1.0 + (fine - 0.5) * 0.55 * near);
+  float seam = band(abs(fract(y / 7.62) - 0.5) * 7.62, -1.0, 0.06 + n * 0.05, w.y) + band(abs(fract(x / 45.7 + n * 0.012) - 0.5) * 45.7, -1.0, 0.07, w.x);
+  c *= 1.0 - 0.42 * clamp(seam, 0.0, 1.0) * near;
+  // Rubber: thousands of landings, each a pair of long thin streaks.
+  float rub = texture(u_waves, vec2(x * 0.0021, y * 0.41 + 0.2)).a * 0.6 + texture(u_waves, vec2(x * 0.0063 + 0.4, y * 1.3)).a * 0.4;
+  float zone = smoothstep(130.0, 330.0, e) * smoothstep(1000.0, 520.0, e);
+  c *= 1.0 - (0.62 * smoothstep(0.42, 0.68, rub) * band(ay, 1.2, 8.5, 3.0) + 0.22 * band(ay, 1.0, 7.0, 3.0)) * zone;
+  c *= 1.0 - 0.16 * smoothstep(0.5, 0.75, rub) * band(ay, 2.2, 6.0, 1.5);
   float p = 0.0;
   p = max(p, band(ay, 21.4, 22.3, w.y));
   p = max(p, band(ay, -0.45, 0.45, w.y) * band(fract((e - 95.0) / 61.0) * 61.0, 0.0, 36.6, w.x) * step(95.0, e));
@@ -61,10 +71,14 @@ void main() {
   vec2 dg = x < L * 0.5 ? u_d.xy : u_d.zw;
   if (dg.y < -0.5) p = max(p, digit(dg.x, vec2(yy, e - 68.0), w));
   else p = max(p, max(digit(dg.x, vec2(yy + 3.1, e - 68.0), w), digit(dg.y, vec2(yy - 3.1, e - 68.0), w)));
-  c = mix(c, vec3(0.62, 0.63, 0.64), p * (0.72 + 0.28 * n));
+  // Paint wears off where the wheels go.
+  c = mix(c, vec3(0.62, 0.63, 0.64), p * (0.60 + 0.40 * n) * (1.0 - 0.35 * near * smoothstep(0.62, 0.3, fine)) * (1.0 - 0.4 * zone * smoothstep(0.45, 0.7, rub)));
   // Plowed clean that morning, with a little left along the edges.
   float edge = smoothstep(21.5, 25.0, ay + n * 5.0 - 2.5);
   c = mix(c, vec3(0.60, 0.64, 0.70), edge * 0.8);
+  // Edge lights, one every 200 feet.
+  float lamp = smoothstep(0.34 + w.y, 0.12, length(vec2(abs(fract(x / 61.0) - 0.5) * 61.0, ay - 23.4)));
+  c = mix(c, vec3(2.2, 2.1, 1.8), lamp * clamp(1.5 - w.x * 1.6, 0.0, 1.0));
   vec3 lit = SUNC * 3.6 * 0.206 + SKYC * 0.55;
   float a = (1.0 - smoothstep(25.0, 30.0, ay)) * smoothstep(-60.0, -20.0, x) * smoothstep(-60.0, -20.0, L - x);
   color = vec4(show(air(c * lit, v_rel)), a);

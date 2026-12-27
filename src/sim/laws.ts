@@ -28,7 +28,10 @@ export class FlightLaw {
   private hold = false;
   private flareTheta = 0;
   private flareT = -1;
+  /** The line the takeoff roll holds: its heading, and a point on it. */
   private runway = 0;
+  private x0 = 0;
+  private y0 = 0;
   private aFilt = 0;
   private nzF = 1;
   /** Classic: the angle of attack the middle of the trim slider stands for, radians. */
@@ -41,6 +44,8 @@ export class FlightLaw {
     this.hold = false;
     this.flareT = -1;
     this.runway = a.psi;
+    this.x0 = a.x;
+    this.y0 = a.y;
     this.aFilt = a.alpha;
     this.nzF = 1;
     this.ref = a.alpha;
@@ -103,7 +108,10 @@ export class FlightLaw {
     if (a.onGround) {
       // Keep the takeoff roll straight without asking for pedals on a phone.
       if (!a.airborne) {
-        const err = Math.atan2(Math.sin(this.runway - a.psi), Math.cos(this.runway - a.psi));
+        // Back toward the line it started on, a few degrees at most: the wind is from the left that day.
+        const off = (a.x - this.x0) * Math.cos(this.runway) - (a.y - this.y0) * Math.sin(this.runway);
+        const back = clamp(-off * 0.012, -0.05, 0.05);
+        const err = Math.atan2(Math.sin(this.runway + back - a.psi), Math.cos(this.runway + back - a.psi));
         const free = 1 - smooth(0.25, 0.6, Math.abs(c.roll));
         this.steer = clamp(err * 1.6 - a.r * 0.8, -0.1, 0.1) * free + c.roll * 0.03 * (1 - free);
         o.rud = clamp(err * 6 - a.r * 4, -1, 1) * free + pedal;

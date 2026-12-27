@@ -25,9 +25,7 @@ final class FlyTests: XCTestCase {
     func testAFlightStarts() {
         picture("01-ready")
         web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).tap()
-        XCTAssertTrue(says("Both thumbs", 30) || says("cleared for takeoff", 5), "the first tap did nothing")
-        web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).tap()
-        XCTAssertTrue(says("cleared for takeoff", 60), "no clearance on the radio")
+        XCTAssertTrue(says("cleared for takeoff", 60), "one tap didn't start the flight, or there is no clearance on the radio")
         picture("02-cleared")
         // Throttle up, by the lever's own length.
         let throttle = web.sliders["Throttle"].exists ? web.sliders["Throttle"] : web.otherElements["Throttle"]

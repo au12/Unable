@@ -134,6 +134,8 @@ export class Airplane {
   private dry = 0;
   /** How much of the tail has filled, 0 to 1. It takes a minute and a half. */
   private flood = 0;
+  /** How badly she was hurt: 1 is the real landing. */
+  leak = 1;
   private wetFor = 0;
   /** Landing gear legs still attached, one bit each. */
   private legs = 7;
@@ -185,6 +187,7 @@ export class Airplane {
     this.down = false;
     this.dry = this.wetFor = this.flood = 0;
     this.scraped = false;
+    this.leak = 1;
     this.legs = 7;
     this.hit = 0;
     this.t = 0;
@@ -455,7 +458,7 @@ export class Airplane {
     n = F[5];
     // Brushing the river is not being in it. Skip off and the airplane flies again.
     if (wet) {
-      if (this.down) this.flood = Math.min(1, this.flood + dt / 90);
+      if (this.down) this.flood = Math.min(1, this.flood + (dt / 90) * this.leak);
       this.inWater = true;
       this.dry = 0;
       this.wetFor += dt;
