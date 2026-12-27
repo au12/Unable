@@ -68,12 +68,14 @@ export function milePaths(tail: readonly (readonly number[])[], w: number, h: nu
     return i < 0 ? h : Y(t[i][1]);
   };
   const [you, them] = [y(mine), y(real)];
-  return { mine: path(mine, X, Y), real: path(real, X, Y), x, you, them, up: you < them };
+  // Close over the water there is no room below a line.
+  const under = (v: number, size: number) => v + size * 1.25 < h;
+  return { mine: path(mine, X, Y), real: path(real, X, Y), x, you, them, up: you < them, under };
 }
 export function mileView(tail: readonly (readonly number[])[]) {
   const [w, h] = [330, 58];
   const m = milePaths(tail, w - 4, h - 8);
-  const tag = (cls: string, t: string, y: number, up: boolean) => `<text class="${cls}" x="${m.x + (up ? 6 : -6)}" y="${up ? y - 5 : Math.min(y + 15, h - 11)}" text-anchor="${up ? "start" : "end"}">${t}</text>`;
+  const tag = (cls: string, t: string, y: number, up: boolean) => `<text class="${cls}" x="${m.x + (up ? 6 : -6)}" y="${up || !m.under(y, 13) ? y - 5 : y + 15}" text-anchor="${up ? "start" : "end"}">${t}</text>`;
   const s = svg(w, h + 14, "mileview", `<g transform="translate(2 13)"><path class="water" d="M0 ${h - 7}H${w - 4}"/><path class="theirs" d="${m.real}"/><path class="mine" d="${m.mine}"/>${tag("you", "you", m.you, m.up)}${tag("", "the real one", m.them, !m.up)}</g>`);
   s.setAttribute("aria-hidden", "false");
   s.setAttribute("role", "img");

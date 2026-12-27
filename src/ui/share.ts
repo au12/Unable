@@ -63,7 +63,7 @@ export function makePicture(sky: HTMLCanvasElement, card: Card): Promise<Blob | 
     g.restore();
     const tag = (t: string, y: number, up: boolean, weight: number, color: string) => {
       g.textAlign = up ? "left" : "right";
-      text(t, 62 + m.x + (up ? 12 : -12), 398 + (up ? y - 12 : Math.min(y + 32, 120)), 24, weight, color);
+      text(t, 62 + m.x + (up ? 12 : -12), 398 + (up || !m.under(y, 26) ? y - 12 : y + 32), 24, weight, color);
       g.textAlign = "left";
     };
     tag("you", m.you, m.up, 600, "#F4F7F9");

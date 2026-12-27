@@ -50,6 +50,8 @@ const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const MOVE = 0.9;
 /** Words stand on the left there, so the airplane stands this share of the width right of the middle. */
 const ASIDE = 0.18;
+/** Beside the numbers there is less room: farther right, and from farther away. */
+const BESIDE = { side: 0.24, d: 74 };
 
 class Game {
   state: State = "loading";
@@ -340,6 +342,7 @@ class Game {
     writeSettings(this.settings);
     this.fresh(start);
     this.state = "ready";
+    this.view.side = ASIDE;
     this.sound.update(this.still());
     this.invite();
   }
@@ -413,10 +416,8 @@ class Game {
     this.ui.sync(this.flight);
     this.view.edge = this.ui.edge();
     this.view.side = 0;
-    if (move && !calm()) {
-      this.moving = MOVE;
-      this.view.enter(MOVE);
-    } else this.view.look = "cockpit";
+    this.moving = move && !calm() ? MOVE : 0;
+    this.view.enter(this.moving);
   }
 
   retry() {
@@ -716,7 +717,7 @@ class Game {
     this.counted = false;
     if (d) host.log(`touchdown ${f.ending} ${d.kt.toFixed(1)} kt ${d.fpm.toFixed(0)} fpm pitch ${d.pitch.toFixed(1)} roll ${d.roll.toFixed(1)} flaps ${d.flaps}`);
   }
-  /** Seconds since a challenge was over in the air. */
+  /** Seconds since a challenge was over in the air, or since the shot from outside began. */
   private idle = 0;
   private marked = 0;
   private get wreck() {
@@ -760,7 +761,7 @@ class Game {
     this.state = "results";
     record.doing("reading the results");
     host.flying(false);
-    this.view.side = ASIDE;
+    this.view.side = BESIDE.side;
     if (this.out) this.ui.showResults(this.out, false);
   }
 
@@ -831,7 +832,7 @@ class Game {
       this.state = "results";
       host.flying(false);
       this.view.look = "outside";
-      this.view.side = ASIDE;
+      this.view.side = BESIDE.side;
       if (this.wreck) this.ui.black(true);
       this.ui.backToResults();
     }
@@ -902,6 +903,7 @@ class Game {
       }
       if ((f.ending || f.over) && this.state === "flying") this.ended();
       if (this.state === "after") this.after(dt);
+      if (this.outside) this.ease(dt);
       // A hop of a hand's breadth is no flying: the instruments come back only if she really leaves the river.
       else view.hud = f.a.touchdown && f.a.ra < 1.5 ? 0.35 : 1;
       this.sound.update(this.still());
@@ -919,6 +921,7 @@ class Game {
         if (f.ending) f.update(dt);
         this.sound.update(this.still());
         view.look = "outside";
+        if (this.state === "results") this.ease(dt);
       }
       view.hud = 0;
       view.draw(f, this.state === "paused" ? 0 : dt, w, h);
@@ -937,19 +940,28 @@ class Game {
     view.hud = 0.35 * clamp(1 - f.after / 0.8, 0, 1);
     if (!f.ending) {
       // A challenge without a landing: a look at her from outside, and what it was worth.
-      if (this.idle > 0.7 && !this.outside) this.shot();
-      if (this.idle > 0.9) this.finish();
+      if (!this.outside && this.idle > 0.7) this.shot();
+      else if (this.outside && this.idle > 2) this.finish();
       return;
     }
     // A moment in the seat with the river on the glass, then one shot from outside that stays until somebody flies again.
     if (f.ending === "water" && f.after > 0.5 && (view.washed > 1.2 || f.after > 2) && !this.outside) this.shot();
-    if (f.after > 2.4) this.early();
-    if (f.after > (f.ending === "water" ? 7.5 : 6)) this.finish();
+    if (f.ending === "runway" && f.after > 2.4 && !this.outside) this.shot();
+    if (!this.outside) return;
+    this.idle += dt;
+    if (this.idle > 2) this.early();
+    if (this.idle > 5.5) this.finish();
+  }
+  /** Back from close beside her to where the numbers leave room. */
+  private ease(dt: number) {
+    const o = this.view.orbit;
+    if (o.d < BESIDE.d) o.d += (BESIDE.d - o.d) * (1 - Math.exp(-dt * 0.6));
   }
   private shot() {
     this.outside = true;
+    this.idle = 0;
     this.view.splashShot();
-    this.view.side = ASIDE;
+    this.view.side = BESIDE.side;
   }
 }
 
