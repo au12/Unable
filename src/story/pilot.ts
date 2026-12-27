@@ -79,8 +79,8 @@ export class Pilot {
       // Down the river, low and flat like the real one, then settle onto the water.
       const h = a.ra;
       const fix = atDistance(s + a.gs * 3);
-      const slow = clamp((kt - 126) / 8, 0, 1);
-      const line = lerp(-3.5, clamp((fix.z - a.z) * 0.13, -5, 2.5), slow);
+      const slow = clamp((kt - 138) / 8, 0, 1);
+      const line = lerp(-4.2, clamp((fix.z - a.z) * 0.13, -5, 2.5), slow);
       const lvl = this.level * FT;
       let vs: number;
       if (this.hold) vs = kt < 120.5 ? -0.8 : -clamp((h - lvl) * 0.22, -0.5, 6);

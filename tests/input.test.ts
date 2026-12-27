@@ -23,7 +23,7 @@ const stick = (i: Input, lean: number, bank: number) => {
   const p = phone(lean, bank);
   i.gravity(p.beta, p.gamma, p.angle);
   const c = newControls();
-  i.sample(c, 1 / 60);
+  for (let k = 0; k < 30; k++) i.sample(c, 1 / 60);
   return c;
 };
 
@@ -71,4 +71,29 @@ test("a game controller announces itself, gives orders, and lets go of the stick
   i.sample(c, 1 / 60);
   ok(heard[2] === "went" && c.roll === 0 && c.pitch === 0, `${heard.join()}, stick at ${c.roll}, ${c.pitch}`);
   delete nav.getGamepads;
+});
+
+test("a trembling hand does not shake the airplane, and a quick one is not held back", () => {
+  const i = new Input();
+  i.way = "tilt";
+  stick(i, 40, 0);
+  const c = newControls();
+  let most = 0;
+  for (let k = 0; k < 240; k++) {
+    const p = phone(40 + 0.5 * Math.sin((k / 60) * 2 * Math.PI * 9), 0);
+    i.gravity(p.beta, p.gamma, p.angle);
+    i.sample(c, 1 / 60);
+    most = Math.max(most, Math.abs(c.pitch));
+  }
+  ok(most < 0.006, `half a degree of tremor moves the stick ${most.toFixed(4)}`);
+  // Ten degrees in a tenth of a second.
+  let late = 0;
+  for (let k = 1; k <= 30; k++) {
+    const p = phone(40 - Math.min(10, k * 1.667), 0);
+    i.gravity(p.beta, p.gamma, p.angle);
+    i.sample(c, 1 / 60);
+    if (!late && c.pitch > 0.18) late = k / 60;
+  }
+  // Without a filter it is there after 0.052 seconds.
+  ok(late > 0 && late < 0.09, `half of a quick pull arrives after ${late.toFixed(3)} s`);
 });

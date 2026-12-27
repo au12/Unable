@@ -1,7 +1,8 @@
-import { rng } from "../sim/math.ts";
+import { clamp, rng } from "../sim/math.ts";
 import type { Camera } from "./camera.ts";
 import { COMMON } from "./common.ts";
 import { Program, type GL } from "./gl.ts";
+import { unit } from "./hud.ts";
 import type { Lines } from "./lines.ts";
 
 const VS = `${COMMON}
@@ -257,24 +258,29 @@ export class Glass {
  * where the flying is done, and of the two scales.
  */
 const STARS = [
-  { x: 0.318, y: 0.185, size: 1, at: 0 },
-  { x: 0.705, y: 0.3, size: 0.7, at: 0.31 },
-  { x: 0.722, y: 0.79, size: 0.86, at: 0.62 },
+  { x: -166, y: -96, size: 1, at: 0 },
+  { x: 176, y: -100, size: 0.72, at: 0.31 },
+  { x: 186, y: 106, size: 0.84, at: 0.62 },
 ] as const;
 export class Cracks {
   private readonly lines: Lines;
-  private made = "";
+  /** The picture and the number of stars it was built for. */
+  private w = 0;
+  private h = 0;
+  private n = 0;
   constructor(lines: Lines) {
     this.lines = lines;
   }
   /** `since`: seconds after the first bird. */
   draw(w: number, h: number, since: number) {
-    const n = STARS.filter((s) => since >= s.at).length;
+    let n = 0;
+    for (const s of STARS) if (since >= s.at) n++;
     if (!n) return;
-    const key = `${w} ${h} ${n}`;
-    const same = key === this.made;
+    const same = w === this.w && h === this.h && n === this.n;
     if (!same) {
-      this.made = key;
+      this.w = w;
+      this.h = h;
+      this.n = n;
       this.build(w, h, n);
     }
     this.lines.flush(w, h, same);
@@ -282,56 +288,57 @@ export class Cracks {
   private build(w: number, h: number, count: number) {
     const L = this.lines;
     const r = rng(2818);
-    const k = h / 390;
+    const k = unit(w, h);
+    // Glass has no ink: a break is a bright line with a dark one beside it, thinner than anything the instruments draw.
+    L.edge = 0;
     L.begin();
     for (const s of STARS.slice(0, count)) {
-      const [x, y] = [s.x * w, s.y * h];
+      const x = w / 2 + s.x * k;
+      const y = h / 2 + s.y * k;
       // The smear first: dull, and blown back by the wind.
-      for (let i = 0; i < 9; i++) {
-        const a = r() * 6.283;
-        const d = 8 * r() * k * s.size;
-        const [sx, sy] = [x + Math.cos(a) * d, y + Math.sin(a) * d];
-        const len = (10 + 34 * r()) * k * s.size;
-        const out = Math.atan2(sy - h * 0.5, sx - w * 0.5) + (r() - 0.5) * 0.5;
-        // In strokes that thin out, so it ends in nothing.
-        const wide = (3.4 + 6.5 * r()) * k * s.size;
-        const thick = 0.05 + 0.035 * r();
-        for (let j = 0; j < 5; j++) {
-          L.w = wide * (1 - j * 0.17);
-          L.ink(0.30, 0.28, 0.25, thick * (1 - j * 0.16));
-          L.line(sx + (Math.cos(out) * len * j) / 6, sy + (Math.sin(out) * len * j) / 6, sx + (Math.cos(out) * len * (j + 2.2)) / 6, sy + (Math.sin(out) * len * (j + 2.2)) / 6);
+      for (let i = 0; i < 3; i++) {
+        const a = Math.atan2(y - h / 2, x - w / 2) + (r() - 0.5) * 0.7;
+        const len = (12 + 16 * r()) * k * s.size;
+        const wide = (4 + 5 * r()) * k * s.size;
+        for (let j = 0; j < 4; j++) {
+          L.w = wide * (1 - j * 0.2);
+          L.ink(0.3, 0.28, 0.25, 0.05 * (1 - j * 0.2));
+          L.line(x + (Math.cos(a) * len * j) / 4, y + (Math.sin(a) * len * j) / 4, x + (Math.cos(a) * len * (j + 1.6)) / 4, y + (Math.sin(a) * len * (j + 1.6)) / 4);
         }
       }
-      // The arms run far, some of them right across the view. Their hearts stay out of the middle.
-      const arms = 26;
+      const arms = 11;
       for (let i = 0; i < arms; i++) {
         let a = ((i + r() * 0.8) / arms) * 6.283;
-        const len = (30 + 270 * r() * r()) * k * s.size;
-        let [px, py] = [x + Math.cos(a) * 2 * k, y + Math.sin(a) * 2 * k];
-        for (let j = 1; j <= 7; j++) {
-          a += (r() - 0.5) * 0.30;
-          const [qx, qy] = [px + (Math.cos(a) * len) / 7, py + (Math.sin(a) * len) / 7];
-          L.w = (0.86 - j * 0.085) * k;
-          L.ink(0.94, 0.96, 0.98, 0.68 - j * 0.078);
+        const len = (22 + 78 * r() * r()) * k * s.size;
+        let px = x + Math.cos(a) * 2 * k;
+        let py = y + Math.sin(a) * 2 * k;
+        for (let j = 1; j <= 4; j++) {
+          a += (r() - 0.5) * 0.4;
+          const qx = px + (Math.cos(a) * len) / 4;
+          const qy = py + (Math.sin(a) * len) / 4;
+          // They fade where the circle and the numbers are.
+          const clear = 0.25 + 0.75 * clamp(Math.hypot((qx - w / 2) / (210 * k), (qy - h / 2 - 15 * k) / (125 * k)) * 2 - 1.2, 0, 1);
+          L.w = Math.max(0.5, (0.52 - j * 0.07) * k);
+          L.ink(0.03, 0.05, 0.08, (0.5 - j * 0.07) * clear);
+          L.line(px + 0.8 * k, py + 0.8 * k, qx + 0.8 * k, qy + 0.8 * k);
+          L.ink(0.96, 0.98, 1, (0.92 - j * 0.14) * clear);
           L.line(px, py, qx, qy);
-          // A few of them fork.
-          if (j === 3 && r() < 0.35) {
-            const b = a + (r() < 0.5 ? -1 : 1) * (0.4 + r() * 0.4);
-            L.w = 0.45 * k;
-            L.ink(0.94, 0.96, 0.98, 0.34);
-            L.line(qx, qy, qx + Math.cos(b) * len * 0.26, qy + Math.sin(b) * len * 0.26);
-          }
-          [px, py] = [qx, qy];
+          px = qx;
+          py = qy;
         }
       }
-      for (let i = 0; i < 26; i++) {
+      // A few splinters around the heart.
+      for (let i = 0; i < 8; i++) {
         const a = r() * 6.283;
-        const d = (3 + r() * 13) * k * s.size;
-        const b = a + 0.25 + r() * 0.5;
-        L.w = 0.5 * k;
-        L.ink(0.94, 0.96, 0.98, 0.5);
+        const d = (4 + r() * 11) * k * s.size;
+        const b = a + 0.3 + r() * 0.45;
+        L.w = Math.max(0.5, 0.36 * k);
+        L.ink(0.96, 0.98, 1, 0.6);
         L.line(x + Math.cos(a) * d, y + Math.sin(a) * d, x + Math.cos(b) * d, y + Math.sin(b) * d);
       }
+      L.w = 1.5 * k * s.size;
+      L.ink(0.97, 0.99, 1, 0.9);
+      L.line(x, y, x, y);
     }
   }
 }

@@ -1,7 +1,23 @@
 import { clamp } from "../sim/math.ts";
 
-// STUB:want Iris writes the real one.
-/** How fast she may sink here, feet a minute, for a landing. */
-export function want(ft: number, _kt: number): number {
-  return clamp(8 * ft, 120, 900);
+/** Feet to wait at, knots to stop waiting, and feet from which the marks are there. */
+export const LEVEL = 13;
+export const LET_GO = 123;
+export const CUE_FROM = 150;
+
+/**
+ * How fast to come down at this height and speed, feet a minute: where the two marks go in the last 150 feet.
+ *
+ * Down now, level at thirteen feet, wait there until the speed is gone, then let go. Height alone doesn't do it: the
+ * rule that is right from 135 knots meets the river ten knots too fast from 150. It asks for a little climb from
+ * somebody who is that low too early. It shows the way. It doesn't bring lost speed back.
+ */
+export function want(ft: number, kt: number): number {
+  const up = ft - LEVEL;
+  const hold = clamp(up < 20 ? 14 * up : 120 + 8 * up, -120, 900);
+  const land = clamp(14 * ft, 150, 900);
+  return land + (hold - land) * clamp((kt - LET_GO + 1) / 2, 0, 1);
 }
+
+/** Degrees under the horizon for a sink rate, feet a minute, at a speed over the ground, knots. That is how the circle moves. */
+export const slope = (fpm: number, gsKt: number) => (Math.atan(fpm / (101.27 * Math.max(gsKt, 40))) * 180) / Math.PI;

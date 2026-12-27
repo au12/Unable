@@ -1,10 +1,12 @@
 import { Sound } from "./audio/engine.ts";
 import type { Subject } from "./debug/check.ts";
 import { record } from "./debug/record.ts";
+import { medal, today, type Challenge } from "./game/challenges.ts";
 import { Flight, type Start } from "./game/flight.ts";
 import { Hints, type Learner } from "./game/hints.ts";
-import { grade, type Score } from "./game/score.ts";
-import { enter, page, readBook, readSettings, writeSettings } from "./game/settings.ts";
+import { grade, RANK_NAME, type Score } from "./game/score.ts";
+import { enter, page, readBook, readMedals, readSettings, win, writeSettings, type Entry } from "./game/settings.ts";
+import { sinking } from "./game/warnings.ts";
 import { Tape } from "./game/tape.ts";
 import { View } from "./game/view.ts";
 import { Input, type Action } from "./input/input.ts";
@@ -15,14 +17,16 @@ import { Quality } from "./render/quality.ts";
 import { pickFormat, Scene } from "./render/scene.ts";
 import { clamp, FT, KT } from "./sim/math.ts";
 import { el, load, save } from "./ui/dom.ts";
-import { backInSettings, closeSettings, openSettings, settingsOpen, type SettingsContext } from "./ui/settings-page.ts";
+import { closeSettings, openSettings, settingsOpen, type SettingsContext } from "./ui/settings-page.ts";
+import { against, amount, type Outcome } from "./ui/results.ts";
+import { H, makePicture, W } from "./ui/share.ts";
 import { Ui } from "./ui/ui.ts";
 import { WorldLoader } from "./world/load.ts";
 import type { World } from "./world/unfold.ts";
 
 declare const __DEV__: boolean;
 /**
- * ready: the first screen. flying: hands on. after: down, or worse, and still moving. results: the
+ * ready: the first screen. flying: hands on. after: down, or over, and still moving. results: the
  * numbers. look and watch: from outside, now or again. paused: over whatever was going on.
  */
 type State = "loading" | "ready" | "flying" | "after" | "results" | "look" | "watch" | "paused";
@@ -41,11 +45,19 @@ const HEIGHTS = [
 ] as const;
 
 const coarse = () => matchMedia("(pointer: coarse)").matches;
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** From the first screen into the seat, seconds. */
+const MOVE = 0.9;
+/** Words stand on the left there, so the airplane stands this share of the width right of the middle. */
+const ASIDE = 0.18;
+/** Beside the numbers there is less room: farther right, and from farther away. */
+const BESIDE = { side: 0.24, d: 74 };
 
 class Game {
   state: State = "loading";
   readonly settings = readSettings();
   readonly book = readBook();
+  readonly medals = readMedals();
   readonly sound = new Sound();
   readonly input = new Input();
   readonly tape = new Tape();
@@ -68,16 +80,25 @@ class Game {
   private pace = 16;
   private seen = 0;
   private last = 0;
-  /** Seconds left of the breath between "Go on" and going on. */
+  /** Seconds left of the breath between "Go on" and going on, and how much of full speed time runs at after it. */
   private breath = 0;
+  private pacing = 1;
+  /** Seconds left of the way into the seat. */
+  private moving = 0;
+  /** What is being flown when it is not simply one of the three starts. */
+  private challenge: Challenge | null = null;
   private replayT = 0;
   private score: Score | null = null;
   /** Height at the last frame, and the heights already read out. */
   private said = 0;
   private readonly called = new Set<number>();
+  /** No warning about the sink rate before this. */
+  private warned = 0;
   private before: State = "ready";
-  /** Tries over the river, one after another. */
-  private riverRun = 0;
+  /** This flight's own line, distance and feet, for the page after a crash. */
+  private readonly track: [number, number][] = [];
+  /** The shot from outside after the splash has begun. */
+  private outside = false;
   private dark = 0;
 
   constructor() {
@@ -87,14 +108,25 @@ class Game {
       begin: () => void this.begin(),
       retry: () => this.retry(),
       pick: (s) => this.toReady(s),
+      from: (s) => this.go(s, null),
+      challenge: (c) => this.go("river", c),
+      today: () => today(new Date()),
       pause: (on) => this.pause(on),
-      home: () => this.toReady(this.flight.start),
+      home: (challenges) => {
+        this.toReady(this.settings.start);
+        if (challenges) this.ui.showTests(true);
+      },
       settings: () => this.openSettings(),
+      share: () => void this.share(),
+      sensitivity: (d) => {
+        this.settings.tilt = d;
+        this.settingsChanged();
+      },
       watch: () => this.watch(),
       look: () => this.toggleLook(),
       view: () => this.act("view"),
       finish: () => this.finish(),
-      flaps: (i) => (this.flight.c.flaps = i),
+      flaps: (i) => this.flaps(i),
       throttle: (v) => (this.flight.c.throttle = v),
       speedbrake: (v) => (this.flight.c.speedbrake = v),
       trim: (v) => (this.flight.c.trim = v),
@@ -123,6 +155,11 @@ class Game {
       if (this.state === "ready") this.invite();
       else if (!there) this.pause(true);
     };
+    // Off the glass the arrows walk from one thing to press to the next.
+    window.addEventListener("keydown", (e) => {
+      if (this.state === "flying" || this.state === "after" || !e.code.startsWith("Arrow") || (e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
+      this.ui.move(e.code === "ArrowRight" || e.code === "ArrowDown" ? 1 : -1);
+    });
     window.addEventListener("mousemove", (e) => {
       const w = innerWidth;
       const h = innerHeight;
@@ -252,18 +289,27 @@ class Game {
     this.input.full = this.settings.tilt;
   }
 
-  private fresh(start: Start) {
+  private fresh(start: Start, challenge: Challenge | null = null) {
     const { sound, view, ui } = this;
+    this.challenge = challenge;
     this.tape.clear();
     this.score = null;
     this.hints = new Hints();
     this.who.passed = Object.values(this.book).some((r) => (r.counts.good ?? 0) + (r.counts.perfect ?? 0) > 0);
     this.said = 0;
     this.called.clear();
+    this.warned = 0;
     this.dark = 0;
     this.breath = 0;
-    if (start !== "river") this.riverRun = 0;
+    this.pacing = 1;
+    this.moving = 0;
+    this.idle = 0;
+    this.marked = -9;
+    this.outside = false;
+    this.track.length = 0;
     view.reset();
+    view.side = 0;
+    view.bare = !!challenge?.lock?.bare;
     view.hoops = this.settings.hoops;
     sound.cut();
     ui.black(false);
@@ -285,17 +331,18 @@ class Game {
       },
       this.settings.law,
       Math.floor(Math.random() * 1e9),
-      this.riverRun > 0,
+      challenge ?? undefined,
     );
   }
 
-  private toReady(start: Start) {
+  toReady(start: Start) {
     // Left while she was still sliding: that one counts too.
     this.count();
     this.settings.start = start;
     writeSettings(this.settings);
     this.fresh(start);
     this.state = "ready";
+    this.view.side = ASIDE;
     this.sound.update(this.still());
     this.invite();
   }
@@ -304,15 +351,9 @@ class Game {
   private invite() {
     this.steerBy();
     const w = this.input.way;
-    const how = {
-      tilt: "Tilt to steer, like a stick. Hold it however you like.\nTap to fly.",
-      touch: "Drag anywhere to steer. Pull down to climb.\nTap to fly.",
-      mouse: "The mouse is the stick. Pull back to climb.\nClick to fly.",
-      keys: "Arrow keys steer. Down is pull.\nPress space to fly.",
-      pad: "The left stick is the stick. Pull back to climb.\nPress A to fly.",
-    }[w];
-    const more = w === "pad" ? "LB RB flaps   cross left/right throttle, up/down trim   X gear   B brakes   LT speedbrake   Y outside   View again   Menu pause" : w === "mouse" || w === "keys" ? "F flaps   +/- throttle   G gear   B brakes   [ ] trim   / speedbrake   C outside   R again   P pause" : this.woken ? "" : "Best with the sound on. The radio is the real one.";
-    this.ui.showReady(this.settings, this.flight.start, how, more);
+    const how = { tilt: "Tilt to steer", touch: "Drag to steer", mouse: "The mouse steers", keys: "Arrow keys steer", pad: "The left stick steers" }[w];
+    const more = w === "pad" ? "A fly   RB LB flaps   cross thrust   X gear   Y outside   View again   Menu pause" : w === "mouse" || w === "keys" ? "F V flaps   + \u2212 thrust   G gear   C outside   R again   P pause" : this.woken ? "" : "Best with the sound on. The radio is the real one.";
+    this.ui.showHome(this.settings, this.flight.start, how, more, this.book, this.medals);
     this.ui.sync(this.flight);
     this.view.edge = this.ui.edge();
   }
@@ -328,6 +369,27 @@ class Game {
     }
     if (this.state !== "ready") return;
     void this.sound.pause(false);
+    this.fly(true);
+  }
+
+  /** Straight to another flight, from a list or from the results. */
+  private async go(start: Start, challenge: Challenge | null) {
+    if (this.starting) return;
+    this.count();
+    this.sound.cut();
+    if (this.state !== "ready") this.state = "ready";
+    if (!challenge) {
+      this.settings.start = start;
+      writeSettings(this.settings);
+    }
+    this.starting = true;
+    try {
+      if (!this.woken) await this.wake();
+    } finally {
+      this.starting = false;
+    }
+    this.fresh(start, challenge);
+    void this.sound.pause(false);
     this.fly();
   }
 
@@ -341,21 +403,27 @@ class Game {
     if ((await tilt) && coarse()) for (const end = performance.now() + 500; !this.input.tilting && performance.now() < end; ) await new Promise((r) => setTimeout(r, 25));
   }
 
-  private fly() {
+  /** `move`: from the picture on the first screen, in one go. Again is quicker than that. */
+  private fly(move = false) {
     this.steerBy();
     this.input.centerSoon();
     this.state = "flying";
     this.note = 0;
     record.doing(`flying from the ${this.flight.start}`);
-    host.log(`start ${this.flight.start} ${this.settings.law} ${this.input.way}`);
+    host.log(`start ${this.challenge?.id ?? this.flight.start} ${this.flight.c.law} ${this.input.way}`);
     host.flying(true);
-    this.ui.showFlying(this.input.way === "touch");
+    this.ui.showFlying(this.input.way === "touch", !!this.challenge?.lock?.flaps);
+    this.ui.sync(this.flight);
+    this.view.edge = this.ui.edge();
+    this.view.side = 0;
+    this.moving = move && !calm() ? MOVE : 0;
+    this.view.enter(this.moving);
   }
 
   retry() {
     this.count();
     this.sound.cut();
-    this.fresh(this.flight.start);
+    this.fresh(this.flight.start, this.challenge);
     void this.sound.pause(false);
     this.fly();
   }
@@ -392,25 +460,27 @@ class Game {
       this.state = "paused";
       void this.sound.pause(true);
       host.flying(false);
-      this.ui.showPaused(true);
+      this.ui.showPaused(true, this.input.way === "tilt" ? this.settings.tilt : null);
     } else if (this.state === "paused" && !this.blind) {
       this.state = this.before;
       this.ui.showPaused(false);
       host.flying(true);
-      // The hands have moved. A second to settle, and where the phone is then is the middle again.
+      // The hands have moved. A moment to settle, where the phone is then is the middle again, and time picks up slowly.
       if (this.state === "flying") {
-        this.breath = 1;
-        this.ui.coachLine("And |on|");
+        this.breath = 0.5;
+        this.pacing = calm() ? 1 : 0;
+        this.input.centerSoon();
       } else void this.sound.pause(false);
     }
   }
 
   /** Back closes what is open, then pauses, then goes to the first screen. From there it leaves. */
   private back(): boolean {
-    if (settingsOpen()) backInSettings(this.settingsContext);
+    if (settingsOpen()) closeSettings(this.settingsContext);
     else if (this.state === "look" || this.state === "watch") this.toggleLook();
+    else if (this.state === "ready" && this.ui.testing) this.ui.showTests(false);
     else if (this.state === "flying" || this.state === "after") this.pause(true);
-    else if (this.state === "paused" || this.state === "results") this.toReady(this.flight.start);
+    else if (this.state === "paused" || this.state === "results") this.toReady(this.settings.start);
     else return false;
     return true;
   }
@@ -422,10 +492,13 @@ class Game {
   private readonly settingsContext: SettingsContext = {
     s: this.settings,
     book: this.book,
+    medals: this.medals,
     subject: this.subject(),
     changed: () => this.settingsChanged(),
     closed: () => {
-      if (this.state === "ready") this.toReady(this.flight.start);
+      // What was changed in there shows on the pause screen, too.
+      if (this.state === "paused") this.ui.showPaused(true, this.input.way === "tilt" ? this.settings.tilt : null);
+      if (this.state === "ready") this.toReady(this.settings.start);
     },
     stick: () => {
       this.input.sample({ pitch: 0, roll: 0, rudder: 0 } as never, 0.05);
@@ -466,6 +539,11 @@ class Game {
     this.steerBy();
   }
 
+  private flaps(i: number) {
+    if (this.challenge?.lock?.flaps) this.ui.sync(this.flight);
+    else this.flight.c.flaps = i;
+  }
+
   private act(a: Action) {
     const c = this.flight?.c;
     if (settingsOpen()) {
@@ -473,19 +551,29 @@ class Game {
       return;
     }
     if (!c || this.blind) return;
+    // Off the glass a controller's cross walks about, and one button goes back.
+    if (this.state !== "flying" && this.state !== "after") {
+      if (a === "throttle+" || a === "trim+") return this.ui.move(1);
+      if (a === "throttle-" || a === "trim-") return this.ui.move(-1);
+      if (a === "brakes" && this.input.way === "pad") return void this.back();
+    }
     const flying = this.state === "flying";
     if (a === "go") {
-      if (this.state === "ready") void this.begin();
+      if (this.state !== "flying" && this.ui.press()) return;
+      if (this.state === "ready") {
+        if (!this.ui.testing) void this.begin();
+      }
       else if (this.state === "results") this.retry();
       else if (this.state === "after") this.finish();
       else if (this.state === "paused") this.pause(false);
     } else if (a === "retry" && this.state !== "ready" && this.state !== "loading") this.retry();
+    else if (a === "pause" && this.state === "ready" && this.ui.testing) this.ui.showTests(false);
     else if (a === "pause") this.pause(this.state !== "paused");
     else if (a === "view" && (this.state === "results" || this.state === "look")) this.toggleLook();
     if (!flying) return;
     const step = (v: number, d: number, lo: number, hi: number) => clamp(v + d, lo, hi);
-    if (a === "flaps+") c.flaps = step(c.flaps, 1, 0, 4);
-    else if (a === "flaps-") c.flaps = step(c.flaps, -1, 0, 4);
+    if (a === "flaps+") this.flaps(step(c.flaps, 1, 0, 4));
+    else if (a === "flaps-") this.flaps(step(c.flaps, -1, 0, 4));
     else if (a === "gear") {
       if (!this.flight.a.onGround) c.gearDown = !c.gearDown;
     } else if (a === "brakes") c.brakes = !c.brakes;
@@ -525,6 +613,12 @@ class Game {
       view.jolt(2.6 + force * 5);
       view.touched(force);
       buzz("heavy");
+      const d = this.flight.a.touchdown;
+      if (d?.water && this.flight.struck && grade(d).points >= 70) sound.good();
+    } else if (what === "near") {
+      sound.whoosh(force);
+      view.jolt(0.5 * force);
+      buzz("light");
     } else if (what === "skip") {
       sound.splash(force * 0.6);
       view.jolt(1.6 + force * 2);
@@ -541,7 +635,7 @@ class Game {
 
   private still() {
     const a = this.flight.a;
-    return { n1: a.n1, tas: a.tas, gs: a.gs, gear: a.gear, flap: a.flap, sbrk: a.sbrk, onGround: a.onGround, inWater: a.inWater, margin: a.airborne && !a.onGround ? a.margin : 99, outside: this.view.look === "outside", struck: this.flight.struck ? this.flight.since : 0, still: this.dark > 0 };
+    return { n1: a.n1, tas: a.tas, gs: a.gs, gear: a.gear, flap: a.flap, sbrk: a.sbrk, onGround: a.onGround, inWater: a.inWater, margin: a.airborne && !a.onGround ? a.margin : 99, kt: a.cas / KT, ft: a.ra / FT, overWater: this.flight.overWater, outside: this.view.look === "outside", struck: this.flight.struck ? this.flight.since : 0, still: this.dark > 0 };
   }
 
   /** What the airplane says by itself: heights on the way down, the stall, and the chimes and warnings of that afternoon. */
@@ -567,6 +661,14 @@ class Game {
     this.said = h;
     if (!this.settings.warnings) return;
     if (f.a.margin < 1.2 && f.a.tas > 25) this.sound.say("stall");
+    // What this airplane is doing, and not what the real one did: that comes below.
+    else if (!this.sound.talking || h < 400) {
+      const w = sinking(h, (-f.a.vs / FT) * 60);
+      if (w && f.t > this.warned) {
+        this.sound.say(w, this.sound.talking ? 0.5 : 1);
+        this.warned = f.t + (w === "pullup" ? 1.6 : 2.6);
+      }
+    }
     // As the recorder has them, on the story's clock: chimes for the first minute, then the ground warnings,
     // until there is something more useful to hear.
     const now = f.radio.clock;
@@ -576,19 +678,25 @@ class Game {
     if (h > 260 && h < 1100 && f.committed && !this.sound.talking && f.radio.free > 1.3) {
       if (due(280) || due(284)) this.sound.say("toolow");
       if (due(288)) this.sound.say("terrain");
-      if (due(292)) this.sound.say("pullup");
     }
   }
 
+  private readonly ruled = { text: "" };
+  /** A challenge says first what it wants. */
+  private rule() {
+    this.ruled.text = this.challenge!.rule;
+    return this.ruled;
+  }
   private hints = new Hints();
   private readonly who: Learner = { touch: false, way: "tilt", tookOff: false, passed: false };
   private teach() {
-    if (this.breath > 0) return;
     const { who, hints, settings } = this;
     who.touch = coarse();
     who.way = this.input.way;
     who.tookOff = settings.tookOff;
-    this.ui.coachLine(hints.say(this.flight, who));
+    this.ui.coach(this.flight.t < 3 && this.challenge ? this.rule() : hints.say(this.flight, who));
+    // One of them at a time says where to turn.
+    this.view.sided = this.ui.sided;
     if (!hints.tookOff || settings.tookOff) return;
     settings.tookOff = true;
     writeSettings(settings);
@@ -603,6 +711,7 @@ class Game {
     this.score = f.ending === "water" && d && f.struck ? grade(d) : null;
     const rank = this.score?.rank;
     this.view.saved = rank === "safe" || rank === "good" || rank === "perfect";
+    this.view.hard = rank === "hard";
     this.ui.hideFlying();
     if (this.wreck) {
       // Black, and then the controller asks. Nothing more needs to be seen.
@@ -612,22 +721,42 @@ class Game {
     this.counted = false;
     if (d) host.log(`touchdown ${f.ending} ${d.kt.toFixed(1)} kt ${d.fpm.toFixed(0)} fpm pitch ${d.pitch.toFixed(1)} roll ${d.roll.toFixed(1)} flaps ${d.flaps}`);
   }
+  /** Seconds since a challenge was over in the air, or since the shot from outside began. */
+  private idle = 0;
+  private marked = 0;
   private get wreck() {
     const f = this.flight;
     return f.ending !== null && f.ending !== "runway" && (f.ending !== "water" || f.wrecked);
   }
 
   private counted = true;
-  private rec: ReturnType<typeof enter> | null = null;
+  private out: Outcome | null = null;
   /** Into the book, once, even if somebody is too quick to read the results. */
   private count() {
     const f = this.flight;
-    if (this.counted || !f?.ending) return;
+    if (this.counted || !f || !(f.ending || f.over)) return;
     this.counted = true;
+    const { challenge: c, score: s, wreck } = this;
     const d = f.a.touchdown;
-    const rank = this.score?.rank ?? (f.ending === "runway" ? "good" : "crash");
-    this.rec = !f.struck && (f.ending === "water" || f.ending === "runway") ? null : enter(this.book, page(f.start, this.settings.law), rank, this.score && d ? { points: this.score.points, kt: d.kt, fpm: d.fpm } : null);
-    if (f.start === "river") this.riverRun++;
+    let rec: Entry | null = null;
+    let won: Outcome["challenge"] = null;
+    if (c) {
+      const v = c.counts ? f.value : wreck ? null : (s?.points ?? null);
+      const o = this.medals[c.id];
+      const had = o && o.value >= 0 && o.value < 1e9 ? o.value : null;
+      won = { c, medal: medal(c, v), best: win(this.medals, c.id, v, c.more), had };
+    } else if (f.struck || (f.ending !== "water" && f.ending !== "runway")) {
+      const rank = s?.rank ?? (f.ending === "runway" ? "good" : "crash");
+      rec = enter(this.book, page(f.start, this.settings.law), rank, s && d ? { points: s.points, kt: d.kt, fpm: d.fpm } : null);
+    }
+    const flown = Object.entries(this.book).some(([k, r]) => !k.startsWith("river") && r.tries > 0);
+    this.out = { f, s, rec, wreck, track: this.track, challenge: won, offer: !c && f.start === "river" && f.ending === "water" && !wreck && !flown };
+  }
+
+  /** The headline, over the picture of her sliding. */
+  private early() {
+    this.count();
+    if (this.out) this.ui.showResults(this.out, true);
   }
 
   private finish() {
@@ -636,23 +765,87 @@ class Game {
     this.state = "results";
     record.doing("reading the results");
     host.flying(false);
-    this.ui.showResults(this.flight, this.score, this.rec, this.wreck, coarse() ? "" : "or press space");
+    this.view.side = BESIDE.side;
+    if (this.out) this.ui.showResults(this.out, false);
   }
 
+  /** One picture of this landing, made here, for whoever it is sent to. */
+  private sharing = false;
+  private async share() {
+    const { out, view, canvas } = this;
+    if (!out || out.wreck || this.sharing || this.blind) return;
+    this.sharing = true;
+    try {
+      const { f, s, challenge: x } = out;
+      const d = f.a.touchdown;
+      const own = x && (!f.ending || x.c.counts);
+      const day = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const cap = (m: string) => m[0].toUpperCase() + m.slice(1);
+      const beat = s && s.points >= 40 && d ? against(d.kt, d.fpm) : "";
+      const numbers = d && s ? `${d.kt.toFixed(0)} knots \u00b7 ${Math.max(0, d.fpm).toFixed(0)} feet a minute` : "";
+      const name = x ? (x.c.id === "today" ? `Today, ${day}` : x.c.name) : "";
+      const value = own ? `${f.value === null ? "" : amount(f.value)} ${x.c.unit}` : s ? String(s.points) : "";
+      const head = own ? name : s ? RANK_NAME[s.rank] : "BACK";
+      // Drawn at its own size, in one go with taking it: a canvas is empty again once its frame is over.
+      const hud = view.hud;
+      canvas.width = W;
+      canvas.height = H;
+      view.hud = 0;
+      view.draw(f, 0, W, H);
+      const made = makePicture(canvas, {
+        head,
+        value,
+        color: s && s.points >= 70 ? "#7CFF66" : s && s.points < 40 ? "#FFC247" : "#F4F7F9",
+        lines: [x && !own ? [name, x.medal && cap(x.medal)].filter(Boolean).join(" \u00b7 ") : x?.medal ? cap(x.medal) : "", numbers, beat].filter(Boolean),
+        small: "Unable \u00b7 The Hudson, January 15, 2009",
+        tail: s ? f.tail : null,
+      });
+      view.hud = hud;
+      const { width: w, height: h } = this.quality.fit();
+      view.draw(f, 0, w, h);
+      const blob = await made;
+      if (!blob) return;
+      const kept = await host.sharePicture(`unable-${(own ? x.c.id : head).toLowerCase()}-${own ? amount(f.value ?? 0) : (s?.points ?? 0)}.jpg`, blob, `${head} ${value} ${own ? "in Unable" : "on the Hudson"}. Your turn. https://au12.github.io/Unable/`);
+      // Where nothing opens somebody has to say that it worked.
+      if (kept && !host.native && !("canShare" in navigator && coarse())) this.ui.toast("Picture saved");
+    } catch (e) {
+      record.warn("share", String(e));
+    } finally {
+      this.sharing = false;
+    }
+  }
+
+  /** Where the replay begins: with the real one in sight, or half a minute before the end. */
+  private opening() {
+    const { flight: f, tape } = this;
+    const d = f.a.touchdown;
+    return Math.max(tape.start, d?.water && f.struck ? d.t - 14 : tape.end - Math.min(f.after, 14) - 38);
+  }
   private watch() {
     if (this.state !== "results") return;
     this.state = "watch";
     host.flying(true);
     this.ui.black(false);
-    this.replayT = Math.max(this.tape.start, this.tape.end - Math.min(this.flight.after, 14) - 38);
+    this.replayT = this.opening();
+    this.keep();
     this.view.rewind();
+    this.view.side = 0;
     Object.assign(this.view.orbit, { a: 2.2, e: 0.1, d: 88 });
     this.ui.showLook(true, this.flight.a.touchdown?.water && this.flight.struck ? "You, and the real one beside you" : "Your flight");
+  }
+
+  /** Where the camera stood beside the numbers, for when they come back. */
+  private readonly kept = { a: 0, e: 0, d: 0 };
+  private keep() {
+    const { a, e, d } = this.view.orbit;
+    Object.assign(this.kept, { a, e, d });
   }
 
   private toggleLook() {
     if (this.state === "results") {
       if (this.wreck) return;
+      this.keep();
+      this.view.side = 0;
       this.state = "look";
       host.flying(true);
       this.ui.showLook(true);
@@ -660,6 +853,8 @@ class Game {
       this.state = "results";
       host.flying(false);
       this.view.look = "outside";
+      Object.assign(this.view.orbit, this.kept);
+      this.view.side = BESIDE.side;
       if (this.wreck) this.ui.black(true);
       this.ui.backToResults();
     }
@@ -693,13 +888,15 @@ class Game {
     ui.tick(dt);
     this.quality.tick(dt, this.state === "flying" || this.state === "after", f.a.ra);
     const { width: w, height: h } = this.quality.fit();
-    if (this.state === "flying" && this.breath > 0) {
-      this.breath -= dt;
-      if (this.breath <= 0) {
-        input.center();
-        void this.sound.pause(false);
-      }
-      view.draw(f, 0, w, h);
+    if (this.state === "flying" && (this.breath > 0 || this.moving > 0)) {
+      // On the way into the seat, or just back: the airplane waits, and the hands find their middle.
+      const sat = this.moving > 0;
+      if (sat && (this.moving -= dt) <= 0) view.enter(0);
+      if (!sat) this.breath -= dt;
+      input.sample(f.c, dt);
+      if (!sat && this.breath <= 0) void this.sound.pause(false);
+      view.hud = sat ? clamp(1 - this.moving / 0.3, 0, 1) : 1;
+      view.draw(f, dt, w, h);
     } else if (this.state === "flying" || this.state === "after") {
       if (!f.ending || f.ending === "runway") input.sample(f.c, dt);
       else {
@@ -710,16 +907,26 @@ class Game {
         f.c.rudder *= k;
         input.pad();
       }
-      f.update(dt);
+      if (this.pacing < 1) this.pacing = Math.min(1, this.pacing + dt / 0.8);
+      // Over without a landing: she stays where she is.
+      const held = !!f.over && !f.ending;
+      if (!held) f.update(dt * this.pacing);
+      if (held) this.idle += dt;
       this.tape.add(f.t, f.radio.clock, f.a);
       this.trace();
       this.callouts(dt);
       ui.sync(f);
       this.teach();
+      if (this.challenge?.counts === "skim") ui.count(this.challenge, f.ending || f.over ? null : f.value);
       // The geese are not to be missed.
       if (view.chasing && f.radio.strikeIn !== null && !f.struck && f.radio.strikeIn < 3) view.chase(false);
-      if (f.ending && this.state === "flying") this.ended();
+      if (f.t - this.marked > 0.8 || this.track.length === 0) {
+        this.marked = f.t;
+        if (!f.ending) this.track.push([f.flown, f.a.z / FT]);
+      }
+      if ((f.ending || f.over) && this.state === "flying") this.ended();
       if (this.state === "after") this.after(dt);
+      if (this.outside) this.ease(dt);
       // A hop of a hand's breadth is no flying: the instruments come back only if she really leaves the river.
       else view.hud = f.a.touchdown && f.a.ra < 1.5 ? 0.35 : 1;
       this.sound.update(this.still());
@@ -727,25 +934,26 @@ class Game {
     } else if (this.state === "watch") {
       const end = this.wreck ? this.tape.end - f.after : this.tape.end;
       this.replayT += dt;
-      if (this.replayT > end + (this.wreck ? 1.2 : 0)) this.replayT = Math.max(this.tape.start, this.tape.end - Math.min(f.after, 14) - 38);
+      if (this.replayT > end + (this.wreck ? 1.2 : 0)) this.replayT = this.opening();
       const d = f.a.touchdown;
       view.replay(this.tape, Math.min(this.replayT, end), w, h, dt, d?.water && f.struck ? { t: d.t, x: d.x, y: d.y, track: d.track } : null);
     } else if (!(this.state === "results" && this.wreck)) {
       // Waiting, reading or paused: the river still moves.
-      if (this.state !== "paused" && this.state !== "ready") {
-        f.update(dt);
+      if (this.state === "ready") return view.home(f.start, dt, w, h, f);
+      if (this.state !== "paused") {
+        if (f.ending) f.update(dt);
         this.sound.update(this.still());
         view.look = "outside";
-        if (this.state === "results") view.orbit.a += dt * 0.02;
+        if (this.state === "results") this.ease(dt);
       }
-      view.hud = this.state === "ready" ? 0 : 1;
+      view.hud = 0;
       view.draw(f, this.state === "paused" ? 0 : dt, w, h);
     }
   }
 
   /** From the end of the flight to the results. A tap goes there at once. */
   private after(dt: number) {
-    const { flight: f, view, ui } = this;
+    const { flight: f, view } = this;
     if (this.wreck) {
       this.dark += dt;
       // Long enough for what is said then.
@@ -753,10 +961,30 @@ class Game {
       return;
     }
     view.hud = 0.35 * clamp(1 - f.after / 0.8, 0, 1);
-    if (f.after > 0.6) ui.showSlide(f, this.score);
-    // Stay in the seat until the river has come over the glass, then watch her slow down from outside.
-    if (f.ending === "water" && (view.washed > 2.2 || f.after > 6)) view.look = "outside";
-    if (f.after > (f.ending === "water" ? 20 : 6) || (f.after > 5 && f.a.gs < 3)) this.finish();
+    if (!f.ending) {
+      // A challenge without a landing: a look at her from outside, and what it was worth.
+      if (!this.outside && this.idle > 0.7) this.shot();
+      else if (this.outside && this.idle > 2) this.finish();
+      return;
+    }
+    // A moment in the seat with the river on the glass, then one shot from outside that stays until somebody flies again.
+    if (f.ending === "water" && f.after > 0.5 && (view.washed > 1.2 || f.after > 2) && !this.outside) this.shot();
+    if (f.ending === "runway" && f.after > 2.4 && !this.outside) this.shot();
+    if (!this.outside) return;
+    this.idle += dt;
+    if (this.idle > 2) this.early();
+    if (this.idle > 5.5) this.finish();
+  }
+  /** Back from close beside her to where the numbers leave room. */
+  private ease(dt: number) {
+    const o = this.view.orbit;
+    if (o.d < BESIDE.d) o.d += (BESIDE.d - o.d) * (1 - Math.exp(-dt * 0.6));
+  }
+  private shot() {
+    this.outside = true;
+    this.idle = 0;
+    this.view.splashShot();
+    this.view.side = BESIDE.side;
   }
 }
 

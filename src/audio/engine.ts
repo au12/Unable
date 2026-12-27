@@ -14,6 +14,10 @@ export interface AirSound {
   inWater: boolean;
   /** Degrees left before the stall. */
   margin: number;
+  /** Indicated knots, and feet above whatever is below. */
+  kt: number;
+  ft: number;
+  overWater: boolean;
   /** Seen from outside. */
   outside: boolean;
   struck: number;
@@ -162,6 +166,10 @@ export class Sound {
     };
     layer("air", "bandpass", 420, 0.35);
     layer("hiss", "highpass", 2600, 0.3);
+    // Air through a gap by the window: its note is the speed, and after the birds it is the clearest thing to fly by.
+    layer("wind", "bandpass", 500, 9);
+    // The river going by underneath.
+    layer("rush", "bandpass", 1500, 0.5);
     layer("rumble", "lowpass", 95, 0.7);
     layer("buffet", "bandpass", 46, 1.6);
     layer("roarL", "lowpass", 380, 0.4, -0.35);
@@ -204,8 +212,16 @@ export class Sound {
     this.f.air.frequency.setTargetAtTime(260 + 420 * v, t, 0.1);
     this.set("hiss", 0.030 * v2 * v * out * still);
     this.set("rumble", (0.10 * v2 * (0.4 * s.gear + 0.10 * s.flap + 0.6 * s.sbrk) + (s.onGround ? 0.38 * clamp(s.gs / 60, 0, 1) : 0)) * still);
-    const near = clamp((3.2 - s.margin) / 3.2, 0, 1);
-    this.set("buffet", (s.tas > 25 && !s.inWater ? near * 1.5 : 0) * still, 0.05);
+    // From 110 to 250 knots about an octave and a half. Loud enough only once the engines are not.
+    const whine = clamp((s.kt - 70) / 70, 0, 1) * (1 - 0.75 * clamp((Math.max(s.n1[0], s.n1[1]) - 35) / 40, 0, 1));
+    this.set("wind", s.inWater || s.onGround ? 0 : 0.34 * whine * (0.6 + 0.4 * v) * out * still, 0.12);
+    this.f.wind.frequency.setTargetAtTime(250 * Math.pow(2, clamp(s.kt - 100, 0, 170) / 95), t, 0.06);
+    const low = s.overWater && !s.onGround && !s.inWater ? clamp(1 - s.ft / 60, 0, 1) : 0;
+    this.set("rush", 0.42 * low * low * clamp(s.gs / 65, 0, 1.2) * still, 0.07);
+    this.f.rush.frequency.setTargetAtTime(900 + 1300 * low, t, 0.1);
+    // First a murmur in the seat, three and a half degrees before the wing lets go, and then no mistaking it.
+    const near = clamp((3.6 - s.margin) / 3.6, 0, 1);
+    this.set("buffet", (s.tas > 25 && !s.inWater ? near * (0.55 + 1.15 * near) : 0) * still, 0.05);
     for (let i = 0; i < 2; i++) {
       const n = clamp((s.n1[i] - 12) / 80, 0, 1.1);
       // After the birds the left engine still grinds along, out of balance.
@@ -286,6 +302,45 @@ export class Sound {
       o.start(t);
       o.stop(t + 0.8);
     }
+  }
+
+  /** Under 120 and under 250. One low note, and an octave over it, and nothing more. */
+  good() {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    for (const [hz, v, len] of [[196, 0.2, 2.6], [392, 0.075, 1.9], [588, 0.022, 1.2]]) {
+      const o = c.createOscillator();
+      o.frequency.value = hz;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g).connect(this.master);
+      o.start(t);
+      o.stop(t + len + 0.05);
+    }
+  }
+
+  /** Something went by, close. Weight 0 to 1. */
+  whoosh(weight: number) {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    const s = c.createBufferSource();
+    s.buffer = this.noise;
+    const f = c.createBiquadFilter();
+    f.type = "bandpass";
+    f.Q.value = 0.8;
+    f.frequency.setValueAtTime(320, t);
+    f.frequency.exponentialRampToValueAtTime(1500, t + 0.35);
+    f.frequency.exponentialRampToValueAtTime(240, t + 1.1);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.35 + 0.75 * weight, t + 0.38);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+    s.connect(f).connect(g).connect(this.world);
+    s.start(t, Math.random() * 2, 1.3);
   }
 
   /** A dull blow: birds, wheels, the river. Weight 0 to 1. */

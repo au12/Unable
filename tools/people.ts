@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { Flight, riverX, type Start } from "../src/game/flight.ts";
 import { Hints } from "../src/game/hints.ts";
+import { CUE_FROM, want } from "../src/game/cue.ts";
 import { grade, type Rank } from "../src/game/score.ts";
 import type { Airplane, Controls } from "../src/sim/airplane.ts";
 import { clamp, DEG, FT, KT, lerp, rng, wrapPi } from "../src/sim/math.ts";
@@ -61,10 +62,10 @@ interface Plan {
   watches: number;
 }
 
-const CLUMSY: Hands = { delay: 0.33, lag: 0.07, wrist: 6.5, tremor: 0.7, sloppy: 0.16, dead: 0.7, eye: 0.55, read: 0.5 };
-const NORMAL: Hands = { delay: 0.25, lag: 0.07, wrist: 8, tremor: 0.45, sloppy: 0.1, dead: 0.45, eye: 0.4, read: 0.4 };
+const CLUMSY: Hands = { delay: 0.33, lag: 0.09, wrist: 6.5, tremor: 0.7, sloppy: 0.16, dead: 0.7, eye: 0.55, read: 0.5 };
+const NORMAL: Hands = { delay: 0.25, lag: 0.09, wrist: 8, tremor: 0.45, sloppy: 0.1, dead: 0.45, eye: 0.4, read: 0.4 };
 /** Found by trying: what somebody settles on after some hundred landings. */
-const PRACTICED: Habits = { nose: 5.14, swing: 1.28, hold: 0.373, marker: 1.01, gap: 2.74, lead: 0.5 };
+const PRACTICED: Habits = { nose: 3.69, swing: 0.8, hold: 0.26, marker: 0.26, gap: 0.85, lead: 0.86 };
 const STICK = 26;
 const STICK_ROLL = STICK * 1.25;
 
@@ -78,6 +79,16 @@ function somebody(i: number, clumsy: number, spread: number): [Hands, Habits, Pl
   const k: Habits = { nose: near(2.6), swing: near(0.8), hold: near(0.3), marker: near(1.1), gap: near(2), lead: clamp(0.25 + 0.25 * z() * spread, 0, 1) };
   const wide = 0.35 * spread * 1.5;
   return [h, k, { flaps: 3, glide: clamp(-3.6 + z() * spread * 1.5, -7, -1.5), level: 15 * Math.exp(wide * z()), hurry: 4 * Math.exp(wide * z()), notches: r() < 0.5 ? 1 : 2, watches: r() }];
+}
+
+/** Somebody who has landed it many times, near the habits that work. With the same spread 0.1.0 let 57 percent of them pass. */
+function regular(i: number, flaps: number): [Hands, Habits, Plan] {
+  const r = rng(i * 77 + 3);
+  const near = (x: number) => x * Math.exp(0.3 * (r() + r() + r() + r() - 2) * Math.sqrt(3));
+  const k = { ...PRACTICED };
+  for (const q of Object.keys(k) as (keyof Habits)[]) k[q] = near(k[q]);
+  k.lead = Math.min(1, k.lead);
+  return [NORMAL, k, { flaps, glide: -3.6, level: 13, hurry: 4, notches: 2, watches: 1 }];
 }
 
 /** Angle of attack that carries the airplane at this speed, degrees. */
@@ -121,6 +132,9 @@ class Person {
   private flapsDue = -1;
   private flapsOut = false;
   private leveling = false;
+  private seenAt = 0;
+  /** Sees the two marks. Without them there is only the water and the numbers. */
+  marks = true;
   private hurryUp = 0;
   private sum = 0;
   /** Where the hands are, what they want, and how fast they move. */
@@ -164,7 +178,9 @@ class Person {
     wrong[1] = this.wander(wrong[1], h.eye, 0.5, dt);
     wrong[2] = this.wander(wrong[2], h.eye, 0.6, dt);
     const nose = s.theta / DEG + wrong[0];
-    const mark = s.gamma / DEG + wrong[1];
+    // Two marks beside the circle are easier to judge than a horizon some way above it.
+    const beside = this.marks && f.struck && s.ft < CUE_FROM;
+    const mark = s.gamma / DEG + wrong[1] * (beside ? 0.4 : 1);
     const bank = s.phi / DEG + wrong[2];
     if (t >= this.next) {
       this.next = t + h.read * (0.6 + 0.8 * r());
@@ -177,32 +193,33 @@ class Person {
     const { read, kt } = this;
 
     if (a.onGround && !a.airborne) {
-      if (/FLAP/.test(read)) c.flaps = p.notches;
-      if (/THROT/.test(read)) c.throttle = 1;
+      if (/THRUST/.test(read)) c.throttle = 1;
       if (/BRAKES/.test(read)) c.brakes = false;
-      this.move(c, /toward you/.test(read) ? clamp((11 - nose) * 1.6 - (s.q / DEG) * 0.8 + 6, 0, STICK) : 0, 0, dt);
+      this.move(c, /back/.test(read) ? clamp((11 - nose) * 1.6 - (s.q / DEG) * 0.8 + 6, 0, STICK) : 0, 0, dt);
       return;
     }
     if (/GEAR/.test(read)) c.gearDown = false;
-    if (!f.struck && /FLAP up to 1/.test(read)) c.flaps = Math.min(c.flaps, 1);
-    if (!f.struck && /FLAP all the way up/.test(read)) c.flaps = 0;
+    if (!f.struck && /FLAPS to 1/.test(read)) c.flaps = Math.min(c.flaps, 1);
+    if (!f.struck && /FLAPS to 0/.test(read)) c.flaps = 0;
 
     const height = Math.max(0, this.ft + Math.tan(mark * DEG) * ((s.kt * KT) / FT) * Math.min(1, t - this.ftAt));
-    const low = f.struck && f.committed && (a.ra / FT < 345 || this.flapsOut || this.leveling);
+    const low = f.struck && f.committed && (a.ra / FT < 345 || f.start === "river" || this.flapsOut || this.leveling);
     /** Where the marker ought to be, which way to go, and how steep a bank feels right. */
     let go: number;
     let aim = Math.atan2(riverX(s.y - 1400) - s.x, -1400);
     let steep = 32;
     if (low) {
-      if (!this.flapsOut && (c.flaps >= 2 || /FLAP down to/.test(read)) && this.flapsDue < 0) this.flapsDue = t + 0.4 + 0.5 * r();
+      if (!this.flapsOut && (/FLAPS to 3/.test(read)) && this.flapsDue < 0) this.flapsDue = t + 0.4 + 0.5 * r();
       if (!this.flapsOut && this.flapsDue > 0 && t > this.flapsDue) {
         c.flaps = Math.max(c.flaps, p.flaps);
         this.flapsOut = true;
       }
-      const wait = /Stay up|Too fast/.test(read);
-      if (/Level off|Hold it here/.test(read)) this.leveling = true;
-      if (wait) this.leveling = false;
+      const wait = /Hold this height/.test(read);
       go = wait ? this.bias - 0.2 : /Now down/.test(read) ? Math.min(p.glide, -3) + this.bias : p.glide + this.bias;
+      // The marks are where the circle belongs. How well somebody keeps it there is a matter of eye and hand.
+      if (beside && t > this.seenAt + this.readsIn) go = s.mark + this.bias * 0.3;
+      else if (/Level|Pull up|back/.test(read) && s.ft < CUE_FROM) this.leveling = true;
+      if (s.ft > CUE_FROM) this.seenAt = t;
       if (this.leveling) go = Math.max(go, Math.atan((clamp(-((height - p.level) / p.hurry) * 60, -1300, 200) * FT) / 60 / (s.kt * KT)) / DEG);
       steep = height < 60 ? 2 : 14;
     } else if (f.start === "river") go = p.glide + this.bias;
@@ -219,7 +236,8 @@ class Person {
         go = lerp(go, clamp(-3.4 + this.hurryUp + (kt - 200) * 0.09, -9, 5), p.watches);
       }
     }
-    if (/Stalling/.test(says) && /Stalling/.test(read)) go = Math.min(go, mark - 1.5);
+    if (/Stalling|Too slow/.test(says) && /Stalling|Too slow/.test(read)) go = Math.min(go, mark - 1.5);
+    if (/Pull|Ease back/.test(says) && /Pull|Ease back/.test(read)) go = Math.max(go, mark + 2);
 
     // To put the marker somewhere, put the nose that much above it.
     this.gap += (nose - mark - this.gap) * Math.min(1, dt / k.gap);
@@ -244,7 +262,7 @@ class Person {
     c.roll = clamp(hand(this.lean, lean) / STICK_ROLL, -1, 1);
   }
 }
-const look = (a: Airplane) => ({ theta: a.theta, q: a.q, phi: a.phi, p: a.p, gamma: a.gamma, ft: a.ra / FT, kt: a.cas / KT, track: a.track, x: a.x, y: a.y, z: a.z });
+const look = (a: Airplane) => ({ mark: -Math.atan(want(a.ra / FT, a.cas / KT) / (101.27 * (a.gs / KT))) / DEG, theta: a.theta, q: a.q, phi: a.phi, p: a.p, gamma: a.gamma, ft: a.ra / FT, kt: a.cas / KT, track: a.track, x: a.x, y: a.y, z: a.z });
 
 const file = readFileSync(new URL("../public/world/world.bin", import.meta.url));
 const world: World = unfold(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
@@ -252,17 +270,17 @@ const middle = (v: number[], share = 0.5) => v.sort((a, b) => a - b)[Math.floor(
 const say = (name: string, ...cells: (number | string)[]) => console.log(name.padEnd(28) + cells.map((c) => (typeof c === "number" ? `${Math.round(100 * c)}%` : c).padStart(6)).join(""));
 
 /** A crowd, and what became of it. */
-function crowd(name: string, n: number, start: Start, again: boolean, who: (i: number) => [Hands, Habits, Plan], seed = 1) {
+function crowd(name: string, n: number, start: Start, who: (i: number) => [Hands, Habits, Plan], seed = 1) {
   const count: Record<Rank, number> = { perfect: 0, good: 0, safe: 0, hard: 0, crash: 0 };
   const [kt, fpm, bridge]: number[][] = [[], [], []];
   let river = 0;
   for (let i = 0; i < n; i++) {
-    const f = new Flight(start, world, { call() {}, cut() {}, word() {}, happen() {} }, "classic", (seed + i) * 31 + 7, again);
+    const f = new Flight(start, world, { call() {}, cut() {}, word() {}, happen() {} }, "classic", (seed + i) * 31 + 7);
     const me = new Person(...who(i), seed + i);
     const hints = new Hints();
     let over = false;
     while (!f.ending && f.t < 520) {
-      me.step(f, 1 / 60, hints.say(f, { touch: true, way: "tilt", tookOff: false, passed: false }).replaceAll("|", ""));
+      me.step(f, 1 / 60, hints.say(f, { touch: true, way: "tilt", tookOff: false, passed: false }).text.replaceAll("|", ""));
       f.update(1 / 60);
       if (!over && f.struck && f.a.y < GWB.y && Math.abs(f.a.x - GWB.x) < 1500) {
         over = true;
@@ -284,8 +302,8 @@ function crowd(name: string, n: number, start: Start, again: boolean, who: (i: n
 
 const n = Number(process.argv[2] ?? 200);
 say("", "RIVER", "CRASH", "HARD", "SAFE", "GOOD+", "  middle landing");
-crowd("first tries, River", n, "river", true, (i) => somebody(i, 1, 0.55));
-crowd("some practice, River", n, "river", true, (i) => somebody(i, 0.6, 0.35));
-for (const [flaps, name] of [[2, "2"], [3, "3"], [4, "FULL"]] as const) crowd(`practiced, River, flaps ${name}`, n, "river", true, () => [NORMAL, PRACTICED, { flaps, glide: -3.6, level: 15, hurry: 4, notches: 2, watches: 1 }], 2000);
-crowd("first flight, from the birds", n, "birds", false, (i) => somebody(i, 1, 0.55));
-crowd("first flight, whole", n, "runway", false, (i) => somebody(i, 1, 0.55));
+crowd("first tries, River", n, "river", (i) => somebody(i, 1, 0.55));
+crowd("some practice, River", n, "river", (i) => somebody(i, 0.6, 0.35));
+for (const [flaps, name] of [[2, "2"], [3, "3"], [4, "FULL"]] as const) crowd(`practiced, River, flaps ${name}`, n, "river", (i) => regular(i, flaps), 2000);
+if (process.argv[3] !== "river") crowd("first flight, from the birds", n, "birds", (i) => somebody(i, 1, 0.55));
+if (process.argv[3] !== "river") crowd("first flight, whole", n, "runway", (i) => somebody(i, 1, 0.55));
