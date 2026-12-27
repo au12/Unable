@@ -128,6 +128,7 @@ tr:first-child td.bar::after { display: none; }
 .coach { grid-area: coach; color: var(--amber); font-weight: 650; font-size: clamp(15px, 4.7vh, 21px); line-height: 1.25; padding: 0.6vh 0; }
 .coach small { display: block; color: var(--dim); font-weight: 500; font-size: 0.68em; }
 .results[data-rank="perfect"] .coach { color: var(--green); }
+@media (max-height: 380px) { .coach small { display: none; } }
 .results footer { grid-area: foot; display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
 .again { background: var(--ink); color: #10181f; border-radius: 9px; padding: 1.5vh 26px; line-height: 1.15; min-width: 190px; }
 .again b { display: block; font-size: 18px; }

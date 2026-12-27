@@ -177,7 +177,12 @@ export class Radio {
     this.T = 0;
     this.ended = false;
     this.i = 0;
-    if (typeof at === "number") while (this.i < GLIDE.length && GLIDE[this.i].t < at) this.played.add(GLIDE[this.i++].id);
+    if (typeof at === "number") {
+      while (this.i < GLIDE.length && GLIDE[this.i].t < at) this.played.add(GLIDE[this.i++].id);
+      // Nobody answers a question that nobody heard.
+      const open = this.i > 0 ? RULES[GLIDE[this.i - 1].id].chain : undefined;
+      while (open && this.i < GLIDE.length && RULES[GLIDE[this.i].id].chain === open) this.played.add(GLIDE[this.i++].id);
+    }
     if (at === "roll") this.queue.push({ c: CALL.clear, wait: 1.2 }, { c: CALL.clear_rb, wait: gapBefore("clear_rb") });
     else for (const id of ["clear", "handoff", "checkin"]) this.played.add(id);
   }

@@ -12,11 +12,15 @@ The FAA released its recordings of that afternoon. Two are used: New York TRACON
 
 ## Two clocks
 
-From the birds on, the game runs a second clock: the recorder's. It starts at the real moment of the strike and has to reach the real moment of the splash exactly when *your* airplane gets there. So the game keeps working out how long you have left, from your height and speed, and lets the recorder's clock run a little faster or slower. A transmission is due when that clock reaches the time it was really made.
+From the birds on, the game runs a second clock: the recorder's. It starts at the real moment of the strike and has to reach the real moment of the splash exactly when *your* airplane gets there. So the game keeps working out how long you have left and lets the recorder's clock run a little faster or slower. A transmission is due when that clock reaches the time it was really made.
 
-The first minute, from "Hit birds" to "We may end up in the Hudson", runs in real time on all but the shortest flights. Whatever is different about your glide is spread over the silences after that.
+How long you have left comes from your height, your speed and your drag, not from how fast the ground is coming up. A dive right after the birds is no hurry: height turned into speed comes back.
 
-Fly the real route at the real speeds, and every call comes within a fraction of a second of when it was made. The tests hold it to that.
+- **From the birds to "We may end up in the Hudson"** the clock runs in real time on all but the shortest flights.
+- **From there to "We're gonna be in the Hudson"** it still does, unless your glide is going to be more than a tenth longer or shorter than theirs. On the real route every call up to this one comes within a tenth of a second or two of when it was made, counted from the birds.
+- **After it** the difference is taken from the silences that are left, so that the tape and you arrive together. On the real route that is a second or two at "radar contact is lost", and three or four at "you still on?".
+
+The tests fly it and hold it to that.
 
 ## Nothing is ever heard too soon
 
@@ -26,14 +30,14 @@ A clock is not enough. Some lines are about something, and they wait for it.
 |---|---|
 | "Hit birds. We lost thrust in both engines." | the birds. They arrive in the middle of another pilot's call, on the same word as they did. |
 | "Over the George Washington Bridge" | you, at the bridge |
-| "We're gonna be in the Hudson" | the moment the river is the only place left to go |
+| "We're gonna be in the Hudson" | you, over the river and heading along it. If you get there much sooner than they did, it is said before you touch, whatever else has to go. |
 | "Radar contact is lost" | you, low enough to be lost |
 | "Off your right side is Teterboro" | New Jersey being on your right |
 | Everything that was said after the splash | your splash |
 
 The last one is the strictest. The recorder's clock stops just short of the splash until the airplane has touched the river, however long you hold it off. The controllers did not know yet, and neither does the tape.
 
-A line that would no longer be true is left out, and with it whatever only makes sense after it. If you turn back for LaGuardia, nobody says "Unable" to the runway you are gliding at.
+A line that would no longer be true is left out, and with it whatever only makes sense after it. Once you point at LaGuardia, nobody says "Unable" to it.
 
 ## When there isn't time for everything
 
@@ -43,22 +47,22 @@ Stay up longer than they did, and calls by other airplanes fill what would be a 
 
 ## If it goes wrong
 
-Hit the city, the bridge, or the river too hard, and the radio breaks off. The screen is black. After three seconds comes a call that is on the real tape too: "Cactus 1529, uh, you still on?"
+Hit the city, the bridge, or the river too hard, and the radio breaks off. The screen is black. After three seconds comes a call that is on the real tape too: "Cactus 1529, uh, you still on?" If he has asked that already, somebody asks him instead: "You know about the Cactus?" He answered three minutes after the splash, not knowing: "Uh, I guess it was a double bird strike and he lost all thrust."
 
 ## Words from the cockpit
 
 What the crew said to each other was recorded as well. That recording was never released, only the NTSB's transcript of it. So a dozen lines of it appear as words on the screen, in italics and marked as what they are, and never as a voice.
 
-They follow the same rule: only while they are true. The radio comes first, so a line waits for a silence long enough to read it in. "This is the captain. Brace for impact" was said over the radio's chatter, and comes a few seconds later here than it did.
+They follow the same rule: only while they are true. The radio comes first, so a line waits for a silence long enough to read it in. "This is the captain. Brace for impact" was said over the radio's chatter, and comes about ten seconds later here than it did.
 
 One word everybody knows is missing: "Mayday". The captain said it three times. The controller was transmitting at that moment, telling him to turn left, so it never reached the controller's tape.
 
 ## What else you hear
 
-Chimes and ground warnings come where the recorder has them. The voice that reads heights aloud is computer speech made for this game, high up it stays quiet while somebody is talking, and near the water it lowers its voice. Wind, engines, birds and water are computed as you fly, and step back whenever the radio speaks.
+The first chimes and ground warnings come where the recorder has them. The voice that reads heights aloud is computer speech made for this game, high up it stays quiet while somebody is talking, and near the water it lowers its voice. Wind, engines, birds and water are computed as you fly, and step back whenever the radio speaks.
 
 Radio, sounds and the heights have their own settings.
 
 ## For the curious
 
-The scheduler is [`src/story/radio.ts`](../src/story/radio.ts), 400 lines without any sound in them. [`tests/radio.test.ts`](../tests/radio.test.ts) flies it through real, fast, slow and foolish flights. `node tools/listen.mjs flight.wav` writes down what a whole flight sounds like.
+The scheduler is [`src/story/radio.ts`](../src/story/radio.ts), 400 lines without any sound in them, and the time you have left is worked out in [`src/story/arrival.ts`](../src/story/arrival.ts). [`tests/radio.test.ts`](../tests/radio.test.ts) flies it through real, fast, slow and foolish flights. `node tools/listen.mjs flight.wav` writes down what a whole flight sounds like.

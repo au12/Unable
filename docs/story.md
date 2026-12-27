@@ -21,7 +21,7 @@ The numbers this game is built on come from the accident report, [NTSB AAR-10/03
 
 In March 2009, two months after the landing, Laminar Research put *Sully's Flight* on the App Store for 99 cents. Laminar makes the flight simulator X-Plane, and the app was built on it. It is easy to mix up with F-Sim Space Shuttle, a similar and equally loved app by other people.
 
-You took off from runway 4, flew through hoops along the captain's real route, hit the birds whatever you did, and heard the real controllers as you went. To pass you had to touch down under 120 knots and under 250 feet a minute. That is close to what the airplane was certified for (118 knots and 210 feet a minute), and softer and slower than the landing it was named after. In the NTSB's own simulator tests, only one ditching in twelve met the target.
+You took off from runway 4, flew through hoops along the captain's real route, hit the birds whatever you did, and heard the real controllers as you went. To pass you had to touch down under 120 knots and under 250 feet a minute. That is close to what the airplane was certified for (118 knots and 210 feet a minute), and softer and slower than the landing it was named after. In the NTSB's own simulator tests, only one ditching in twelve met the airplane's certified target.
 
 It was withdrawn. By one of its developers' account, two complaints ended it: the airline's, about its logo on the airplane, and Apple's, about using the captain's name without his approval. The store page is gone, no copy is known to be archived, and what is left is a few articles and one review video.
 

@@ -12,9 +12,9 @@ An A320 with no engines is a 75-ton glider, and this one is flown by the numbers
 | Lowest selectable speed, flaps 2 | 145 knots | 145 |
 | Balloon when the flaps come out at 270 feet | peaks near 360 feet | 351 with a hand on the stick |
 | Turning straight back to runway 13 | works in the simulator | works |
-| Turning back after 35 seconds | does not | does not |
+| Turning back after 35 seconds | failed, in its one try | works, if flown perfectly |
 
-`npm test` holds all of this, so a change that breaks it does not get in.
+`npm test` holds the first four, so a change that breaks them does not get in.
 
 Also modeled: takeoff and climb thrust, the left engine that kept grinding after the strike and was shut down for a restart, flaps and slats moving at their own speed, gear, speedbrake, ground effect, the wind that day, wheels and brakes, the hull, engines and wings meeting the water at twelve points, sliding, settling and floating.
 
@@ -38,6 +38,8 @@ Four numbers are taken at the first touch, and each is graded from 0 to 100. The
 | Wings | within 1 degree of level | within 4 | within 6 | 0.4 |
 
 The line between SAFE and GOOD on speed and sink is the pass mark of 2009. PERFECT is what the airplane was certified for. The real landing scores 42, SAFE, which is a fair description of a landing that tore the tail open and saved everybody.
+
+With the wheels out the score stops at 39, HARD, however soft the touch. They dig in and throw her on her nose.
 
 ## What it does not do
 

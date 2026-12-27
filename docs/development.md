@@ -3,7 +3,7 @@
 ```sh
 npm ci
 npm run dev          # builds, serves http://localhost:5173 and rebuilds as you type
-npm test             # flight, radio, scoring, world and input, without a browser (4 seconds)
+npm test             # flight, radio, scoring, world and input, without a browser (5 seconds)
 npm run typecheck
 npm run build        # dist/
 npm run server:web && npm run test:ui   # the built game in a real browser; needs Go and Chrome
@@ -50,6 +50,8 @@ The city takes public data of about 2 GB and an hour. In `tools/world`, in this 
 - `tools/screenshots.mjs` takes the pictures in the README.
 
 `node tools/listen.mjs flight.wav` lets the autopilot fly and writes down everything there is to hear, in ten seconds. Run it after any change to the sound: a wrong level or two voices at once show up there long before anybody plays.
+
+`node tools/people.ts` lets a crowd of modeled people land on the river: a third of a second from eye to hand, a tremor, one number read at a time, and nothing known but the hints on the screen. It says how many crash and how many pass, on the first try and with practice. Run it after any change to the airplane, the hints or the score. Compare before and after, and believe real flights over the model.
 
 ## Releases
 

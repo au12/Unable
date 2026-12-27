@@ -72,6 +72,10 @@ async function go() {
     const url = canvas.toDataURL("image/jpeg", 0.92);
     return { url, ms: Math.round(performance.now() - t), triangles: scene.buildings.triangles, calls: scene.buildings.calls, terrain: scene.terrain.drawn, error: gl.getError() };
   },
+  /** 1 is what a phone gets, 2 and 4 what one gets that can't keep up. */
+  thin(n: number) {
+    scene.buildings.detail = 0.0024 * n;
+  },
   size(w: number, h: number) {
     canvas.width = w;
     canvas.height = h;

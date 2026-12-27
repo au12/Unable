@@ -9,7 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/au12/Unable/issues</Support>
   <Project>https://github.com/au12/Unable</Project>
-  <Overview>A flight simulator of one five-minute flight: January 15, 2009, LaGuardia to the Hudson. Take off, meet the geese, and put it down on the river as gently as you can, while the real controller recording plays around what you do. It runs in the browser on a phone, tablet or computer. Tilt the phone to steer. The container only hands out the game: it stores nothing, needs no other service, and uses a few megabytes of memory.</Overview>
+  <Overview>A flight simulator of one five-minute flight: January 15, 2009, LaGuardia to the Hudson. Take off, meet the geese, and put it down on the river as gently as you can, while the real controller recording plays around what you do. It runs in the browser on a phone, tablet or computer. Tilt the phone to steer. The container only hands out the game: it stores nothing, needs no other service, and uses about 20 MB of memory.</Overview>
   <Category>GameServers: Other:</Category>
   <WebUI>http://[IP]:[PORT:1549]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/au12/Unable/main/unraid/unable.xml</TemplateURL>

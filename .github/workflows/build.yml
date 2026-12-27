@@ -189,10 +189,13 @@ jobs:
           awk -v h="## v$V " 'index($0, h) == 1 { on = 1; next } on && /^## v/ { exit } on' CHANGELOG.md > notes.md
           [ -s notes.md ] || { echo "::error::Nothing in CHANGELOG.md for v$V"; exit 1; }
           printf '\n**Docker:** `docker pull ghcr.io/au12/unable:%s`\n' "$V" >> notes.md
-          if "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "packages/Unable-$V.apk" | grep -q "CN=Android Debug"; then
+          signer=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "packages/Unable-$V.apk")
+          if [[ "$signer" == *"CN=Android Debug"* ]]; then
             printf '\n**Android:** this APK is signed with a throwaway key. It cannot update an installed copy, and the next one cannot update it: uninstall the old one first.\n' >> notes.md
           fi
-          names=(-t "$IMAGE:$V"); if [ "$GITHUB_REF" = refs/heads/main ]; then names+=(-t "$IMAGE:${V%.*}" -t "$IMAGE:${V%%.*}" -t "$IMAGE:latest"); fi
+          names=(-t "$IMAGE:$V" -t "$IMAGE:${V%.*}")
+          # A fix for an older version, from its own branch, leaves latest where it is.
+          if [ "$GITHUB_REF" = refs/heads/main ]; then names+=(-t "$IMAGE:${V%%.*}" -t "$IMAGE:latest"); fi
           docker buildx imagetools create "${names[@]}" "$IMAGE@$DIGEST"
           gh release create "v$V" packages/Unable-* --target "$GITHUB_SHA" --title "Unable $V" --notes-file notes.md
           gh release view "v$V" --json assets --jq '.assets[].name'

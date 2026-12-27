@@ -106,6 +106,8 @@ export class Splash {
     if (dig <= 0) return;
     // A bow wave, out to both sides and past the windows.
     for (const side of [-1, 1]) this.spray.throw(count(260 * dig), p.x + s * 15.5 + c * 1.7 * side, p.y + c * 15.5 - s * 1.7 * side, 0.2, vx * 0.84 + c * side * 9 * v, vy * 0.84 - s * side * 9 * v, 7.5 * v, 3.5, 0.5 + 0.6 * v, 0.9, 0.55);
+    // And a jet ahead of her: for a moment it outruns the nose, stands in front of the glass, and then it is over it.
+    for (const side of [-1, 0, 1]) this.spray.throw(count(170 * dig), p.x + s * 19.5 + c * 1.7 * side, p.y + c * 19.5 - s * 1.7 * side, 0.1, vx * 1.24 + c * side * 5 * v, vy * 1.24 - s * side * 5 * v, (8.5 - Math.abs(side)) * v, 7, 0.38, 0.8, 0.5);
     if (nose >= 1.1) return;
     if (!this.dug) {
       this.dug = true;

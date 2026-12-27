@@ -16,6 +16,8 @@ export class Quality {
   fps = 60;
   /** Five seconds a line while flying: frames a second, share of late frames, sharpness. For the report. */
   readonly history: { fps: number; late: number; scale: number }[] = [];
+  /** Asked when fewer pixels did not help: is there anything else to leave out? */
+  thinner: () => boolean = () => false;
   private hN = 0;
   private hT = 0;
   private hLate = 0;
@@ -96,8 +98,8 @@ export class Quality {
       // A quarter of the pixels and not a bit faster: it is not the picture that is slow.
       this.scale = w.scale;
       this.ceiling = w.ceiling;
-      this.beat = mean;
       this.was = null;
+      if (!this.thinner()) this.beat = mean;
       return;
     }
     if (w) w.tries++;

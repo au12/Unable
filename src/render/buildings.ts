@@ -147,7 +147,7 @@ export class BuildingsView {
   private readonly gl: GL;
   private readonly p: Program;
   private readonly list: Drawn[] = [];
-  /** Smallest thing worth drawing, as an angle. Raised on slow devices. */
+  /** Smallest thing worth drawing, as an angle. */
   detail = 0.0024;
   triangles = 0;
   calls = 0;
@@ -182,6 +182,13 @@ export class BuildingsView {
     );
     // The chip has its own copy now.
     this.list.push({ ...c, vertices: new ArrayBuffer(0), indices: new Uint16Array(0), vao, type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, bytes: wide ? 4 : 2, d: 0, ball: Math.hypot(c.r, c.hi / 2) });
+  }
+
+  /** Leave out half of what is far away and small. True if there was still something to leave out. */
+  thinner(): boolean {
+    if (this.detail > 0.0024 * 3) return false;
+    this.detail *= 2;
+    return true;
   }
 
   draw(cam: Camera) {

@@ -2,7 +2,7 @@
 
 One goal: **the flight of January 15, 2009, as true and as smooth as it can be, on a phone.** It remembers *Sully's Flight* (Laminar Research, 2009), which is lost. When in doubt, the question is what somebody who loved that app would want, and then what is true.
 
-## Settled. Don't reopen without Adam
+## Settled. Don't reopen without au12
 
 - **The recording is the real one and is never changed.** Cut, leveled, and spaced; never stretched, never re-voiced. No line may be heard before the thing it is about. Nothing said after the splash is heard before the splash. `tests/radio.test.ts` and `tests/story.test.ts` hold this. A change that weakens them is wrong.
 - **The pass mark is 120 knots and 250 feet a minute.** It is hard on purpose. Don't make it easier; make it clearer.
@@ -19,7 +19,7 @@ One goal: **the flight of January 15, 2009, as true and as smooth as it can be, 
 - TypeScript without a framework or an engine, hand-written WebGL 2. Everything else was bigger than the whole game. A dependency needs a measured reason.
 - The two apps are thin shells around the web build in the system's web view. The page is the product; a shell adds the motion sensor, vibration, a locked screen, sound with the ring switch off, and sharing a file.
 - `src/sim` and `src/story` never touch the screen, the sound or the clock on the wall, so whole flights run in tests in milliseconds. Keep it so.
-- 240 physics steps a second whatever the frame rate. The frame loop makes no garbage.
+- 240 physics steps a second whatever the frame rate. The frame loop makes about 40 KB of garbage a frame, and should make less, not more: no lists, closures or `Math.hypot` per object.
 - Budgets: 13 MB to download, 110 draw calls, 400,000 triangles, 60 frames a second on a five-year-old phone. The game lowers its sharpness before it drops frames.
 - iOS serves the page from `unable://localhost/`, Android from `https://appassets.androidplatform.net/`. Scores belong to those addresses, so **never change them**.
 - The container only hands out files: no data folder, no `PUID`, `PGID` or `TZ`, one port, 1549. It runs read-only without capabilities. Framing the page is allowed, so a homepage can embed it.
@@ -29,6 +29,8 @@ One goal: **the flight of January 15, 2009, as true and as smooth as it can be, 
 
 - `npm run check` before every push, and `npm run server:web && npm run test:ui` when a screen, a tap or a key changed.
 - After a change to sound: `node tools/listen.mjs flight.wav`, and look at the levels or run a speech recognizer over it. It found the voice reading heights talking over the tape.
+- After a change to the last 300 feet, the hints or the score: `node tools/people.ts`. It lands a crowd of modeled people with slow hands, and says how many crash, pass and learn. It is a model: believe real flights over it.
+- After a change to the radio's clock: the story tests hold it to the second. "In the Hudson" comes when it was said, counted from the birds, and a dive must not hurry it.
 - After a visible change: `node tools/screenshots.mjs`, and look at every picture.
 - The world, the audio and the icons are made by scripts in `tools`. Never edit `world.bin`, `tiles.bin`, `radio.mp3`, `calls-data.ts` or `track-data.ts` by hand.
 - `tests/docs.test.ts` fails on British spelling, dead links and a version without a changelog entry.
@@ -38,7 +40,7 @@ One goal: **the flight of January 15, 2009, as true and as smooth as it can be, 
 
 Bump `version` in `package.json` and add `## vX.Y.Z — YYYY-MM-DD` to the top of `CHANGELOG.md` in one commit on `main`. The workflow tests, builds the image and both apps, tags the commit and publishes. If it fails, run it again by hand on `main`; a version without its tag is still unreleased. Push nothing under `.github/workflows` while one runs.
 
-## Open, and Adam's to decide
+## Open, and au12's to decide
 
 - Whether it goes to the App Store and Google Play. Apple took the original down over the captain's name; ours doesn't use it, but a review may still ask.
 - What the original's end screen showed. No source has it. If he remembers, the results page can bow to it.

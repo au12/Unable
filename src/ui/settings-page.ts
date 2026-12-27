@@ -294,8 +294,8 @@ function how(cx: SettingsContext) {
     step("Takeoff", `Flaps down one or two notches, throttle all the way up, brakes off. At 140 knots ${touch ? "pull the top of the phone toward you" : "pull back"} until the nose is about 12 degrees up. Gear up. Follow the hoops.`),
     step("The birds", "They come after about six miles, wherever you are. Both engines quit. Lower the nose at once: speed is the only thing you have now. About 200 knots is right with no flaps."),
     step("The glide", "Turn left with the hoops, over the George Washington Bridge and down the river. Trade height for distance, never speed for height."),
-    step("The last hundred feet", "The hoops end here, because the real one hit hard. Flaps at about 300 feet, 2 or more. Come down with 150 knots in hand. Start to level off at 100 feet and be level by 15. Then hold it there: keep easing back while the speed runs down, and let it touch when it can no longer fly, nose about 12 up with full flaps, 15 with flaps 2."),
-    step("Reading the numbers", "Close to the water three numbers appear under the round path marker: knots, feet a minute down, and feet to go. Each is green when it would pass as it stands."),
+    step("The last hundred feet", "The hoops end here, because the real one hit hard. Flaps 3 at about 300 feet. Stay up there until 150 knots, and then go down at once: most first tries end because they are too fast. Start to level off at 100 feet and be level by 15. Then hold it there: keep easing back while the speed runs down, and let it touch when it can no longer fly, nose about 13 degrees up. Wheels up."),
+    step("Reading the numbers", "Close to the water three numbers appear under the round path marker: knots, feet a minute down, and feet to go. Knots and feet a minute turn green when they would pass."),
     touch ? null : step("Keys", "Arrows or WASD steer, down is pull. F and V move the flaps, plus and minus the throttle, G the gear, B the brakes, slash the speedbrake, brackets the trim, C the view from outside. Q and E are the rudder. R flies again, P pauses."),
   );
 }
@@ -369,13 +369,12 @@ function about(cx: SettingsContext) {
     () => main(cx),
     lead("One flight, five minutes, as true as it could be made. Free and open source."),
     group("Facts", fact("Version", host.version), fact("Runs as", host.info ? `${host.info.platform === "ios" ? "iPhone" : "Android"} app` : "web page"), fact("Graphics", g.renderer), fact("Drawing at", g.size)),
-    group("More", el("a", "row"), ),
     el("div", "pair", button("mid", "Start the game again", () => location.reload()), button("mid", "All settings as new", () => {
       Object.assign(cx.s, DEFAULTS, { start: cx.s.start });
       cx.changed();
       toast("As new");
     })),
-    el("p", "foot", link(REPO, "github.com/au12/Unable"), "  \u00b7  MIT license"),
+    el("p", "foot", link(REPO, "github.com/au12/Unable"), "  \u00b7  MIT license  \u00b7  ", link(`${REPO}/blob/main/docs/sources.md`, "Sources and credits")),
+    el("p", "foot", "City shapes \u00a9 ", link("https://www.openstreetmap.org/copyright", "OpenStreetMap contributors"), " and Overture Maps Foundation, ODbL 1.0"),
   );
-  root!.querySelector("a.row")?.closest("section")?.remove();
 }

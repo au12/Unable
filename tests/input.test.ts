@@ -43,3 +43,32 @@ test("tilt works from any way of holding the phone", () => {
     ok(c.roll < -0.05, `left edge down at ${hold} should bank left, got ${c.roll}`);
   }
 });
+
+test("a game controller announces itself, gives orders, and lets go of the stick when it is gone", () => {
+  const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+  const nav = navigator as unknown as { getGamepads?: () => unknown[] };
+  nav.getGamepads = () => [null, pad];
+  const i = new Input();
+  const heard: string[] = [];
+  i.onAction = (a) => heard.push(a);
+  i.onPad = (there) => heard.push(there ? "came" : "went");
+  // A browser shows it only once a button is down. That press is no order.
+  pad.buttons[0].pressed = true;
+  i.pad();
+  i.pad();
+  pad.buttons[0].pressed = false;
+  i.pad();
+  pad.buttons[0].pressed = true;
+  i.pad();
+  ok(heard.join() === "came,go", heard.join());
+  i.way = "pad";
+  pad.axes = [0.6, -0.4];
+  const c = newControls();
+  i.sample(c, 1 / 60);
+  ok(c.roll > 0.4 && c.pitch < -0.2, `stick at ${c.roll.toFixed(2)}, ${c.pitch.toFixed(2)}`);
+  // Out of reach in a turn: the stick must not stay where it was.
+  pad.connected = false;
+  i.sample(c, 1 / 60);
+  ok(heard[2] === "went" && c.roll === 0 && c.pitch === 0, `${heard.join()}, stick at ${c.roll}, ${c.pitch}`);
+  delete nav.getGamepads;
+});

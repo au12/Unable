@@ -334,6 +334,9 @@ for (const [w, h, name] of [[640, 360, "smallest phone"], [932, 430, "largest ph
     await skip(p, "unable.state === 'results'");
     await laidOut(p, "results");
     await shot(p, `11-${w}-results`);
+    // Whatever this landing earned: there has to be room for the longest advice there is.
+    await p.evaluate(() => (document.querySelector(".coach").lastChild.textContent = "Too fast to stop flying. Hold it just off the water until the speed is gone: 22 knots to lose."));
+    await laidOut(p, "results with the longest advice");
   });
 
 try {

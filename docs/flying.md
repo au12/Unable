@@ -43,19 +43,20 @@ The nose goes down at once. Speed is the only thing you have now, and the airpla
 
 - **200 knots** with no flaps is about right. Below 170 it starts to sink faster.
 - Turn left with the hoops, over the George Washington Bridge and down the river.
-- LaGuardia really is in reach for the first half minute. You may try. The radio copes.
+- LaGuardia really is in reach for more than a minute, if you fly it perfectly. You may try. The radio copes.
 
 ## The last 300 feet
 
 Here the real flight and yours part. The hoops fade out at 300 feet because the real airplane hit hard: 125 knots and 750 feet a minute, with the captain pulling as hard as the computers would let him.
 
-1. **Flaps 2 or more at about 300 feet.** The airplane balloons, then wants to sink.
-2. **Keep 150 knots** down to 100 feet. Speed is what you will flare with.
-3. **Start to level off at 100 feet and be level by 15.** Sooner is better than later.
-4. **Hold it there.** Ease back as the speed runs down, a little more every second, and don't climb.
-5. **Let it touch** when it can no longer fly: under 120 knots, nose about 12 degrees up, wings level.
+1. **Flaps 3 at about 300 feet.** The airplane balloons, then wants to sink. FULL is a little easier still, 2 is what they had and a little harder.
+2. **Stay up there until 150 knots.** You arrive too fast, and too much speed at the water is what ends most first tries. The real one stayed between 210 and 350 feet until 150, half a minute before the water.
+3. **Then go down, at once.** Wait longer and the speed you need for the last part is gone.
+4. **Start to level off at 100 feet and be level by 15.** Sooner is better than later.
+5. **Hold it there.** Ease back as the speed runs down, a little more every second, and don't climb.
+6. **Let it touch** when it can no longer fly: under 120 knots, nose about 13 degrees up, wings level.
 
-Three numbers appear under the round path marker below 220 feet: knots, feet a minute down, and feet to go. Each is green when it would pass as it stands.
+Three numbers appear under the round path marker below 220 feet: knots, feet a minute down, and feet to go. Knots and feet a minute turn green when they would pass. At the touch your two numbers stand still for a moment, green or amber.
 
 ## The score
 
@@ -69,9 +70,9 @@ The first touch is what counts, even if you bounce. Speed, sink, nose and wings 
 | **HARD** | under 40 | The hull opens and she settles fast |
 | **CRASH** | | The screen goes black, and the controller asks whether you are still on |
 
-The exact limits are in [The airplane](airplane.md#the-landing).
+The exact limits are in [The airplane](airplane.md#the-landing). Leave the wheels up: they dig in, and with them out no landing is better than HARD.
 
-**Watch it** plays your landing from outside with the real one beside it as a ghost. **Look around** lets you turn about the airplane while people climb out onto the wings and the ferries come.
+**Watch it** plays the last of your flight from outside with the real airplane beside you. Both meet the water at the same moment, so you see what yours did better. **Look around** lets you turn about the airplane while people climb out onto the wings and the ferries come.
 
 ## Making it easier or harder
 

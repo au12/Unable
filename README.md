@@ -4,14 +4,17 @@
 January 15, 2009. Geese stop both engines over the Bronx. You have three and a half minutes and a river.<br>
 A flight simulator of one flight, with the real radio, for iPhone, Android and any browser.
 </p>
+<p align="center"><a href="docs/apps.md">The apps</a> · <a href="docs/install.md">The web game</a> · <a href="docs/flying.md">How to fly it</a> · <a href="docs/story.md">The story</a></p>
 
 ![Over upper Manhattan, gliding, with the George Washington Bridge ahead](docs/screenshots/desktop-bridge.jpg)
 
 ## What it is
 
-You take off from LaGuardia and climb through hoops along the captain's real route. At about 2,900 feet the birds come, whatever you do. Then it is a glider, the river is the only place left, and you have to put it down softer and slower than the real one: **under 120 knots and under 250 feet a minute.** That is hard. It is meant to be.
+You take off from LaGuardia and climb through hoops along the captain's real route. At about 2,900 feet the birds come, whatever you do. Then it is a glider, LaGuardia slips out of reach, and you have to put it in the river softer and slower than the real one: **under 120 knots and under 250 feet a minute.** That is hard. It is meant to be.
 
-- **The real recording.** Every word on the radio is the FAA's own tape of that afternoon, and each transmission waits for its moment in *your* flight. "We're gonna be in the Hudson" comes when the river is the only place left to go. Nothing that was said after the splash is ever heard before yours. [How the radio works](docs/radio.md)
+In the NTSB's simulator one ditching in twelve came down as gently as the airplane was certified for. That pilot leveled off a few feet up and let the speed run out. That is how you pass here.
+
+- **The real recording.** Every word on the radio is the FAA's own tape of that afternoon, and each transmission waits for its moment in *your* flight. The birds come in the middle of the same word. "We're gonna be in the Hudson" comes on the second it was said, once you are over the river. Nothing that was said after the splash is ever heard before yours. [How the radio works](docs/radio.md)
 - **The real airplane.** An A320 without engines, set to the numbers in the accident report and checked against its flight recorder. Fly it with plain controls, or with the flight computers the crew had. [The airplane](docs/airplane.md)
 - **The real place.** New York as it stood that winter, built from the aerial photographs of 2007 and 2008 and the city's own 3D model, with that day's inch of snow and that hour's low sun down the river. [New York, January 2009](docs/new-york.md)
 - **A score that tells you why.** Four numbers at the first touch, the worst one counts, and one line on what to do next time. Again is one tap and a second away. [Flying it](docs/flying.md)
@@ -19,7 +22,7 @@ You take off from LaGuardia and climb through hoops along the captain's real rou
 
 ## Why it exists
 
-In March 2009 the makers of X-Plane sold a 99-cent iPhone app of this flight. It was brutal and wonderful, it was withdrawn over the airline's logo and the captain's name, and no copy is known to survive. Unable is a new game, built from scratch in its memory. It uses none of that app's code, pictures or sound. [The flight, and the app from 2009](docs/story.md)
+In March 2009 the makers of X-Plane sold a 99-cent iPhone app of this flight. It was brutal and wonderful. It was withdrawn, by one of its developers' account over the airline's logo and the captain's name, and no copy is known to survive. Unable is a new game, built from scratch in its memory. It uses none of that app's code, pictures or sound. [The flight, and the app from 2009](docs/story.md)
 
 | | |
 |---|---|
@@ -55,7 +58,7 @@ The first flight explains itself one line at a time. To go straight to the hard 
 
 ## What it doesn't do
 
-- It has not been flown on a real phone by anybody but its owner yet, and no A320 pilot has checked it. The numbers behind it are in [The airplane](docs/airplane.md).
+- Nobody has flown it on a real phone yet, and no A320 pilot has checked it. The numbers behind it are in [The airplane](docs/airplane.md).
 - One flight, one airplane, one afternoon. There is no free flight.
 - The cracks in the windshield are from the app of 2009. The real glass held.
 - What the crew said to each other was never released as sound, so it appears as words on the screen.
@@ -68,4 +71,4 @@ The first flight explains itself one line at a time. To go straight to the hard 
 
 The code is under the [MIT license](LICENSE). The city's building shapes include data from Overture Maps and OpenStreetMap contributors and are under the ODbL. Everything else and everybody else is on [Sources, credits and licenses](docs/sources.md).
 
-Nobody who was on flight 1549, the airline, Airbus and Laminar Research have anything to do with this game.
+This game has nothing to do with anyone who was on flight 1549, the airline, Airbus or Laminar Research.

@@ -29,7 +29,10 @@ export class Input {
   private zeroPitch = 45 * DEG;
   private zeroRoll = 0;
   private padHeld = 0;
-  private padLive = false;
+  /** A game controller is there. Browsers say so only once a button on it was pressed. */
+  hasPad = false;
+  /** One came, or went: out of reach, or its battery is flat. */
+  onPad: (there: boolean) => void = () => {};
 
   listen(target: Window) {
     // The phone apps measure tilt themselves, with less delay, and say which way is up in the glass's axes.
@@ -182,7 +185,12 @@ export class Input {
   /** Hear the controller. Called with the stick in the air, and once a frame everywhere else. */
   pad() {
     const g = navigator.getGamepads?.().find((x) => x?.connected);
-    if (!g) return;
+    if (!g) {
+      if (!this.hasPad) return;
+      this.hasPad = false;
+      this.padP = this.padR = this.padHeld = 0;
+      return this.onPad(false);
+    }
     const dead = (v: number) => (Math.abs(v) < 0.09 ? 0 : (v - Math.sign(v) * 0.09) / 0.91);
     this.padR = dead(g.axes[0] ?? 0);
     this.padP = dead(g.axes[1] ?? 0);
@@ -191,9 +199,10 @@ export class Input {
     g.buttons.forEach((b, i) => b.pressed && (held |= 1 << i));
     const fresh = held & ~this.padHeld;
     this.padHeld = held;
-    if (!this.padLive) {
-      this.padLive = true;
-      return;
+    if (!this.hasPad) {
+      // The button that woke it is no order.
+      this.hasPad = true;
+      return this.onPad(true);
     }
     for (const [i, a] of PAD) if (fresh & (1 << i)) this.onAction(a);
   }

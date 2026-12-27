@@ -106,7 +106,7 @@ export function verdict(ending: Ending, s: Score | null, struck = true): string 
     }[s.rank];
   if (ending === "runway") return "You made it back. In the NTSB's simulator, so did about half of the pilots who turned the moment the birds hit. The one who took 35 seconds to understand it did not.";
   if (ending === "bridge") return "The George Washington Bridge. The real flight crossed about 650 feet above its towers.";
-  if (ending === "building") return "The city was everywhere except the river.";
+  if (ending === "building") return "The river was the only open ground.";
   return "There was nowhere to land but the water.";
 }
 
@@ -138,9 +138,9 @@ export function coach(s: Score, d: Touchdown, tail: Tail): string {
   const r5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
   if (s.points >= 95) return "Nothing. That was it.";
   if (s.worst === "wings") return `Wings level first. You touched ${Math.abs(d.roll).toFixed(0)} degrees ${d.roll > 0 ? "right" : "left"} wing low.`;
-  // Forty knots too many at the bottom is where most first tries go wrong, and nothing done down there mends it.
   if (d.gearDown) return "Wheels up for a river. They dig in and throw her on her nose.";
-  if (p50 && p50[2] > 160 && k >= 120) return `You came down at ${Math.round(p50[2])} knots. Stay at 200 feet until it is 150, then go down.`;
+  // Forty knots too many at the bottom is where most first tries go wrong, and nothing done down there mends it.
+  if (p50 && p50[2] > 160 && k >= 120) return `You came down at ${Math.round(p50[2])} knots. Wait at 200 feet for 150, then go down.`;
   if (k >= 140 && f > 400) return "You flew into it. Start to level off at 100 feet, and be level by 15.";
   if (k >= 140) return `Too fast to stop flying. Hold it just off the water until the speed is gone: ${Math.round(k - 118)} knots to lose.`;
   if (rose > 40) return `You pulled too hard and climbed ${r5(rose)} feet. Pull less, and later.`;

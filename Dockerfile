@@ -23,7 +23,7 @@ ARG VERSION=dev
 LABEL org.opencontainers.image.title="Unable" \
       org.opencontainers.image.description="Both engines are gone and the Hudson is right there. A flight simulator of one five-minute flight, with the real radio." \
       org.opencontainers.image.source="https://github.com/au12/Unable" \
-      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.licenses="MIT AND ODbL-1.0" \
       org.opencontainers.image.version="${VERSION}"
 COPY --from=server /unable /unable
 USER 65534:65534

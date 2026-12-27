@@ -117,6 +117,11 @@ class Game {
     document.getElementById("ui")!.append(el("div", "turn", el("h1", "", "Unable"), el("p", "", "Turn the phone on its side.")));
     this.input.listen(window);
     this.input.onAction = (a) => this.act(a);
+    this.input.onPad = (there) => {
+      this.steerBy();
+      if (this.state === "ready") this.invite();
+      else if (!there) this.pause(true);
+    };
     window.addEventListener("mousemove", (e) => {
       const w = innerWidth;
       const h = innerHeight;
@@ -163,6 +168,8 @@ class Game {
     l.world.terrain.vertices = new ArrayBuffer(0);
     l.world.terrain.indices = new Uint32Array(0);
     this.view = new View(gl, this.scene);
+    this.quality.thinner = () => this.scene.buildings.thinner();
+    if (lost.simpler) this.scene.buildings.thinner();
     await Promise.all([l.pictures, sound]);
     this.scene.tilesDone();
     const e = gl.getError();
@@ -188,7 +195,7 @@ class Game {
   /** Which way to steer, given the setting and the device. */
   private steerBy() {
     const s = this.settings.steer;
-    this.input.way = s === "auto" ? (coarse() ? (this.input.tilting || !this.woken ? "tilt" : "touch") : "mouse") : s;
+    this.input.way = s === "auto" ? (this.input.hasPad ? "pad" : coarse() ? (this.input.tilting || !this.woken ? "tilt" : "touch") : "mouse") : s;
     this.input.full = this.settings.tilt;
   }
 

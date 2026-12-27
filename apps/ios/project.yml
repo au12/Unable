@@ -31,7 +31,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.simulation-games
         UILaunchScreen: { UIColorName: Splash }
-        # The traditional look on iOS 26, as Adam's other apps.
+        # The traditional look on iOS 26, as au12's other apps.
         UIDesignRequiresCompatibility: true
         ITSAppUsesNonExemptEncryption: false
         UIRequiredDeviceCapabilities: [arm64, opengles-3, gyroscope, accelerometer]
