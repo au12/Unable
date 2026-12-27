@@ -171,9 +171,9 @@ h1, h2, p { margin: 0; }
 .facts .me { color: var(--ink); }
 .facts .me::before { background: var(--ink); border-color: var(--ink); }
 .verdict { top: 7.3rem; color: #d6dfe6; }
-.rows { top: 12.5rem; }
-.rows .row { display: grid; grid-template-columns: 5.4rem 9.6rem 1fr; align-items: start; gap: 0; min-height: 0; height: 3.6rem; padding: 0; border: 0; cursor: default; }
-.rows .row:nth-child(n + 3) { height: 2.7rem; }
+.rows { top: 12.3rem; }
+.rows .row { display: grid; grid-template-columns: 5.4rem 9.6rem 1fr; align-items: start; gap: 0; min-height: 0; height: 3.5rem; padding: 0; border: 0; cursor: default; }
+.rows .row:nth-child(n + 3) { height: 2.6rem; }
 .rows span { color: var(--dim); line-height: 2.2rem; }
 .rows b { font-size: 1.7rem; font-weight: 700; text-align: right; white-space: nowrap; line-height: 2.2rem; }
 .rows .worst b { color: var(--amber); }
@@ -186,7 +186,7 @@ h1, h2, p { margin: 0; }
 .scale .you { top: calc(0.2rem + 2px); width: 1.4rem; height: 1.4rem; margin-left: -0.7rem; border-radius: 50%; background: var(--ink); }
 .worst .you { background: var(--amber); }
 .scale small { top: 1.7rem; transform: translateX(-50%); font-size: 1.3rem; color: var(--dim); white-space: nowrap; line-height: 1.4; }
-.next { text-wrap: pretty; bottom: calc(env(safe-area-inset-bottom, 0px) * 0.5 + 7.8rem); font-size: 1.7rem; font-weight: 650; line-height: 1.25; color: var(--amber); }
+.next { text-wrap: pretty; bottom: calc(env(safe-area-inset-bottom, 0px) * 0.5 + 8.2rem); font-size: 1.6rem; font-weight: 650; line-height: 1.25; color: var(--amber); }
 .next small { font-size: 1.3rem; font-weight: 500; color: var(--dim); margin-right: 0.9rem; }
 .notes { right: calc(env(safe-area-inset-right, 0px) + var(--edge)); top: 2.1rem; text-align: right; line-height: 1.55; font-weight: 600; text-shadow: 0 0 0.5rem rgba(8, 14, 20, 0.85), 0 1px 2px rgba(8, 14, 20, 0.8); }
 .mile { right: calc(env(safe-area-inset-right, 0px) + var(--edge)); bottom: calc(env(safe-area-inset-bottom, 0px) * 0.5 + 8.8rem); width: 33.6rem; max-width: 40vw; }
@@ -210,8 +210,8 @@ h1, h2, p { margin: 0; }
 .prize p { grid-column: 2; color: var(--dim); }
 /* No room for five on a small phone. Watch it leads there as well. */
 @media (max-width: 760px) { .loud ~ .around { display: none; } }
-/* Long advice on a low screen: the scales move up, and what passes stands on the line itself. */
-@media (max-width: 760px) and (max-height: 400px) { .rows { top: 11.6rem; } .rows .row { height: 3.3rem; } .rows .row:nth-child(n + 3) { height: 2.4rem; } .next { font-size: 1.5rem; bottom: calc(env(safe-area-inset-bottom, 0px) * 0.5 + 7.4rem); } }
+/* A small phone is narrow as well: everything a little closer. */
+@media (max-width: 760px) { .rows { top: 11.6rem; } .rows .row { height: 3.2rem; } .rows .row:nth-child(n + 3) { height: 2.3rem; } .results .next { font-size: 1.45rem; max-width: 53vw; } .verdict { font-size: 1.4rem; } }
 /* While she still slides only the headline is there. */
 .results.early::before { opacity: 0; }
 .results.early > :not(h2):not(.again) { opacity: 0; pointer-events: none; transform: translateX(-1.2rem); }

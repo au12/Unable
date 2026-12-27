@@ -105,7 +105,7 @@ export class View {
   private sideNow = 0;
   /** Neither numbers nor marks, for the challenge of that name. */
   bare = false;
-  /** STUB:kenji. The words name a side, so the arrow at the edge keeps quiet. */
+  /** The words on the glass say which side. Then the chevron keeps quiet. */
   sided = false;
   private time = 0;
   /** Seconds since the river came over the nose. */
@@ -671,7 +671,7 @@ export class View {
       const low = f.struck && f.committed ? clamp((s.ra - 260) / 80, 0, 1) : 1;
       if (this.hoops && !f.ending && low > 0) {
         drawHoops(L, this.cam, HOOPS, i, w, h, on * low, s.edge);
-        if (a.airborne && i < HOOPS.length) drawWay(L, this.cam, next, w, h, on * low, s.edge);
+        if (a.airborne && !this.sided && i < HOOPS.length) drawWay(L, this.cam, next, w, h, on * low, s.edge);
       }
       this.frozen = Math.max(0, this.frozen - dt);
       const d = a.touchdown;

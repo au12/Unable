@@ -6,7 +6,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
 
-const PORT = 8177;
+// Two of these at once must not talk to each other's game.
+const PORT = 8200 + (process.pid % 700);
 const out = "shots/ui";
 mkdirSync(out, { recursive: true });
 execFileSync("go", ["build", "-o", "../unable-server", "."], { cwd: "server", stdio: "inherit", env: { ...process.env, CGO_ENABLED: "0" } });

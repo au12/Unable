@@ -28,7 +28,7 @@ export interface After {
 
 const NAMES: Record<Item, string> = { speed: "Speed", sink: "Sink", nose: "Nose", wings: "Wings" };
 const END: Record<Ending, string> = { water: "the water", runway: "LaGuardia", land: "the shore", building: "the roofs", bridge: "the bridge", ground: "the ground" };
-const next = (why: string, what: string) => el("p", "next", el("small", "", why ? `${why} Next time` : "Next time"), what);
+const next = (why: string, what: string) => el("p", "next", el("small", "", why || "Next time"), what);
 /** A number as people say it. */
 export const amount = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 const tens = (ft: number) => (ft < 10 ? "less than 10 feet" : `${Math.floor(ft / 10) * 10} feet`);

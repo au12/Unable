@@ -12,7 +12,7 @@ if (!existsSync(driver) || !mini) {
   console.log("no WebKit here (webkit2gtk-driver), so it wasn't tried in one");
   process.exit(process.env.CI ? 1 : 0);
 }
-const [PORT, DRIVER, SCREEN] = [8178, 4497, ":97"];
+const [PORT, DRIVER, SCREEN] = [8900 + (process.pid % 90), 4400 + (process.pid % 90), `:${100 + (process.pid % 90)}`];
 const out = "shots/webkit";
 mkdirSync(out, { recursive: true });
 execFileSync("go", ["build", "-o", "../unable-server", "."], { cwd: "server", stdio: "inherit", env: { ...process.env, CGO_ENABLED: "0" } });
