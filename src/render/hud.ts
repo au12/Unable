@@ -337,7 +337,8 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
     const y = ty - (goal - s.kt) * PER_KT * k;
     pen(L, 1.9, k);
     ink(L, WHITE, a);
-    if (full && Math.abs(y - ty) < reach && Math.abs(y - ty) > 20 * k) {
+    // Not over the readout, nor over the words under it.
+    if (full && Math.abs(y - ty) < reach && (y < ty - 20 * k || y > ty + 38 * k)) {
       const x = lx + 7 * k;
       L.line(x, y, x + 9 * k, y - 5 * k);
       L.line(x + 9 * k, y - 5 * k, x + 9 * k, y + 5 * k);
