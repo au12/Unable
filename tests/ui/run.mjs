@@ -150,7 +150,7 @@ test("a whole flight by thumb", async () => {
   await tapBeside(p, "[aria-label=Thrust]", "[aria-label='Look from outside']");
   await until(p, "a second finger can't press anything", "unable.view.look === 'outside'", 20000);
   await tap(p, "[aria-label='Look from outside']");
-  await until(p, "it doesn't look from outside", "unable.view.look === 'outside'", 20000);
+  await until(p, "it doesn't come back in", "unable.view.look === 'cockpit'", 20000);
   await skip(p, "unable.flight.a.gs > 8", 1200);
   ok((await p.evaluate("unable.flight.a.gs")) > 8, "it doesn't roll");
   await shot(p, "02-rolling");
