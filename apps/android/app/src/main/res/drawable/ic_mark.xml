@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- assets/icon.svg, in an adaptive icon's two layers -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+    <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="102.4" android:translateY="112">
+        <path android:pathData="M190,262 a66,66 0 1,0 132,0 a66,66 0 1,0 -132,0 M190,262H52 M322,262H460 M256,196V112" android:strokeColor="#FFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:scaleX="1" android:scaleY="0.6" android:translateX="0" android:translateY="112">
+        <path android:pathData="M-8,322q33.0,9 66.0,0q33.0,-9 66.0,0q33.0,9 66.0,0q33.0,-9 66.0,0q33.0,9 66.0,0q33.0,-9 66.0,0q33.0,9 66.0,0q33.0,-9 66.0,0V700H-8Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="322" android:endX="0" android:endY="560"><item android:offset="0" android:color="#46657A" /><item android:offset="0.35" android:color="#2A4456" /><item android:offset="1" android:color="#0B1924" /></gradient></aapt:attr></path>
+        <path android:pathData="M-8,322q33.0,9 66.0,0q33.0,-9 66.0,0q33.0,9 66.0,0q33.0,-9 66.0,0q33.0,9 66.0,0q33.0,-9 66.0,0q33.0,9 66.0,0q33.0,-9 66.0,0" android:strokeColor="#D8E8F0F4" android:strokeWidth="7" android:strokeLineCap="round" />
+    </group>
+    <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="102.4" android:translateY="112">
+        <path android:pathData="M146,376h220" android:strokeColor="#B0F3C18C" android:strokeWidth="13" android:strokeLineCap="round" />
+        <path android:pathData="M194,414h124" android:strokeColor="#90F3C18C" android:strokeWidth="12" android:strokeLineCap="round" />
+        <path android:pathData="M226,450h60" android:strokeColor="#66F3C18C" android:strokeWidth="11" android:strokeLineCap="round" />
+    </group>
+</vector>

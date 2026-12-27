@@ -11,7 +11,7 @@ import { pickFormat, Scene } from "./render/scene.ts";
 import { Quality } from "./render/quality.ts";
 import { clamp, FT } from "./sim/math.ts";
 import { el } from "./ui/dom.ts";
-import { closeSettings, openSettings, settingsOpen, type SettingsContext } from "./ui/settings-page.ts";
+import { backInSettings, closeSettings, openSettings, settingsOpen, type SettingsContext } from "./ui/settings-page.ts";
 import { record } from "./debug/record.ts";
 import type { Subject } from "./debug/check.ts";
 import { Ui } from "./ui/ui.ts";
@@ -80,6 +80,7 @@ class Game {
     document.addEventListener("visibilitychange", () => document.hidden && this.pause(true));
     window.addEventListener("blur", () => this.pause(true));
     host.onPause = () => this.pause(true);
+    host.onBack = () => this.back();
     // Both thumbs down is the way to start on a phone: hands are then where they will be flying.
     window.addEventListener("pointerdown", (e) => {
       if (e.pointerType !== "touch") return;
@@ -241,6 +242,16 @@ class Game {
       // The hands have moved. Where the phone is now is the middle again.
       if (this.input.way === "tilt") this.input.center();
     }
+  }
+
+  /** Back closes what is open, then pauses, then goes to the first screen. From there it leaves. */
+  private back(): boolean {
+    if (settingsOpen()) backInSettings(this.settingsContext);
+    else if (this.state === "look" || this.state === "watch") this.toggleLook();
+    else if (this.state === "flying" || this.state === "after") this.pause(true);
+    else if (this.state === "paused" || this.state === "results") this.toReady(this.flight.start);
+    else return false;
+    return true;
   }
 
   private openSettings() {

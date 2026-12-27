@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The head-up display's flight path marker, the thing you steer in the game, afloat on the river. -->
+  <defs>
+    <linearGradient id="s" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="330"><stop offset="0" stop-color="#14263a"/><stop offset=".55" stop-color="#54708a"/><stop offset="1" stop-color="#f3c18c"/></linearGradient>
+    <linearGradient id="w" gradientUnits="userSpaceOnUse" x1="0" y1="322" x2="0" y2="512"><stop offset="0" stop-color="#46657a"/><stop offset=".35" stop-color="#2a4456"/><stop offset="1" stop-color="#0b1924"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#s)"/>
+  <g >
+    <g fill="none" stroke="#fff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"><circle cx="256" cy="262" r="66"/><path d="M190 262H52M322 262H460M256 196V112"/></g>
+  </g>
+  <path d="M-8 322q33.0 9 66.0 0q33.0 -9 66.0 0q33.0 9 66.0 0q33.0 -9 66.0 0q33.0 9 66.0 0q33.0 -9 66.0 0q33.0 9 66.0 0q33.0 -9 66.0 0V520H-8Z" fill="url(#w)"/>
+  <g fill="none" stroke-linecap="round"><path d="M-8 322q33.0 9 66.0 0q33.0 -9 66.0 0q33.0 9 66.0 0q33.0 -9 66.0 0q33.0 9 66.0 0q33.0 -9 66.0 0q33.0 9 66.0 0q33.0 -9 66.0 0" stroke="#e8f0f4" stroke-width="7" opacity=".85"/><path d="M146 376h220" stroke="#f3c18c" stroke-width="13" opacity=".7"/><path d="M194 414h124" stroke="#f3c18c" stroke-width="12" opacity=".55"/><path d="M226 450h60" stroke="#f3c18c" stroke-width="11" opacity=".4"/></g>
+</svg>

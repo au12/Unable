@@ -5,16 +5,18 @@ interface Bridge {
 declare const __VERSION__: string;
 const w = globalThis as unknown as {
   webkit?: { messageHandlers?: { unable?: { postMessage(m: object): void } } };
-  UnableHost?: { post(json: string): void };
+  UnableHost?: { postMessage(json: string): void };
   __UNABLE_HOST__?: { platform: string; version: string; device: string; system: string };
 };
-const bridge: Bridge | null = w.webkit?.messageHandlers?.unable ? { post: (m) => w.webkit!.messageHandlers!.unable!.postMessage(m) } : w.UnableHost ? { post: (m) => w.UnableHost!.post(JSON.stringify(m)) } : null;
+const bridge: Bridge | null = w.webkit?.messageHandlers?.unable ? { post: (m) => w.webkit!.messageHandlers!.unable!.postMessage(m) } : w.UnableHost ? { post: (m) => w.UnableHost!.postMessage(JSON.stringify(m)) } : null;
 
 class Host {
   readonly info = w.__UNABLE_HOST__ ?? null;
   readonly native = !!bridge;
   readonly version = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
   onPause: () => void = () => {};
+  /** Android's back gesture. True when the page had something to close. */
+  onBack: () => boolean = () => false;
   /** Newest lines of the record; the debug page takes over from here. */
   onLog: (line: string) => void = () => {};
   private lock: { release(): Promise<void> } | null = null;
@@ -49,3 +51,4 @@ class Host {
 }
 export const host = new Host();
 (globalThis as unknown as { unablePause: () => void }).unablePause = () => host.onPause();
+(globalThis as unknown as { unableBack: () => boolean }).unableBack = () => host.onBack();

@@ -62,6 +62,12 @@ export function closeSettings(cx: SettingsContext) {
   cx.closed();
 }
 export const settingsOpen = () => !!root;
+/** One step back: from a page to the list, from the list out. */
+let goBack: (() => void) | null = null;
+export function backInSettings(cx: SettingsContext) {
+  if (goBack) goBack();
+  else closeSettings(cx);
+}
 
 function toast(s: string) {
   const t = el("div", "toast", s);
@@ -72,6 +78,7 @@ function toast(s: string) {
 function frame(cx: SettingsContext, title: string, back: (() => void) | null, ...body: (Node | null)[]) {
   clearInterval(timer);
   const r = root!;
+  goBack = back;
   const top = r.scrollTop;
   r.innerHTML = "";
   r.append(

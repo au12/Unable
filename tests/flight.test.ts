@@ -175,17 +175,18 @@ test("let go of the phone after rotating and the airplane neither loops nor dive
   a.place({ x: 0, y: 0, z: 3.5, heading: 31 });
   Object.assign(c, { flaps: 2, brakes: false, throttle: 1, law: "classic" });
   let top = 0;
-  let slow = 999;
+  let near = 99;
   for (let t = 0; t < 75; t += dt) {
     const up = a.cas / KT > 140 && a.theta < 10 * DEG && t < 36;
     c.pitch = up ? 0.5 : 0;
     c.roll = clamp(-2 * a.phi - 2 * a.p, -1, 1);
     a.step(dt, c);
     top = Math.max(top, a.theta / DEG);
-    if (t > 40) slow = Math.min(slow, a.cas / KT);
+    // The power comes back at 1,000 feet, as it did, and the speed sags a little. The stall must stay far away.
+    if (t > 40) near = Math.min(near, a.margin);
   }
   ok(top < 21, `the nose went to ${top.toFixed(0)} degrees`);
-  ok(slow > 140, `speed fell to ${slow.toFixed(0)} kt`);
+  ok(near > 8, `it came within ${near.toFixed(1)} degrees of the stall`);
 });
 
 test("skipping off the water is flying again, and staying on it is not", () => {

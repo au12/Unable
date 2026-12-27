@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="old_webview">Unable needs a newer Android System WebView. Update it in the Play Store, then open Unable again.</string>
+    <string name="stopping">Unable keeps stopping</string>
+    <string name="stopping_why">It may need more memory than there is. Closing other apps can help.</string>
+    <string name="again">Start again</string>
+</resources>

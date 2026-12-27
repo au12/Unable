@@ -1,0 +1,74 @@
+name: Unable
+options:
+  bundleIdPrefix: com.au12
+  deploymentTarget: { iOS: "17.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    # package.json's version is passed in by CI; these are placeholders for a local build.
+    MARKETING_VERSION: "0.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Unable:
+    type: application
+    platform: iOS
+    sources:
+      - path: Unable/Sources
+      - path: Unable/Resources
+      # The game itself: the web build, put here by tools/web.sh (npm run build first).
+      - path: web
+        type: folder
+        buildPhase: resources
+    info:
+      path: Unable/Info.plist
+      properties:
+        CFBundleDisplayName: Unable
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.simulation-games
+        UILaunchScreen: { UIColorName: Splash }
+        # The traditional look on iOS 26, as Adam's other apps.
+        UIDesignRequiresCompatibility: true
+        ITSAppUsesNonExemptEncryption: false
+        UIRequiredDeviceCapabilities: [arm64, opengles-3, gyroscope, accelerometer]
+        NSMotionUsageDescription: Tilting the phone is the stick.
+        UIStatusBarHidden: true
+        UIViewControllerBasedStatusBarAppearance: true
+        # Sideways only, and never turned over by a steep bank.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
+        UIRequiresFullScreen: true
+        GCSupportsControllerUserInteraction: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Main
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.au12.unable
+        PRODUCT_NAME: Unable
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Function names stay in the app, so that a crash can say where it was.
+        STRIP_INSTALLED_PRODUCT: NO
+  UnableUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UnableUITests]
+    dependencies: [{ target: Unable }]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.au12.unable.uitests
+        TARGETED_DEVICE_FAMILY: "1,2"
+        TEST_TARGET_NAME: Unable
+schemes:
+  Unable:
+    build: { targets: { Unable: all } }
+    test: { targets: [UnableUITests] }

@@ -32,8 +32,13 @@ export class Input {
   private padLive = false;
 
   listen(target: Window) {
+    // The phone apps measure tilt themselves, with less delay, and say which way is up in the glass's axes.
+    (globalThis as unknown as { unableTilt: (x: number, y: number, z: number) => void }).unableTilt = (x, y, z) => {
+      this.native = true;
+      this.heard(x, y, z);
+    };
     target.addEventListener("deviceorientation", (e) => {
-      if (e.beta === null || e.gamma === null) return;
+      if (this.native || e.beta === null || e.gamma === null) return;
       this.gravity(e.beta * DEG, e.gamma * DEG, screen.orientation?.angle ?? (target as unknown as { orientation?: number }).orientation ?? 0);
     });
     target.addEventListener("keydown", (e) => {
@@ -60,8 +65,13 @@ export class Input {
     const a = angle * DEG;
     const c = Math.cos(a);
     const s = Math.sin(a);
-    this.up.x = x * c - y * s;
-    this.up.y = x * s + y * c;
+    this.heard(x * c - y * s, x * s + y * c, z);
+  }
+
+  private native = false;
+  private heard(x: number, y: number, z: number) {
+    this.up.x = x;
+    this.up.y = y;
     this.up.z = z;
     if (!this.tilting) {
       this.tilting = true;

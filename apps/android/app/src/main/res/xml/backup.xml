@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings and scores live in the web view's own storage. They go along to a new phone. -->
+<data-extraction-rules>
+    <cloud-backup><include domain="root" path="app_webview/Default/Local Storage/" /></cloud-backup>
+    <device-transfer><include domain="root" path="app_webview/Default/Local Storage/" /></device-transfer>
+</data-extraction-rules>
