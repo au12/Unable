@@ -310,7 +310,7 @@ export class Glass {
  */
 const STARS = [
   { x: -166, y: -96, size: 1, at: 0 },
-  { x: 176, y: -100, size: 0.72, at: 0.31 },
+  { x: 106, y: -112, size: 0.66, at: 0.31 },
   { x: 186, y: 106, size: 0.84, at: 0.62 },
 ] as const;
 export class Cracks {

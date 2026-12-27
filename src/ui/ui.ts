@@ -145,13 +145,13 @@ export class Ui {
   constructor(root: HTMLElement, h: Hooks) {
     this.root = root;
     this.h = h;
-    this.trim = new Slider({ name: "TRIM", full: "Trim", up: true, middle: true, value: (v) => (Math.abs(v - 0.5) < 0.005 ? "0" : `${v > 0.5 ? "+" : "\u2212"}${Math.abs(v * 20 - 10).toFixed(1)}`), cls: "left top", onMove: (v) => h.trim(v * 2 - 1) });
+    this.trim = new Slider({ kind: "trim", slot: [46, 118], name: "TRIM", full: "Trim", up: true, ends: ["UP", "DN"], value: (v) => (Math.abs(v - 0.5) < 0.005 ? "0" : `${v > 0.5 ? "+" : "\u2212"}${Math.abs(v * 20 - 10).toFixed(1)}`), cls: "left top", onMove: (v) => h.trim(v * 2 - 1) });
     this.trim.set(0.5);
-    this.throttle = new Slider({ name: "THRUST", full: "Thrust", value: (v) => String(Math.round(v * 100)), dead: "NO THRUST", up: true, cls: "left low", onMove: (v) => h.throttle(v) });
-    this.speedbrake = new Slider({ name: "SPEED BRAKE", full: "Speed brake", up: false, cls: "right top", onMove: (v) => h.speedbrake(v) });
-    this.flaps = new Slider({ name: "FLAPS", full: "Flaps", up: false, stops: 4, labels: FLAPS, cls: "right low", onMove: (i) => h.flaps(i), onStop: () => h.tick() });
-    this.gear = button("key gear", "Landing gear", () => h.gear(), "GEAR");
-    this.brakes = button("key brakes", "Brakes", () => h.brakes(), "BRAKES");
+    this.throttle = new Slider({ kind: "thrust", slot: [69, 157], name: "THRUST", full: "Thrust", ends: ["TOGA", "IDLE"], value: (v) => String(Math.round(v * 100)), dead: "NO THRUST", up: true, cls: "left low", onMove: (v) => h.throttle(v) });
+    this.speedbrake = new Slider({ kind: "speedbrake", slot: [47, 111], name: "SPEED BRAKE", full: "Speed brake", ends: ["RET", "FULL"], up: false, cls: "right top", onMove: (v) => h.speedbrake(v) });
+    this.flaps = new Slider({ kind: "flaps", slot: [46, 166], name: "FLAPS", full: "Flaps", up: false, stops: 4, labels: FLAPS, cls: "right low", onMove: (i) => h.flaps(i), onStop: () => h.tick() });
+    this.gear = button("key gear", "Landing gear", () => h.gear(), el("b", "", "GEAR"), el("i", "lamp"), el("i", "lamp"), el("i", "lamp"), el("i", "tire"));
+    this.brakes = button("key brakes", "Brakes", () => h.brakes(), el("b", "", "BRAKES"), el("u", "", "ON"));
     // Anywhere that is not a lever steers, for people who would rather not tilt.
     this.nub = el("div", "nub");
     this.pad = el("div", "pad off", this.nub);
@@ -391,6 +391,10 @@ export class Ui {
   /** Once a frame, on every screen. */
   tick(dt: number) {
     if (this.still > 0) this.still -= dt;
+    this.trim.tick(dt);
+    this.throttle.tick(dt);
+    this.speedbrake.tick(dt);
+    this.flaps.tick(dt);
     if (this.later) this.later.left -= dt;
     if (this.quiet <= 0) return;
     if ((this.quiet -= dt) <= 0) return this.say(null);

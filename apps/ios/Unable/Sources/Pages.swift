@@ -8,7 +8,7 @@ final class Pages: NSObject, WKURLSchemeHandler {
     private let web = Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true).standardizedFileURL
     private let io = DispatchQueue(label: "pages", qos: .userInitiated, attributes: .concurrent)
     private var live = Set<ObjectIdentifier>() // asked for and not answered or called off yet; main thread only
-    private static let types = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "json": "application/json", "wasm": "application/wasm", "png": "image/png", "svg": "image/svg+xml", "mp3": "audio/mpeg"]
+    private static let types = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "json": "application/json", "wasm": "application/wasm", "png": "image/png", "webp": "image/webp", "svg": "image/svg+xml", "mp3": "audio/mpeg"]
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         let key = ObjectIdentifier(task as AnyObject), u = task.request.url!

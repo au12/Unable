@@ -34,6 +34,8 @@ export interface HudState {
   goal: number;
   /** Where the wing lets go with these flaps, knots, 0 to hide. */
   stallKt: number;
+  /** She has touched the river. */
+  down: boolean;
   /** No numbers and no marks: only the horizon, the nose and the circle. */
   bare: boolean;
   /** Seen from behind the airplane. */
@@ -111,8 +113,9 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   cb = cam.u[2] < 0 ? -Math.sqrt(1 - sb * sb) : Math.sqrt(1 - sb * sb);
   dim = s.on;
   // The last feet belong to three numbers. The scales leave the glass to them, and to the river.
-  const low = s.landing || s.touch ? clamp((150 - s.ra) / 40, 0, 1) : 0;
-  const plate = s.bare ? 0 : s.touch ? 1 : low;
+  const low = s.landing || s.touch ? clamp((150 - s.ra) / 25, 0, 1) : 0;
+  // The plate is there first, so that nobody has to look for a number in between.
+  const plate = s.bare ? 0 : s.touch ? 1 : s.landing ? clamp((162 - s.ra) / 12, 0, 1) : 0;
   const scales = s.bare || s.touch ? 0 : 1 - low;
   const half = spread(w, k, s.edge);
 
@@ -126,16 +129,17 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
     py = clamp(at.y, cy - 125 * k, cy + (165 + (PLATE.y0 - 11 - 165) * plate) * k);
     aside = px - at.x;
   }
-  if (Math.abs(s.on) > 0.01) {
+  // Once she is down only the numbers she came with stay, and then nothing.
+  if (s.on > 0.01 && !s.touch && !s.down) {
     horizon(L, cam, s, w, h, k, half, low, scales, px, py);
     if (!s.chase) {
       if (scales > 0.01) ladder(L, cam, s, w, h, k, half, scales * (s.to === null ? 1 : 0.6));
       nose(L, cam, s, w, h, k);
     }
     if (flying) circle(L, cam, s, w, h, k, px, py, aside, time);
-    if (scales > 0.01) tapes(L, s, cx, cy, k, half, scales, time);
+    if (scales > 0.01) tapes(L, s, cx, cy, k, half, scales, plate, time);
   }
-  if (plate > 0.01) numbers(L, s, cx, cy, k, plate);
+  if (plate > 0.01 && (s.touch || !s.down)) numbers(L, s, cx, cy, k, plate);
 }
 
 /** The horizon where it really is, with the headings on it: there is no other compass. */
@@ -289,13 +293,12 @@ function circle(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: num
   L.circle(x, y, r, 20);
   L.line(x, y - r, x, y - 15 * k);
   L.line(x, y, x, y);
-  if (lift) ink(L, AMBER);
-  for (const d of ENDS) L.line(x + d * r, y, x + d * 24 * k, y);
-  if (lift) {
-    // An arrow at the low wing: up with it.
-    const tx = x + (s.bank > 0 ? 54 : -54) * k;
-    L.line(tx, y - 8 * k, tx, y + 8 * k);
-    for (const e of ENDS) L.line(tx, y - 8 * k, tx + e * 5.5 * k, y - 2 * k);
+  // The wing that hangs is amber, and heavier.
+  for (const d of ENDS) {
+    const hangs = lift && d * s.bank > 0;
+    ink(L, hangs ? AMBER : c);
+    pen(L, hangs ? 4.4 : 2.4, k);
+    L.line(x + d * r, y, x + d * (hangs ? 27 : 24) * k, y);
   }
   if (!stall || Math.sin(time * 26) < -0.3) return;
   const top = y - 45 * k;
@@ -309,7 +312,7 @@ function circle(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: num
 const PER_KT = 3.3;
 const PER_FT = 0.33;
 /** Speed on the left, height on the right: a scale that slides past, and one number to read. */
-function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: number, a: number, time: number) {
+function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: number, a: number, plate: number, time: number) {
   const lx = cx - half;
   const rx = cx + half;
   const ty = cy - 5 * k;
@@ -339,6 +342,8 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
   }
   // The speed asked for: to rotate, to glide, to touch.
   const { goal } = s;
+  // The same number is never there twice.
+  const b = a * (1 - plate);
   if (goal) {
     const y = ty - (goal - s.kt) * PER_KT * k;
     pen(L, 1.9, k);
@@ -351,8 +356,12 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
       L.line(x + 9 * k, y + 5 * k, x, y);
     }
     // A bare number would be one more number. This one is an order.
-    const word = !s.landing ? "" : goal === 120 ? "UNDER" : "HOLD";
-    L.num(goal, lx + (s.landing ? 73 : 55) * k, ty + 27 * k, 11.5 * k, 1);
+    ink(L, DARK, 0.5 * b);
+    L.plate(lx + (s.landing ? 4 : 9) * k, ty + 17 * k, (s.landing ? 73 : 58) * k, 20 * k, 4 * k);
+    ink(L, WHITE, b);
+    const word = s.landing ? "HOLD" : "";
+    pen(L, 1.8, k);
+    L.num(goal, lx + (s.landing ? 73 : 53) * k, ty + 27 * k, 11.5 * k, 1);
     pen(L, 1.4, k);
     L.text(word, lx + 38 * k, ty + 27.6 * k, 7 * k, 1);
   }
@@ -367,13 +376,15 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
     for (const e of ENDS) L.line(x, ty - run, x + e * 3.6 * k, ty - run + d);
   }
   const blink = slow === 2 && Math.sin(time * 14) < -0.3 ? 0.6 : 1;
-  readout(L, lx + 9 * k, ty, 58 * k, s.kt, slow === 2 ? RED : slow ? AMBER : GREEN, k, a * blink);
-  readout(L, rx - 83 * k, ty, 74 * k, ft > 1000 ? Math.round(ft / 10) * 10 : ft, GREEN, k, a);
+  readout(L, lx + 9 * k, ty, 58 * k, s.kt, slow === 2 ? RED : slow ? AMBER : GREEN, k, b * blink);
+  readout(L, rx - 83 * k, ty, 74 * k, ft > 1000 ? Math.round(ft / 10) * 10 : ft, GREEN, k, b);
   if (!s.airborne) return;
   const v = Math.round(s.fpm / 50) * 50;
   const y = ty + 27 * k;
+  ink(L, DARK, 0.5 * b);
+  L.plate(rx - 83 * k, ty + 17 * k, 74 * k, 20 * k, 4 * k);
   pen(L, 1.8, k);
-  ink(L, GREEN, a);
+  ink(L, GREEN, b);
   L.num(Math.abs(v), rx - 12 * k, y, 11.5 * k, 1);
   if (!v) return;
   const x = rx - 73 * k;
@@ -446,7 +457,7 @@ function numbers(L: Lines, s: HudState, cx: number, cy: number, k: number, a: nu
   pen(L, 1.4, k);
   ink(L, WHITE, 0.85 * a);
   const ly = cy + (PLATE.y1 - 9) * k;
-  L.text("KNOTS", cx - 97 * k, ly, 7.5 * k, 0);
+  L.text(river && kt >= 120 ? "UNDER 120" : "KNOTS", cx - 97 * k, ly, 7.5 * k, 0);
   L.text(up ? "UP" : "DOWN", cx, ly, 7.5 * k, 0);
   L.text("FEET", cx + 97 * k, ly, 7.5 * k, 0);
   L.edge = edge;

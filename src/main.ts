@@ -325,7 +325,8 @@ class Game {
         call: (c) => {
           host.log(`radio ${c.id}`);
           sound.play(c);
-          ui.say(c);
+          // Looking around has its own line there.
+          if (this.state !== "look") ui.say(c);
         },
         cut: () => {
           sound.cut();
