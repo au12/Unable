@@ -126,9 +126,9 @@ void main() {
     float grain = texture(u_waves, g * 0.043).a * 0.5 + texture(u_waves, g * 0.31).a * 0.5 - 0.5;
     land *= 1.0 + grain * 0.75 * near;
     // Closest of all, tufts of grass and crusts of snow.
-    float by = near * (1.0 - smoothstep(60.0, 260.0, length(v_rel)));
+    float by = near * (1.0 - smoothstep(15.0, 110.0, length(v_rel)));
     if (by > 0.0) {
-      float tuft = texture(u_waves, g * 0.97).a * 0.5 + texture(u_waves, g * mat2(0.8, 0.6, -0.6, 0.8) * 0.19).a * 0.5;
+      float tuft = texture(u_waves, g * 0.61).a * 0.4 + texture(u_waves, g * mat2(0.8, 0.6, -0.6, 0.8) * 0.083).a * 0.6;
       land = mix(land, land * mix(vec3(0.50, 0.46, 0.38), vec3(1.30, 1.31, 1.34), smoothstep(0.42, 0.60, tuft)), by * 0.75);
     }
   }

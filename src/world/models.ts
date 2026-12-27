@@ -466,23 +466,81 @@ export function rescue(): { model: Model; each: number; first: number } {
     b.box(cx - 0.095, cx + 0.095, cy - 0.095, cy + 0.095, z - tall, z - tall * 0.86, rand() < 0.4 ? [0.09, 0.07, 0.06] : [0.60, 0.45, 0.36], PAINT, 0.02);
     each = b.i.length - at;
   };
-  // Out over the wings, and every fourth one into a raft, sitting.
-  const n = 112;
-  let onWing = 0;
-  let inRaft = 0;
-  for (let i = 0; i < n; i++) {
-    const side = i % 2 ? 1 : -1;
-    if (i % 8 > 5) {
-      const y = 3.0 + (inRaft >> 1) * 0.31;
-      person(11.45 + (inRaft % 4 > 1 ? 0.66 : 0) + rand() * 0.1, side * y, 0.5, 1.12 + rand() * 0.12);
-      inRaft++;
-      continue;
-    }
-    const y = 2.7 + (onWing++ / 84) * 9.6 + rand() * 1.1;
-    const w = wing(y);
-    person(w.lead - w.chord * (0.22 + 0.52 * rand()), side * y, w.z, 1.55 + rand() * 0.3);
-  }
+  // In knots and gaps, as people stand: by the exits most of them, a few far out. [meters from the middle, how many]
+  const knots = [
+    [[3.3, 6], [5.3, 4], [8.1, 5], [10.4, 2], [12.9, 3], [14.6, 1]],
+    [[3.0, 5], [4.6, 3], [6.9, 2], [9.3, 4], [11.9, 2]],
+  ];
+  const who: { x: number; y: number; z: number; tall: number; when: number }[] = [];
+  knots.forEach((list, k) => {
+    const side = k ? -1 : 1;
+    for (const [mid, n] of list)
+      for (let i = 0; i < n; i++) {
+        // Nobody stands in anybody else.
+        for (let t = 0; t < 40; t++) {
+          const y = Math.max(2.5, mid + (rand() + rand() - 1) * 1.15);
+          const w = wing(y);
+          const x = w.lead - w.chord * (0.2 + 0.55 * rand());
+          if (t < 39 && who.some((o) => Math.hypot(o.x - x, o.y - side * y) < 0.62)) continue;
+          who.push({ x, y: side * y, z: w.z, tall: 1.52 + rand() * 0.34, when: y + rand() * 5 });
+          break;
+        }
+      }
+    // And in the rafts, sitting along both sides, not every place taken.
+    for (let i = 0; i < 14; i++) if (rand() < 0.68) who.push({ x: 11.42 + (i % 2) * 0.68 + rand() * 0.1, y: side * (2.9 + (i >> 1) * 0.66 + rand() * 0.2), z: 0.5, tall: 1.08 + rand() * 0.16, when: 2 + rand() * 13 });
+  });
+  who.sort((p, q) => p.when - q.when);
+  for (const p of who) person(p.x, p.y, p.z, p.tall);
   return { model: b.done(), each, first };
+}
+
+/**
+ * What stands about at LaGuardia: signs beside runway 4, a wind sock, a few trucks and the tower. In runway 4's own axes:
+ * x along it from the near end, y to the right of it, z down from its surface, meters. The tower's place is a good guess.
+ */
+export function airfield(): Model {
+  const b = new Builder();
+  const yellow: RGB = [0.96, 0.74, 0.10];
+  const black: RGB = [0.05, 0.05, 0.055];
+  const red: RGB = [0.72, 0.07, 0.06];
+  const post: RGB = [0.40, 0.41, 0.42];
+  const concrete: RGB = [0.66, 0.64, 0.60];
+  const sign = (x: number, y: number, wide: number, face: RGB, mark: RGB) => {
+    for (const d of [-0.36, 0.36]) b.box(x - 0.05, x + 0.05, y + d * wide - 0.05, y + d * wide + 0.05, -0.4, 0, post, PAINT);
+    b.box(x - 0.13, x + 0.13, y - wide / 2, y + wide / 2, -1.35, -0.35, black, PAINT);
+    b.box(x - 0.15, x + 0.15, y - wide / 2 + 0.09, y + wide / 2 - 0.09, -1.27, -0.43, face, PAINT);
+    // Strokes, not letters: nobody reads them at a hundred knots.
+    const n = Math.round(wide / 0.62);
+    for (let i = 0; i < n; i++) {
+      const c = y - wide / 2 + (wide * (i + 0.5)) / n;
+      b.box(x - 0.16, x + 0.16, c - 0.17, c - 0.07, -1.12, -0.58, mark, PAINT);
+      b.box(x - 0.16, x + 0.16, c - 0.07, c + 0.17, i % 2 ? -1.12 : -0.68, i % 2 ? -1.02 : -0.58, mark, PAINT);
+    }
+  };
+  for (const [x, w] of [[196, 2.4], [430, 3.2], [742, 2.4], [1035, 3.2], [1330, 2.4], [1640, 3.2]]) {
+    sign(x, 37, w, yellow, black);
+    sign(x + 74, -37, w, yellow, black);
+  }
+  for (const x of [318, 905, 1490]) sign(x, 41, 2.6, red, [0.92, 0.92, 0.92]);
+  // How much is left, in thousands of feet: white on black.
+  for (let x = 310; x < 2000; x += 304.8) sign(x, -35, 1.25, black, [0.92, 0.92, 0.92]);
+  // The sock, out along the wind.
+  b.box(566, 566.2, -63.1, -62.9, -6, 0, post, PAINT);
+  for (let i = 0; i < 4; i++) b.box(565.7 + i * 0.05, 566.5 - i * 0.05, -62.8 + i * 0.85, -61.95 + i * 0.85, -6.1 + i * 0.12, -5.3 + i * 0.05, i % 2 ? [0.9, 0.9, 0.9] : [0.93, 0.33, 0.05], PAINT);
+  // Trucks on the ramp in front of the hangars.
+  for (const [x, y, c] of [[388, 208, [0.86, 0.87, 0.88]], [421, 224, [0.90, 0.72, 0.12]], [512, 214, [0.84, 0.85, 0.86]], [655, 232, [0.80, 0.30, 0.10]], [668, 236, [0.86, 0.87, 0.88]]] as [number, number, RGB][]) {
+    b.box(x - 3.4, x + 1.6, y - 1.2, y + 1.2, -3.1, -0.7, c, PAINT);
+    b.box(x + 1.8, x + 3.6, y - 1.1, y + 1.1, -2.2, -0.6, c, PAINT, 0.12);
+    b.box(x - 3, x + 3.2, y - 1.05, y + 1.05, -0.9, -0.1, black, PAINT);
+  }
+  // The tower: a shaft that widens upward, and the cab.
+  const [tx, ty] = [900, 470];
+  b.box(tx - 5, tx + 5, ty - 5, ty + 5, -33, 0, concrete, PAINT, 0.9);
+  b.box(tx - 7.4, tx + 7.4, ty - 7.4, ty + 7.4, -36.5, -33, concrete, PAINT);
+  b.box(tx - 6.6, tx + 6.6, ty - 6.6, ty + 6.6, -40.6, -36.5, [0.10, 0.14, 0.17], CHROME);
+  b.box(tx - 7.6, tx + 7.6, ty - 7.6, ty + 7.6, -41.6, -40.6, concrete, PAINT);
+  b.box(tx - 0.2, tx + 0.2, ty - 0.2, ty + 0.2, -48, -41.6, red, PAINT);
+  return b.done();
 }
 
 /** How deep the flaps hang at each lever position, radians and meters aft. */
