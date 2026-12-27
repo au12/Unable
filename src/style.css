@@ -36,8 +36,7 @@ h1, h2, p { margin: 0; }
  */
 .levers { --W: clamp(58px, 15vh, 84px); --q: calc(var(--W) / 60); --foot: max(8vh, calc(var(--b) + 2px)); inset: 0; }
 .levers.idle { opacity: 0.55; pointer-events: none; }
-.slider { position: absolute; width: var(--W); touch-action: none; cursor: grab; transition: opacity 0.12s; }
-.slider.asleep { opacity: 0.55; transition: opacity 0.6s; }
+.slider { position: absolute; width: var(--W); touch-action: none; cursor: grab; }
 .slider.left { left: calc(var(--l) + 18px); }
 .slider.right { right: calc(var(--r) + 18px); }
 .slider.low { bottom: var(--foot); height: calc(var(--q) * 192); }
@@ -50,6 +49,9 @@ h1, h2, p { margin: 0; }
 .speedbrake .face { background-image: url("controls/speedbrake.webp"); }
 .trim .face { background-image: url("controls/trim.webp"); }
 .face i { font-style: normal; }
+/* Nobody has touched it for a while: it falls into shade, and only the lit number stays. Never see-through. */
+.face::after { content: ""; position: absolute; z-index: 1; inset: 0; background: #0a1118; opacity: 0; transition: opacity 0.12s; }
+.asleep .face::after { opacity: 0.46; transition: opacity 0.6s; }
 /* Cut into the paint and filled with white. */
 .face b, .key b { position: absolute; left: 0; right: 0; top: calc(var(--q) * 7); text-align: center; font-weight: 700; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6); }
 .speedbrake .end { width: calc(var(--q) * 26); }
@@ -64,7 +66,7 @@ h1, h2, p { margin: 0; }
 .thrust .end.last { top: calc(var(--q) * 179); }
 .trim .end { width: calc(var(--q) * 20); right: calc(var(--q) * 1.5); }
 /* The one it stands at is lit from behind. */
-.stop.under { color: #fff; text-shadow: 0 0 calc(var(--q) * 5) rgba(255, 244, 214, 0.75); }
+.stop.under { z-index: 2; color: #fff; text-shadow: 0 0 calc(var(--q) * 5) rgba(255, 244, 214, 0.75); }
 .knob { position: absolute; left: 0; top: 0; background: center / 100% 100% no-repeat; transform: translateY(calc(var(--q) * (var(--s0) + var(--s1) * var(--v)))); will-change: transform; }
 .thrust .knob { width: calc(var(--q) * 60); height: calc(var(--q) * 58); margin-top: calc(var(--q) * -29); background-image: url("controls/thrust-lever.webp"); }
 .flaps .knob { left: calc(var(--q) * -6); width: calc(var(--q) * 46); height: calc(var(--q) * 46); margin-top: calc(var(--q) * -23); background-image: url("controls/flaps-lever.webp"); }
@@ -110,7 +112,7 @@ h1, h2, p { margin: 0; }
 .pause i { display: inline-block; width: 0.45rem; height: 1.6rem; margin: 1rem 0.25rem; background: var(--ink); border-radius: 1px; }
 
 /* Words. One instruction at the top, alone; the radio at the bottom, as in a film. */
-.tip { left: 0; right: 0; top: 0; height: 9.2rem; padding-top: 1.3rem; display: grid; justify-items: center; align-content: start; pointer-events: none; background: linear-gradient(rgba(6, 12, 18, 0.72), rgba(6, 12, 18, 0.44) 52%, transparent); }
+.tip { left: 0; right: 0; top: 0; height: 9.2rem; padding-top: 1.3rem; display: grid; justify-items: center; align-content: start; pointer-events: none; background: linear-gradient(rgba(6, 12, 18, 0.54), rgba(6, 12, 18, 0.32) 52%, transparent); }
 .said { position: relative; padding: 0 0.6rem 0.8rem; }
 .said p { font-size: 2rem; font-weight: 650; line-height: 1.3; white-space: pre; text-shadow: 0 0 0.3rem rgba(6, 12, 18, 0.8), 0 1px 2px rgba(6, 12, 18, 0.9); }
 .said b { font-weight: 750; color: var(--amber); }

@@ -134,7 +134,7 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
       nose(L, cam, s, w, h, k);
     }
     if (flying) circle(L, cam, s, w, h, k, px, py, aside, time);
-    if (scales > 0.01) tapes(L, s, cx, cy, k, half, scales, time);
+    if (scales > 0.01) tapes(L, s, cx, cy, k, half, scales, plate, time);
   }
   if (plate > 0.01 && (s.touch || !s.down)) numbers(L, s, cx, cy, k, plate);
 }
@@ -287,13 +287,12 @@ function circle(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: num
   L.circle(x, y, r, 20);
   L.line(x, y - r, x, y - 15 * k);
   L.line(x, y, x, y);
-  if (lift) ink(L, AMBER);
-  for (const d of ENDS) L.line(x + d * r, y, x + d * 24 * k, y);
-  if (lift) {
-    // An arrow at the low wing: up with it.
-    const tx = x + (s.bank > 0 ? 54 : -54) * k;
-    L.line(tx, y - 8 * k, tx, y + 8 * k);
-    for (const e of ENDS) L.line(tx, y - 8 * k, tx + e * 5.5 * k, y - 2 * k);
+  // The wing that hangs is amber, and heavier.
+  for (const d of ENDS) {
+    const hangs = lift && d * s.bank > 0;
+    ink(L, hangs ? AMBER : c);
+    pen(L, hangs ? 4.4 : 2.4, k);
+    L.line(x + d * r, y, x + d * (hangs ? 27 : 24) * k, y);
   }
   if (!stall || Math.sin(time * 26) < -0.3) return;
   const top = y - 45 * k;
@@ -307,7 +306,7 @@ function circle(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: num
 const PER_KT = 3.3;
 const PER_FT = 0.33;
 /** Speed on the left, height on the right: a scale that slides past, and one number to read. */
-function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: number, a: number, time: number) {
+function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: number, a: number, plate: number, time: number) {
   const lx = cx - half;
   const rx = cx + half;
   const ty = cy - 5 * k;
@@ -335,8 +334,11 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
     // In a turn it lets go sooner than the scale can say.
     slow = s.kt < s.stallKt * 1.02 || s.margin < 0.8 ? 2 : s.kt < s.stallKt * 1.1 || s.margin < 2.5 ? 1 : 0;
   }
-  // The speed asked for: to rotate, to glide, to touch.
-  const goal = s.landing ? (s.ra < 600 ? 120 : 200) : s.airborne ? 0 : 140;
+  // The speed asked for: to rotate, and after the birds what these flaps glide at. The 120 of the river has its own
+  // place, in the last feet: up here it would be a stall.
+  const goal = s.landing ? Math.min(200, Math.round((s.stallKt * 1.23) / 5) * 5) : s.airborne ? 0 : 140;
+  // The same number is never there twice.
+  const b = a * (1 - plate);
   if (goal) {
     const y = ty - (goal - s.kt) * PER_KT * k;
     pen(L, 1.9, k);
@@ -349,10 +351,10 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
       L.line(x + 9 * k, y + 5 * k, x, y);
     }
     // A bare number would be one more number. This one is an order.
-    ink(L, DARK, 0.5 * a);
+    ink(L, DARK, 0.5 * b);
     L.plate(lx + (s.landing ? 4 : 9) * k, ty + 17 * k, (s.landing ? 73 : 58) * k, 20 * k, 4 * k);
-    ink(L, WHITE, a);
-    const word = !s.landing ? "" : goal === 120 ? "UNDER" : "HOLD";
+    ink(L, WHITE, b);
+    const word = s.landing ? "HOLD" : "";
     pen(L, 1.8, k);
     L.num(goal, lx + (s.landing ? 73 : 53) * k, ty + 27 * k, 11.5 * k, 1);
     pen(L, 1.4, k);
@@ -369,15 +371,15 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
     for (const e of ENDS) L.line(x, ty - run, x + e * 3.6 * k, ty - run + d);
   }
   const blink = slow === 2 && Math.sin(time * 14) < -0.3 ? 0.6 : 1;
-  readout(L, lx + 9 * k, ty, 58 * k, s.kt, slow === 2 ? RED : slow ? AMBER : GREEN, k, a * blink);
-  readout(L, rx - 83 * k, ty, 74 * k, ft > 1000 ? Math.round(ft / 10) * 10 : ft, GREEN, k, a);
+  readout(L, lx + 9 * k, ty, 58 * k, s.kt, slow === 2 ? RED : slow ? AMBER : GREEN, k, b * blink);
+  readout(L, rx - 83 * k, ty, 74 * k, ft > 1000 ? Math.round(ft / 10) * 10 : ft, GREEN, k, b);
   if (!s.airborne) return;
   const v = Math.round(s.fpm / 50) * 50;
   const y = ty + 27 * k;
-  ink(L, DARK, 0.5 * a);
+  ink(L, DARK, 0.5 * b);
   L.plate(rx - 83 * k, ty + 17 * k, 74 * k, 20 * k, 4 * k);
   pen(L, 1.8, k);
-  ink(L, GREEN, a);
+  ink(L, GREEN, b);
   L.num(Math.abs(v), rx - 12 * k, y, 11.5 * k, 1);
   if (!v) return;
   const x = rx - 73 * k;
@@ -450,7 +452,7 @@ function numbers(L: Lines, s: HudState, cx: number, cy: number, k: number, a: nu
   pen(L, 1.4, k);
   ink(L, WHITE, 0.85 * a);
   const ly = cy + (PLATE.y1 - 9) * k;
-  L.text("KNOTS", cx - 97 * k, ly, 7.5 * k, 0);
+  L.text(river && kt >= 120 ? "UNDER 120" : "KNOTS", cx - 97 * k, ly, 7.5 * k, 0);
   L.text(up ? "UP" : "DOWN", cx, ly, 7.5 * k, 0);
   L.text("FEET", cx + 97 * k, ly, 7.5 * k, 0);
   L.edge = edge;
