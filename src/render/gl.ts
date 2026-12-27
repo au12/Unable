@@ -13,6 +13,9 @@ export function openContext(canvas: HTMLCanvasElement, antialias: boolean): GL {
   return gl;
 }
 
+/** What every shader may read about this frame, see common.ts. Whoever changes `data` counts `n` up. */
+export const FRAME = { data: new Float32Array(28), n: 1 };
+
 /** A shader pair with its uniforms looked up once. */
 export class Program {
   readonly id: WebGLProgram;
@@ -46,13 +49,15 @@ export class Program {
       const loc = gl.getUniformLocation(p, info.name);
       if (loc) this.u[info.name.replace("[0]", "")] = loc;
     }
-    const b = gl.getUniformBlockIndex(p, "Frame");
-    if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 0);
   }
 
   use() {
     this.gl.useProgram(this.id);
+    if (this.seen === FRAME.n || !this.u.u_frame) return;
+    this.seen = FRAME.n;
+    this.gl.uniform4fv(this.u.u_frame, FRAME.data);
   }
+  private seen = 0;
   drop() {
     this.gl.useProgram(null);
     this.gl.deleteProgram(this.id);

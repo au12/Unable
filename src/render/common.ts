@@ -6,12 +6,13 @@ export const COMMON = /* glsl */ `
 precision highp float;
 precision highp int;
 precision mediump sampler2DArray;
-layout(std140) uniform Frame {
-  mat4 vp;
-  vec4 cam;   // position, time
-  vec4 sun;   // direction to the sun, one over how far you can see
-  vec4 view;  // picture size in pixels, one over that
-};
+// The same for every shader, once a frame. Plain values and not a uniform block: Safari fills a table for a block at
+// every single draw, and in Apple's simulator that table took the whole graphics process down.
+uniform vec4 u_frame[7];
+#define vp mat4(u_frame[0], u_frame[1], u_frame[2], u_frame[3])
+#define cam u_frame[4]   // position, time
+#define sun u_frame[5]   // direction to the sun, one over how far you can see
+#define view u_frame[6]  // picture size in pixels, one over that
 const vec3 SUNC = vec3(1.0, 0.80, 0.56);
 const vec3 SKYC = vec3(0.60, 0.74, 1.0);
 

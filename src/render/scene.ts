@@ -3,7 +3,7 @@ import { bridgeChunk } from "../world/bridge.ts";
 import { BuildingsView, tileMap } from "./buildings.ts";
 import type { Camera } from "./camera.ts";
 import { SUN } from "./common.ts";
-import { Program, type GL } from "./gl.ts";
+import { FRAME, Program, type GL } from "./gl.ts";
 import { MeshView } from "./mesh.ts";
 import { RunwayView } from "./runway.ts";
 import { SkyView } from "./sky.ts";
@@ -81,8 +81,6 @@ export class Scene {
   readonly mesh: MeshView;
   private readonly runway: RunwayView;
   readonly wake: Wake = { x: 0, y: 0, on: 0, r: 8, hx: 0, hy: 0, dx: 0, dy: 1, rear: 0, front: 0, half: 0 };
-  private readonly frame: WebGLBuffer;
-  private readonly data = new Float32Array(28);
   private readonly tiles: WebGLTexture;
   private readonly format: Format;
   get kind() {
@@ -132,10 +130,6 @@ export class Scene {
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
 
-    this.frame = gl.createBuffer()!;
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.frame);
-    gl.bufferData(gl.UNIFORM_BUFFER, 112, gl.DYNAMIC_DRAW);
-
     this.terrain = new TerrainView(gl, l.world.terrain);
     this.buildings = new BuildingsView(gl, l.world.chunks, tileMap(l.world.tiles));
     this.buildings.add(bridgeChunk());
@@ -175,7 +169,8 @@ export class Scene {
   }
 
   begin(cam: Camera, time: number, w: number, h: number) {
-    const { gl, data } = this;
+    const { gl } = this;
+    const { data } = FRAME;
     data.set(cam.vp, 0);
     data[16] = cam.x;
     data[17] = cam.y;
@@ -189,8 +184,7 @@ export class Scene {
     data[25] = h;
     data[26] = 1 / w;
     data[27] = 1 / h;
-    gl.bindBuffer(gl.UNIFORM_BUFFER, this.frame);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
+    FRAME.n++;
     gl.viewport(0, 0, w, h);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
