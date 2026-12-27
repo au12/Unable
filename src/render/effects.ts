@@ -17,10 +17,14 @@ uniform float u_k;
 void main() {
   // Haze and light once for each drop: there are few drops and very many pixels under them.
   v_lo = show(air(vec3(0.62, 0.66, 0.70), a_p.xyz));
-  v_hi = show(air(vec3(0.62, 0.66, 0.70) + SUNC * 0.42, a_p.xyz));
+  // Against the sun it lights up from inside.
+  float mu = max(dot(a_p.xyz, sun.xyz) / max(length(a_p.xyz), 0.01), 0.0);
+  v_hi = show(air(vec3(0.58, 0.62, 0.67) + SUNC * (0.40 + 0.9 * mu * mu * mu * mu), a_p.xyz));
   v_a = a_l.x;
   v_s = a_l.y;
   gl_Position = vp * vec4(a_p.xyz, 1.0);
+  // What flies right past the glass is a blur, not a blob.
+  v_a *= smoothstep(1.0, 8.0, gl_Position.w);
   gl_PointSize = clamp(a_p.w * u_k / max(gl_Position.w, 1.0), 1.0, 220.0);
   vec4 q = vp * vec4(a_p.xyz + a_v * 0.04, 1.0);
   vec2 d = (q.xy / max(q.w, 0.1) - gl_Position.xy / max(gl_Position.w, 0.1)) * view.xy * 0.5;
@@ -46,7 +50,7 @@ void main() {
   color = vec4(mix(v_lo, v_hi, clamp(0.55 - q.y * 0.7 + (0.5 - n) * 0.9, 0.0, 1.0)) * a, a);
 }`;
 
-const MAX = 2000;
+const MAX = 2600;
 const ROW = 12; // x, y, z, vx, vy, vz, age, life, size, seed, thickness, drag
 
 /** Water in the air: what the hull throws up when it meets the river. */
@@ -181,14 +185,29 @@ void main() {
   // It comes over the nose from below and is blown up and apart.
   float s = x / (0.55 + y * 0.8);
   float n = texture(u_waves, vec2(s * 0.42 + 0.3, y * 0.16 - u_k.z * 0.62)).a * 0.62 + texture(u_waves, vec2(s * 1.35, y * 0.42 - u_k.z * 1.45)).a * 0.38;
-  float a = smoothstep(0.02, 0.62, u_k.x * 1.75 - y * 0.72 + (n - 0.55) * 1.5) * min(1.0, u_k.x * 2.0);
+  float a = smoothstep(0.02, 0.70, u_k.x * 1.75 - y * 0.72 + (n - 0.55) * 1.9) * min(1.0, u_k.x * 2.0) * (0.62 + 0.62 * smoothstep(0.35, 0.7, n));
+  a = min(a, 0.97);
   // What is left runs in streaks.
   float r = texture(u_waves, vec2(x * 1.9 + 0.13, y * 0.13 + u_k.z * 0.035)).a * 0.7 + texture(u_waves, vec2(x * 5.3, y * 0.5 + u_k.z * 0.09)).a * 0.3;
   float t = smoothstep(0.60, 0.74, r) * u_k.y;
-  vec3 c = mix(vec3(0.50, 0.55, 0.60), vec3(0.93, 0.95, 0.97), clamp(n * 1.7 - 0.42 + y * 0.15, 0.0, 1.0));
-  float k = max(a * 0.94, t * 0.30);
-  if (k < 0.004) discard;
-  color = vec4(show(mix(vec3(0.42, 0.48, 0.55), c, a / max(k, 1e-3) > 0.5 ? 1.0 : 0.4)) * k, k);
+  vec3 c = mix(vec3(0.24, 0.33, 0.40), vec3(0.88, 0.90, 0.92), smoothstep(0.30, 0.66, n + y * 0.10));
+  float k = max(a * 0.94, t * 0.22);
+  // And drops, which stand still, let go one by one, and leave a track. Dark above and bright below, like any drop.
+  vec2 g = vec2(x * 11.0, y * 8.0);
+  g.y += hash(vec2(floor(g.x), 9.1)) * 3.0;
+  vec2 id = floor(g);
+  float h = hash(id + 3.7), h2 = hash(id + 41.3);
+  float run = max(0.0, u_k.z - 1.2 - h * 7.0);
+  vec2 q = fract(g) - vec2(0.24 + 0.52 * fract(h2 * 7.3), 0.5 + 0.24 * fract(h * 5.1) - min(run * run * 0.25, 0.6));
+  float size = (0.07 + 0.17 * h * h) * step(0.55, h2) * clamp(1.0 - run * 0.6, 0.0, 1.0);
+  float r2 = length(q * vec2(1.0, 0.8)) / max(size, 0.001);
+  float drop = (1.0 - smoothstep(0.75, 1.0, r2)) * clamp(u_k.y * 1.6, 0.0, 1.0) * step(0.01, size) * (1.0 - a);
+  vec3 lens = mix(vec3(0.75, 0.80, 0.86), vec3(0.05, 0.08, 0.12), smoothstep(-0.7, 0.8, q.y / max(size, 0.001)));
+  lens += vec3(1.2, 1.0, 0.8) * smoothstep(0.5, 0.0, length(q / max(size, 0.001) - vec2(-0.3, 0.35)));
+  float dk = drop * (0.18 + 0.42 * r2 * r2);
+  if (max(k, dk) < 0.004) discard;
+  vec3 sheet = show(mix(vec3(0.42, 0.48, 0.55), c, a / max(k, 1e-3) > 0.5 ? 1.0 : 0.4)) * k;
+  color = vec4(mix(sheet, show(lens), dk), mix(k, 1.0, dk));
 }`;
 
 /** The river coming over the windshield as the nose goes in, and running off it again. */
@@ -218,8 +237,8 @@ export class Glass {
   draw(aspect: number, dt: number) {
     if (this.streaks < 0.01) return;
     this.t += dt;
-    this.sheet *= Math.exp(-dt * 1.9);
-    this.streaks *= Math.exp(-dt * 0.34);
+    this.sheet *= Math.exp(-dt * 2.3);
+    this.streaks *= Math.exp(-dt * 0.30);
     const { gl, p } = this;
     p.use();
     gl.uniform4f(p.u.u_k, this.sheet, this.streaks, this.t, aspect);

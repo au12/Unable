@@ -1,4 +1,5 @@
 /** Development only: draws single pictures of the world on request, for looking at it without a game around it. */
+import { Lamps } from "../render/lamps.ts";
 import { Camera } from "../render/camera.ts";
 import { openContext } from "../render/gl.ts";
 import { pickFormat, Scene } from "../render/scene.ts";
@@ -15,6 +16,7 @@ const cam = new Camera();
 let scene: Scene;
 let plane: number[] | null = null;
 let hud = false;
+let lamps: Lamps | undefined;
 let lines: Lines | null = null;
 type Part = { vao: WebGLVertexArrayObject; count: number };
 let model: Part | undefined;
@@ -61,6 +63,7 @@ async function go() {
       scene.mesh.draw(boat, bodyMatrix((h + 70) * DEG, 0, 0, m), x + 60 - cam.x, y + 45 - cam.y, 0.4 - cam.z);
     }
     scene.world(cam, time);
+    if (plane) (lamps ??= new Lamps(gl)).draw(cam, bodyMatrix(plane[3] * DEG, plane[4] * DEG, plane[5] * DEG, m), plane[0] - cam.x, plane[1] - cam.y, plane[2] - cam.z, 0.58, canvas.height);
     if (hud) {
       lines ??= new Lines(gl);
       lines.begin();
