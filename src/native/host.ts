@@ -36,6 +36,13 @@ class Host {
       this.lock = null;
     }
   }
+  /** Hand a text file to the person: the share sheet in the apps, a download in a browser. */
+  async share(name: string, text: string) {
+    if (bridge) return bridge.post({ do: "share", name, text });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/markdown" })), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 20_000);
+  }
   log(line: string) {
     this.onLog(line);
   }

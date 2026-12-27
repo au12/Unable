@@ -11,7 +11,9 @@ import { pickFormat, Scene } from "./render/scene.ts";
 import { Quality } from "./render/quality.ts";
 import { clamp, FT } from "./sim/math.ts";
 import { el } from "./ui/dom.ts";
-import { openSettings } from "./ui/settings-page.ts";
+import { closeSettings, openSettings, settingsOpen, type SettingsContext } from "./ui/settings-page.ts";
+import { record } from "./debug/record.ts";
+import type { Subject } from "./debug/check.ts";
 import { Ui } from "./ui/ui.ts";
 import { WorldLoader } from "./world/load.ts";
 import type { World } from "./world/unfold.ts";
@@ -83,7 +85,7 @@ class Game {
       if (e.pointerType !== "touch") return;
       this.thumbs.add(e.pointerId);
       if (this.woken && this.thumbs.size >= 2 && this.state === "ready") void this.begin();
-      else if (this.woken && this.thumbs.size >= 2 && this.state === "results") this.retry(true);
+      else if (this.woken && this.thumbs.size >= 2 && this.state === "results") this.retry();
     });
     for (const n of ["pointerup", "pointercancel"] as const) window.addEventListener(n, (e) => this.thumbs.delete(e.pointerId));
   }
@@ -134,6 +136,7 @@ class Game {
       this.world,
       {
         call: (c) => {
+          host.log(`radio ${c.id}`);
           sound.play(c);
           ui.say(c);
         },
@@ -194,21 +197,25 @@ class Game {
     void this.sound.pause(false);
     this.steerBy();
     this.input.center();
+    this.fly();
+  }
+
+  private fly() {
     this.state = "flying";
+    this.note = 0;
+    record.doing(`flying from the ${this.flight.start}`);
+    host.log(`start ${this.flight.start} ${this.settings.law} ${this.input.way}`);
     host.flying(true);
     this.ui.showFlying(this.input.way === "touch");
   }
 
-  retry(byThumbs = false) {
+  retry() {
     this.sound.cut();
     this.fresh(this.flight.start);
     this.steerBy();
-    if (!byThumbs || this.input.way !== "tilt") this.input.center();
-    else this.input.center();
+    this.input.center();
     void this.sound.pause(false);
-    this.state = "flying";
-    host.flying(true);
-    this.ui.showFlying(this.input.way === "touch");
+    this.fly();
   }
 
   private levels() {
@@ -238,19 +245,58 @@ class Game {
 
   private openSettings() {
     this.pause(true);
-    openSettings(this.settings, this.book, () => this.settingsChanged());
+    openSettings(this.settingsContext);
   }
+  private readonly settingsContext: SettingsContext = {
+    s: this.settings,
+    book: this.book,
+    subject: this.subject(),
+    changed: () => this.settingsChanged(),
+    closed: () => {
+      if (this.state === "ready") this.toReady(this.flight.start);
+    },
+    stick: () => {
+      this.input.sample({ pitch: 0, roll: 0, rudder: 0 } as never, 0.05);
+      return { x: this.input.roll, y: this.input.pitch, way: this.input.way };
+    },
+    center: () => this.input.center(),
+  };
+
+  /** What the self-check and the report may look at. */
+  private subject(): Subject {
+    const name = () => {
+      const x = this.gl.getExtension("WEBGL_debug_renderer_info");
+      return String(this.gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : this.gl.RENDERER));
+    };
+    return {
+      graphics: () => ({ renderer: name(), format: this.scene?.kind ?? "?", size: `${this.canvas.width} by ${this.canvas.height}`, scale: this.quality.scale, fps: this.quality.fps, drops: this.quality.drops, lost: this.gl.isContextLost() }),
+      sound: () => ({ state: this.sound.ctx?.state ?? "not started", tape: this.sound.ready || !this.woken, volume: this.settings.radio }),
+      motion: () => ({ heard: this.input.tilting, way: this.input.way, up: `${this.input.up.x.toFixed(2)} ${this.input.up.y.toFixed(2)} ${this.input.up.z.toFixed(2)}` }),
+      world: () => ({ tiles: this.world?.tiles.length ?? 0, ok: this.state !== "loading" }),
+      flights: () => ({ tries: Object.values(this.book).reduce((a, r) => a + r.tries, 0), last: this.flight?.ending ?? "none" }),
+      wakeSound: async () => {
+        this.woken = true;
+        await this.sound.unlock();
+        this.levels();
+      },
+      askMotion: () => this.input.askForTilt(),
+    };
+  }
+
   private settingsChanged() {
     writeSettings(this.settings);
     this.levels();
     this.quality.fixed = this.settings.sharp;
     this.view.hoops = this.settings.hoops;
     this.steerBy();
-    if (this.state === "ready") this.toReady(this.flight.start);
   }
 
   private act(a: Action) {
     const c = this.flight?.c;
+    if (settingsOpen()) {
+      if (a === "pause") closeSettings(this.settingsContext);
+      return;
+    }
     if (!c) return;
     const flying = this.state === "flying";
     if (a === "go") {
@@ -275,6 +321,16 @@ class Game {
     else if (a === "trim+") c.trim = step(c.trim, 0.04, -1, 1);
     else if (a === "trim-") c.trim = step(c.trim, -0.04, -1, 1);
     this.ui.sync(this.flight);
+  }
+
+  /** Once a second while debug mode is on: enough to retrace a flight. */
+  private note = 0;
+  private trace() {
+    const f = this.flight;
+    if (!record.on || f.t - this.note < 1) return;
+    this.note = f.t;
+    const a = f.a;
+    record.add("fly", `t ${f.t.toFixed(0)} clock ${f.radio.clock.toFixed(0)} ${(a.cas / 0.514444).toFixed(0)}kt ${(a.z / FT).toFixed(0)}ft ${((a.vs / FT) * 60).toFixed(0)}fpm pitch ${(a.theta * 57.3).toFixed(0)} bank ${(a.phi * 57.3).toFixed(0)} aoa ${(a.alpha * 57.3).toFixed(1)} flaps ${f.c.flaps} stick ${f.c.pitch.toFixed(2)},${f.c.roll.toFixed(2)} off ${f.route.off.toFixed(0)}m ${this.quality.fps.toFixed(0)}fps`);
   }
 
   private happen(what: string, force: number) {
@@ -401,6 +457,7 @@ class Game {
     const rank = this.score?.rank ?? (f.ending === "runway" ? "good" : "crash");
     const rec = enter(this.book, page(f.start, this.settings.law), rank, this.score && d ? { points: this.score.points, kt: d.kt, fpm: d.fpm } : null);
     this.state = "results";
+    record.doing("reading the results");
     host.flying(false);
     this.ui.showResults(f, this.score, rec, this.input.way === "tilt" ? "or both thumbs down" : this.input.way === "touch" ? "or both thumbs down" : "or press space");
     if (d) host.log(`touchdown ${f.ending} ${d.kt.toFixed(1)} kt ${d.fpm.toFixed(0)} fpm pitch ${d.pitch.toFixed(1)} roll ${d.roll.toFixed(1)} flaps ${d.flaps}`);
@@ -422,6 +479,7 @@ class Game {
       if (!f.ending) input.sample(f.c, dt);
       f.update(dt);
       this.tape.add(f.t, f.radio.clock, f.a);
+      this.trace();
       this.callouts();
       ui.sync(f);
       this.teach();
@@ -458,7 +516,14 @@ class Game {
 
 const game = new Game();
 (window as unknown as { unable: Game }).unable = game;
+record.doing("loading");
+game.sound.onError = (e) => record.warn("sound", e);
+game.canvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  record.warn("graphics", `the picture was lost while ${game.state}`);
+});
+game.canvas.addEventListener("webglcontextrestored", () => location.reload());
 game.load().catch((e) => {
-  host.log(`load: ${e?.stack ?? e}`);
+  record.warn("load", String(e?.stack ?? e));
   game.ui.failed(String(e?.message ?? e));
 });

@@ -31,6 +31,9 @@ export class Scene {
   private readonly data = new Float32Array(28);
   private readonly tiles: WebGLTexture;
   private readonly format: Format;
+  get kind() {
+    return this.format;
+  }
   /** One over the distance at which two thirds of the light is haze, per meter. METAR: ten miles. */
   haze = 1 / 21_000;
 
