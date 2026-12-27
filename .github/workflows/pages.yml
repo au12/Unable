@@ -1,0 +1,49 @@
+name: Web version
+
+# The game at au12.github.io/Unable, over https, so a phone gives it the motion sensor. A release calls this at its end, so the
+# page is always a released version; by hand it publishes the branch it is started on, which GitHub allows only for main.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the web version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.out.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - id: out
+        uses: actions/deploy-pages@v4
+      # What a phone will ask for, from the outside.
+      - name: Is it there?
+        env:
+          URL: ${{ steps.out.outputs.page_url }}
+        run: |
+          for i in $(seq 1 20); do curl -sf "$URL" | grep -q "<title>Unable</title>" && break; sleep 6; done
+          for f in app.js worker.js codec.wasm world/world.bin world/tiles.bin audio/radio.mp3 sw.js; do curl -sfo /dev/null -w "$f %{size_download}\n" "$URL$f"; done

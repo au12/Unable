@@ -210,3 +210,13 @@ jobs:
           docker buildx imagetools create "${names[@]}" "$IMAGE@$DIGEST"
           gh release create "v$V" packages/Unable-* --target "$GITHUB_SHA" --title "Unable $V" --notes-file notes.md
           gh release view "v$V" --json assets --jq '.assets[].name'
+
+  pages:
+    name: Web version
+    needs: [version, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
