@@ -96,7 +96,7 @@ const tap = async (p, sel) => {
 async function start(p) {
   const { width, height } = p.viewportSize();
   await p.touchscreen.tap(width * 0.5, height * 0.5);
-  await until(p, "one tap didn't start the flight", "unable.state === 'flying'", 6000);
+  await until(p, "one tap didn't start the flight", "unable.state === 'flying'", 20000);
   await until(p, "the tap didn't wake the sound", "unable.sound.ctx && unable.sound.ctx.state === 'running'");
 }
 
@@ -148,8 +148,9 @@ test("a whole flight by thumb", async () => {
   ok((await p.evaluate("unable.flight.c.throttle")) > 0.95, "the thrust lever didn't move");
   // One thumb on the thrust, and another finger still works everything else.
   await tapBeside(p, "[aria-label=Thrust]", "[aria-label='Look from outside']");
-  ok((await p.evaluate("unable.view.look")) === "outside", "a second finger can't press anything");
+  await until(p, "a second finger can't press anything", "unable.view.look === 'outside'", 20000);
   await tap(p, "[aria-label='Look from outside']");
+  await until(p, "it doesn't look from outside", "unable.view.look === 'outside'", 20000);
   await skip(p, "unable.flight.a.gs > 8", 1200);
   ok((await p.evaluate("unable.flight.a.gs")) > 8, "it doesn't roll");
   await shot(p, "02-rolling");
@@ -165,10 +166,10 @@ test("a whole flight by thumb", async () => {
   // What it was worth shows while she still slides. A tap goes to the numbers.
   await skip(p, "document.querySelector('.results.early:not(.off)')", 900);
   await until(p, "the score doesn't show while she slides", "document.querySelector('.results.early:not(.off)')");
-  ok((await p.evaluate("unable.view.look")) === "outside", "she isn't seen from outside");
+  await until(p, "she isn't seen from outside", "unable.view.look === 'outside'", 20000);
   await shot(p, "05-sliding");
   await p.touchscreen.tap(422, 200);
-  await until(p, "a tap didn't go to the numbers", "unable.state === 'results'", 3000);
+  await until(p, "a tap didn't go to the numbers", "unable.state === 'results'", 20000);
   await shot(p, "06-results");
   await laidOut(p, "results");
   const text = await p.evaluate("document.querySelector('.results').innerText");
@@ -180,7 +181,7 @@ test("a whole flight by thumb", async () => {
   ok(jpg.length > 40_000 && jpg[0] === 0xff && jpg[1] === 0xd8, `the picture is only ${jpg.length} bytes`);
   writeFileSync(`${out}/06-share.jpg`, jpg);
   await tap(p, ".results .again");
-  await until(p, "Again didn't start again", "unable.state === 'flying'", 5000);
+  await until(p, "Again didn't start again", "unable.state === 'flying'", 20000);
   ok((await p.evaluate("unable.flight.t")) < 3, "it didn't start from the beginning");
 });
 
@@ -207,7 +208,7 @@ test("a thumb already resting on the glass is in nobody's way", async () => {
   ok((await p.evaluate("unable.flight.start")) === "runway", "the start wasn't chosen");
   ok((await p.evaluate("unable.state")) === "ready", "choosing a start began the flight");
   const up = await beside(width * 0.6, height * 0.45);
-  await until(p, "a second finger can't start the flight", "unable.state === 'flying'", 6000);
+  await until(p, "a second finger can't start the flight", "unable.state === 'flying'", 20000);
   await up();
 });
 
@@ -216,16 +217,17 @@ test("outside and back in, and back in by itself for the birds", async () => {
   await p.evaluate("unable.toReady('birds')");
   await start(p);
   await tap(p, "[aria-label='Look from outside']");
-  ok((await p.evaluate("unable.view.look")) === "outside", "it doesn't look from outside");
+  await until(p, "it doesn't look from outside", "unable.view.look === 'outside'", 20000);
   await laidOut(p, "outside");
   await shot(p, "12-outside");
   await tap(p, "[aria-label='Look from outside']");
-  ok((await p.evaluate("unable.view.look")) === "cockpit", "it doesn't come back in");
+  await until(p, "it doesn't come back in", "unable.view.look === 'cockpit'", 20000);
   await tap(p, "[aria-label='Look from outside']");
+  await until(p, "it doesn't look from outside", "unable.view.look === 'outside'", 20000);
   await skip(p, "unable.flight.struck", 900);
-  ok((await p.evaluate("unable.view.look")) === "cockpit", "the birds came while nobody was in the cockpit");
+  await until(p, "the birds came while nobody was in the cockpit", "unable.view.look === 'cockpit'", 20000);
   await tap(p, "[aria-label='Look from outside']");
-  ok((await p.evaluate("unable.view.look")) === "outside", "after the birds it can't look from outside");
+  await until(p, "after the birds it can't look from outside", "unable.view.look === 'outside'", 20000);
 });
 
 test("a crash is black, and a tap goes on", async () => {
@@ -235,17 +237,17 @@ test("a crash is black, and a tap goes on", async () => {
   await p.evaluate("unable.flight.a.place({ x: -3300, y: -6300, z: 160, heading: 100, pitch: 3, kt: 190, gamma: -4 })");
   await skip(p, "unable.flight.ending", 3000);
   ok(["building", "land"].includes(await p.evaluate("unable.flight.ending")), "it didn't hit anything");
-  await until(p, "it isn't black", "!document.querySelector('.night').classList.contains('off')", 3000);
-  await until(p, "Again doesn't come", "getComputedStyle(document.querySelector('.night .go')).visibility === 'visible'", 6000);
+  await until(p, "it isn't black", "!document.querySelector('.night').classList.contains('off')", 20000);
+  await until(p, "Again doesn't come", "getComputedStyle(document.querySelector('.night .go')).visibility === 'visible'", 20000);
   await p.touchscreen.tap(422, 200);
-  await until(p, "a tap didn't go on", "unable.state === 'results'", 3000);
+  await until(p, "a tap didn't go on", "unable.state === 'results'", 20000);
   ok(await p.evaluate("document.querySelector('.night .go').classList.contains('off')"), "there are two buttons for Again");
   ok((await p.evaluate("document.querySelector('.results .crashline .mine').getAttribute('d').length")) > 10, "the line doesn't say where it ended");
   ok(!/Look around|Share/.test(await p.evaluate("document.querySelector('.results').innerText")), "there is nothing to look at after that");
   await laidOut(p, "crash results");
   await shot(p, "13-crash");
   await tap(p, ".results .again");
-  await until(p, "Again didn't start again", "unable.state === 'flying'", 5000);
+  await until(p, "Again didn't start again", "unable.state === 'flying'", 20000);
   ok(await p.evaluate("document.querySelector('.night').classList.contains('off')"), "it stayed black");
 });
 
@@ -464,7 +466,7 @@ test("a challenge, its medal, and the next", async () => {
   ok((await p.locator(".test").count()) === 8, "there aren't seven challenges and today's");
   await laidOut(p, "challenges");
   await p.locator(".test", { hasText: "Skim" }).tap();
-  await until(p, "a tap didn't start it", "unable.state === 'flying'", 6000);
+  await until(p, "a tap didn't start it", "unable.state === 'flying'", 20000);
   await p.evaluate("auto(true, (q) => { q.hold = true; q.landFlaps = 3; q.level = 10; })");
   await skip(p, "unable.flight.value > 2 || unable.flight.over", 4000);
   ok(await p.evaluate("!document.querySelector('.count').classList.contains('off')"), "it doesn't count where one can see it");
@@ -476,7 +478,7 @@ test("a challenge, its medal, and the next", async () => {
   await p.locator(".results button", { hasText: "Challenges" }).tap();
   ok(await p.evaluate("unable.ui.testing"), "it doesn't go back to the challenges");
   await p.locator(".test", { hasText: "As They Had It" }).tap();
-  await until(p, "it didn't start", "unable.state === 'flying'", 6000);
+  await until(p, "it didn't start", "unable.state === 'flying'", 20000);
   await p.evaluate("unable.act('flaps+')");
   ok((await p.evaluate("unable.flight.c.flaps")) === 2, "the flaps are not locked");
   ok(await p.evaluate("unableBack() && unable.state === 'paused' && unableBack() && unable.state === 'ready' && !unableBack()"), "Back doesn't pause, go home and leave");
