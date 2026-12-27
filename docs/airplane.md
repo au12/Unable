@@ -20,11 +20,15 @@ Also modeled: takeoff and climb thrust, the left engine that kept grinding after
 
 ## Two sets of controls
 
-**Classic** is the default, and closest to the app of 2009. The stick moves the control surfaces directly. The airplane trims itself for the speed it is at, and the TRIM lever moves that. You can stall it, and close to the water you will.
+**Classic** is the default. The stick moves the control surfaces directly. The airplane trims itself for the speed it is at, and the TRIM lever moves that. You can stall it, and close to the water you will.
 
 **The real airplane's computers** is what the crew had. They started the auxiliary power unit within seconds, so the flight computers stayed in their normal law. It cannot be stalled. Pull all the way and it settles at the angle that gives the most lift. But low and slow it gives back less than you ask for: the report found that a feature meant to damp a slow swing of the nose kept the airplane from flaring as much as the captain asked, though the wing still had some to give. Feeding the captain's recorded stick into this law gives close to his recorded touchdown.
 
 It is the harder of the two. Scores are kept apart.
+
+## The stick
+
+Tilt goes through a filter that takes a trembling hand out and leaves the movement in: about 40 milliseconds behind at rest, under ten in a quick pull. Small tilts do little and large ones a lot, but less so than in 0.1.0, where the whole flare happened in the first tenth of the stick and nothing came of it. The elevator answers a movement a little more than a held stick, and more strongly the slower you fly, so that the last thirty feet feel like the first.
 
 ## The landing
 
@@ -37,7 +41,7 @@ Four numbers are taken at the first touch, and each is graded from 0 to 100. The
 | Nose | 8 to 15.5 degrees up | 5 to 18.5 | 3 to 20.5 | 9.5 |
 | Wings | within 1 degree of level | within 4 | within 6 | 0.4 |
 
-The line between SAFE and GOOD on speed and sink is the pass mark of 2009. PERFECT is what the airplane was certified for. The real landing scores 42, SAFE, which is a fair description of a landing that tore the tail open and saved everybody.
+The line between SAFE and GOOD on speed and sink is the pass mark of the app from 2009, and it has not moved. PERFECT is what the airplane was certified for. The real landing scores 42, SAFE, which is a fair description of a landing that tore the tail open and saved everybody.
 
 With the wheels out the score stops at 39, HARD, however soft the touch. They dig in and throw her on her nose.
 
