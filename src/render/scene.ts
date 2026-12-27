@@ -1,0 +1,140 @@
+import type { Format, Loaded } from "../world/load.ts";
+import { bridgeChunk } from "../world/bridge.ts";
+import { BuildingsView, tileMap } from "./buildings.ts";
+import type { Camera } from "./camera.ts";
+import { SUN } from "./common.ts";
+import type { GL } from "./gl.ts";
+import { SkyView } from "./sky.ts";
+import { TerrainView } from "./terrain.ts";
+
+const BC1 = 0x8c4c; // sRGB flavors, so the chip blends light and not numbers
+const ETC2 = 0x9275;
+
+export function pickFormat(gl: GL): Format {
+  if (gl.getExtension("WEBGL_compressed_texture_s3tc_srgb")) return "bc1";
+  if (gl.getExtension("WEBGL_compressed_texture_etc")) return "etc2";
+  return "rgba";
+}
+
+/** Everything outside the airplane, drawn in one pass. */
+export class Scene {
+  readonly gl: GL;
+  readonly terrain: TerrainView;
+  readonly buildings: BuildingsView;
+  readonly skyView: SkyView;
+  readonly wake = { x: 0, y: 0, on: 0, r: 1 };
+  private readonly frame: WebGLBuffer;
+  private readonly data = new Float32Array(28);
+  private readonly tiles: WebGLTexture;
+  private readonly format: Format;
+  /** One over the distance at which two thirds of the light is haze, per meter. METAR: ten miles. */
+  haze = 1 / 21_000;
+
+  constructor(gl: GL, l: Loaded, format: Format) {
+    this.gl = gl;
+    this.format = format;
+    const n = l.world.tiles.length;
+    const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+
+    this.tiles = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles);
+    if (format === "rgba") gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 9, gl.SRGB8_ALPHA8, 256, 256, n);
+    else gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, format === "bc1" ? BC1 : ETC2, 512, 512, n);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+
+    const s = l.world.shore.size;
+    const shore = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, shore);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 8, gl.R8, s, s, n);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, s, s, n, gl.RED, gl.UNSIGNED_BYTE, l.shore);
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    const waves = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, waves);
+    let w = l.waves.size;
+    gl.texStorage2D(gl.TEXTURE_2D, l.waves.levels.length, gl.RGBA8, w, w);
+    l.waves.levels.forEach((v, i) => {
+      gl.texSubImage2D(gl.TEXTURE_2D, i, 0, 0, w, w, gl.RGBA, gl.UNSIGNED_BYTE, v);
+      w >>= 1;
+    });
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+
+    this.frame = gl.createBuffer()!;
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.frame);
+    gl.bufferData(gl.UNIFORM_BUFFER, 112, gl.DYNAMIC_DRAW);
+
+    this.terrain = new TerrainView(gl, l.world.terrain);
+    this.buildings = new BuildingsView(gl, l.world.chunks, tileMap(l.world.tiles));
+    this.buildings.add(bridgeChunk());
+    this.skyView = new SkyView(gl);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.clearColor(0.6, 0.65, 0.7, 1);
+  }
+
+  putTile(layer: number, data: Uint8Array) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles);
+    if (this.format === "rgba") {
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, 256, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return;
+    }
+    const f = this.format === "bc1" ? BC1 : ETC2;
+    let at = 0;
+    for (let i = 0, w = 512; i < 10; i++, w >>= 1) {
+      const b = Math.max(1, w >> 2);
+      const len = b * b * 8;
+      gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, i, 0, 0, layer, w, w, 1, f, data.subarray(at, at + len));
+      at += len;
+    }
+  }
+
+  /** After the last picture. */
+  tilesDone() {
+    if (this.format === "rgba") {
+      this.gl.activeTexture(this.gl.TEXTURE0);
+      this.gl.bindTexture(this.gl.TEXTURE_2D_ARRAY, this.tiles);
+      this.gl.generateMipmap(this.gl.TEXTURE_2D_ARRAY);
+    }
+  }
+
+  begin(cam: Camera, time: number, w: number, h: number) {
+    const { gl, data } = this;
+    data.set(cam.vp, 0);
+    data[16] = cam.x;
+    data[17] = cam.y;
+    data[18] = cam.z;
+    data[19] = time;
+    data[20] = SUN[0];
+    data[21] = SUN[1];
+    data[22] = SUN[2];
+    data[23] = this.haze;
+    data[24] = w;
+    data[25] = h;
+    data[26] = 1 / w;
+    data[27] = 1 / h;
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.frame);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
+    gl.viewport(0, 0, w, h);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  }
+
+  world(cam: Camera, time: number) {
+    this.buildings.draw(cam);
+    this.terrain.draw(cam, time, this.wake);
+    this.skyView.draw(cam);
+  }
+}
