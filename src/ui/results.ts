@@ -110,9 +110,9 @@ function landing(r: HTMLElement, o: Outcome, s: Score, d: NonNullable<Flight["a"
   if (rec && s.points >= 40 && safely(rec.r) === 1) notes.push("They had one try, and no practice.");
   if (rec && rec.r.row > 1) notes.push(`${rec.r.row} safe in a row`);
   else if (rec && rec.ran > 2 && !rec.r.row) notes.push(`Your longest run: ${rec.r.longest}`);
-  if (f.start === "runway") notes.push(dots(`In the hoops ${Math.round(f.kept * 100)}%`, f.bridgeFt !== null && !f.near.some((n) => n.what === "bridge") && `Over the bridge by ${tens(f.bridgeFt)}`));
+  if (f.start === "runway") notes.push(dots(f.kept >= 0.25 && `In the hoops ${Math.round(f.kept * 100)}%`, f.bridgeFt !== null && !f.near.some((n) => n.what === "bridge") && `Over the bridge by ${tens(f.bridgeFt)}`));
   for (const n of [...f.near].sort((a, b) => a.ft - b.ft).slice(0, 2)) notes.push(missed(n));
-  if (notes.length) r.append(el("ul", "notes", ...notes.slice(0, 4).map((x) => el("li", "", x))));
+  if (notes.some(Boolean)) r.append(el("ul", "notes", ...notes.filter(Boolean).slice(0, 4).map((x) => el("li", "", x))));
   r.append(el("section", "mile", mileView(f.tail)));
 }
 

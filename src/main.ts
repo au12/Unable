@@ -984,6 +984,7 @@ class Game {
     this.outside = true;
     this.idle = 0;
     this.view.splashShot();
+    this.ui.hush(3);
     this.view.side = BESIDE.side;
   }
 }

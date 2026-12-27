@@ -181,10 +181,15 @@ export class Ui {
       line,
       button("go", "Fly", () => h.begin(), el("b", "", "Fly"), this.how),
     );
-    this.home.addEventListener("click", () => h.begin());
     // A second finger never makes a click, and one thumb may be resting on the glass already. What it pressed may be
-    // gone from the page by now, so the way it came is asked and not where it is.
-    this.home.addEventListener("pointerup", (e) => e.pointerType === "touch" && !e.isPrimary && !e.composedPath().some((x) => x instanceof HTMLButtonElement) && h.begin());
+    // gone from the page by now, so the way it came is asked and not where it is. The thumb that rested is no tap.
+    let chose = -1e9;
+    this.home.addEventListener("click", () => performance.now() - chose > 500 && h.begin());
+    this.home.addEventListener("pointerup", (e) => {
+      if (e.pointerType !== "touch" || e.isPrimary) return;
+      if (e.composedPath().some((x) => x instanceof HTMLButtonElement)) chose = performance.now();
+      else h.begin();
+    });
     this.tests = el("div", "tests off");
 
     this.results = el("div", "results off");
@@ -288,6 +293,7 @@ export class Ui {
     this.coach(NOTHING);
     this.count(null, null);
     this.low = false;
+    this.still = 0;
     this.caption.classList.remove("low");
     (document.activeElement as HTMLElement | null)?.blur?.();
   }
@@ -348,7 +354,7 @@ export class Ui {
     // Dead, it says so for as long as that takes to read, and leaves.
     show(this.throttle.root, !f.struck || (f.start !== "river" && f.since < 6));
     this.throttle.root.classList.toggle("dead", f.struck);
-    const low = f.struck && !f.ending && a.ra < 150 * FT;
+    const low = f.struck && a.ra < 150 * FT;
     if (low === this.low) return;
     this.low = low;
     this.caption.classList.toggle("low", low);
@@ -359,6 +365,7 @@ export class Ui {
   }
   /** Once a frame, on every screen. */
   tick(dt: number) {
+    if (this.still > 0) this.still -= dt;
     if (this.later) this.later.left -= dt;
     if (this.quiet <= 0) return;
     if ((this.quiet -= dt) <= 0) return this.say(null);
@@ -382,7 +389,16 @@ export class Ui {
     put(this.words, this.leaves[i] ?? "");
   }
 
+  /** Nothing to read for so long: the picture is enough, and the voice goes on. */
+  hush(seconds: number) {
+    this.cabin = false;
+    this.say(null);
+    this.still = seconds;
+  }
+  private still = 0;
+
   say(c: Call | null) {
+    if (c && this.still > 0) return;
     if (c && this.cabin && this.firm) {
       this.later = { c, left: c.dur };
       return;
@@ -413,7 +429,7 @@ export class Ui {
       if (l && this.quiet) this.quiet = l.left + 0.7;
       return;
     }
-    if (!this.captions || !this.results.classList.contains("off")) return;
+    if (this.still > 0 || !this.captions || !this.results.classList.contains("off")) return;
     put(this.who, `${w.who}, from the cockpit transcript`);
     this.leaves = [];
     put(this.words, w.text);
