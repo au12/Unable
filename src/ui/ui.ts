@@ -13,6 +13,8 @@ import { Slider } from "./slider.ts";
 
 export interface Hooks extends After {
   begin(): void;
+  /** The line about what is new was read. */
+  told(): void;
   /** Show this start on the first screen. */
   pick(s: Start): void;
   challenge(c: Challenge): void;
@@ -66,6 +68,12 @@ export function pages(s: string, most: number): string[] {
   }
   return s ? [...o, s] : o;
 }
+/** A page on two lines of about the same length, broken here and not by the browser: its box would stay as wide as it may be. */
+export function lines(s: string): string {
+  if (s.length <= PAGE_LOW) return s;
+  const [a, ...b] = pages(s, Math.max(PAGE_LOW, Math.ceil(s.length * 0.62)));
+  return b.length ? `${a}\n${b.join(" ")}` : a;
+}
 /** Calls to, from or about this flight. Near the water nothing else is worth reading. */
 export const ours = (c: Call) => c.who === "Cactus 1549" || /Cactus|Hudson|bird strike/i.test(c.cap);
 
@@ -93,6 +101,7 @@ export class Ui {
   private readonly home: HTMLElement;
   private readonly story: HTMLElement;
   private readonly keys: HTMLElement;
+  private readonly news: HTMLAnchorElement;
   private readonly how: HTMLElement;
   private readonly nodes: HTMLButtonElement[] = [];
   private readonly wins: HTMLElement;
@@ -161,6 +170,13 @@ export class Ui {
     // The first screen: a picture, a line, and one place to go.
     this.story = el("p", "story");
     this.keys = el("p", "keys");
+    this.news = el("a", "news off", "New in 1.0: challenges, and marks for the last 150 feet");
+    Object.assign(this.news, { href: "https://github.com/au12/Unable/blob/main/CHANGELOG.md", target: "_blank", rel: "noopener" });
+    this.news.addEventListener("click", (e) => {
+      e.stopPropagation();
+      h.told();
+      show(this.news, false);
+    });
     this.how = el("small");
     this.wins = el("small");
     const line = el("div", "line", homeLine());
@@ -178,6 +194,7 @@ export class Ui {
       this.story,
       this.keys,
       el("nav", "", button("word", "Challenges", () => this.showTests(true), "Challenges", this.wins), button("word", "Settings and help", () => h.settings(), "Settings")),
+      this.news,
       line,
       button("go", "Fly", () => h.begin(), el("b", "", "Fly"), this.how),
     );
@@ -186,7 +203,7 @@ export class Ui {
     let chose = -1e9;
     for (const b of this.nodes) b.addEventListener("pointerup", (e) => !e.isPrimary && (chose = e.timeStamp), true);
     this.home.addEventListener("click", (e) => e.timeStamp - chose > 800 && h.begin());
-    this.home.addEventListener("pointerup", (e) => e.pointerType === "touch" && !e.isPrimary && !(e.target as Element).closest("button") && h.begin());
+    this.home.addEventListener("pointerup", (e) => e.pointerType === "touch" && !e.isPrimary && !(e.target as Element).closest("button, a") && h.begin());
     this.tests = el("div", "tests off");
 
     this.results = el("div", "results off");
@@ -230,8 +247,11 @@ export class Ui {
   }
 
   /** The screen before a flight. */
-  showHome(s: Settings, start: Start, how: string, keys: string, book: Book, medals: Medals) {
+  showHome(s: Settings, start: Start, how: string, keys: string, book: Book, medals: Medals, news: boolean) {
     this.clear();
+    show(this.news, news);
+    // Keys need room and stand up there. One line about the sound finds it by the button.
+    this.keys.classList.toggle("by", keys.length < 60);
     this.medals = medals;
     this.captions = s.captions;
     this.allLevers = s.allLevers;
@@ -383,7 +403,7 @@ export class Ui {
   private leafTo(i: number) {
     this.leaf = i;
     this.turn = (this.leaves[i]?.length ?? 0) * this.each;
-    put(this.words, this.leaves[i] ?? "");
+    put(this.words, lines(this.leaves[i] ?? ""));
   }
 
   /** Nothing to read for so long: the picture is enough, and the voice goes on. */
@@ -429,7 +449,7 @@ export class Ui {
     if (this.still > 0 || !this.captions || !this.results.classList.contains("off")) return;
     put(this.who, `${w.who}, from the cockpit transcript`);
     this.leaves = [];
-    put(this.words, w.text);
+    put(this.words, this.low ? w.text : lines(w.text));
     this.caption.classList.add("cabin");
     show(this.caption, true);
     this.cabin = true;
@@ -525,7 +545,7 @@ export class Ui {
   /** On to the next thing that can be pressed, or back to the one before. */
   move(by: number) {
     const top = document.querySelector(".settings") ?? (this.paused.classList.contains("off") ? this.root : this.paused);
-    const all = [...top.querySelectorAll<HTMLElement>("button, select, input")].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden");
+    const all = [...top.querySelectorAll<HTMLElement>("button, a, select, input")].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden");
     if (!all.length) return;
     const i = all.indexOf(document.activeElement as HTMLElement);
     const e = all[i < 0 ? (by > 0 ? 0 : all.length - 1) : (i + by + all.length) % all.length];
@@ -535,7 +555,7 @@ export class Ui {
   /** Press what is marked. False when nothing is. */
   press(): boolean {
     const e = document.activeElement as HTMLElement | null;
-    if (!e || !this.root.contains(e) || !e.matches("button:focus-visible") || !e.getClientRects().length) return false;
+    if (!e || !this.root.contains(e) || !e.matches("button:focus-visible, a:focus-visible") || !e.getClientRects().length) return false;
     e.click();
     return true;
   }
