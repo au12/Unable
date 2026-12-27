@@ -1,6 +1,6 @@
 import type { Challenge, Medal } from "../game/challenges.ts";
 import type { Ending, Flight, Start } from "../game/flight.ts";
-import { coach, RANK_NAME, REAL_LANDING, verdict, type Item, type Score } from "../game/score.ts";
+import { advice, coach, nearLine, RANK_NAME, REAL_LANDING, verdict, type Item, type Score } from "../game/score.ts";
 import type { Entry } from "../game/settings.ts";
 import { button, el } from "./dom.ts";
 import { crashLine, disc, mileView, type Track } from "./line.ts";
@@ -32,7 +32,6 @@ const next = (why: string, what: string) => el("p", "next", el("small", "", why 
 /** A number as people say it. */
 export const amount = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 const tens = (ft: number) => (ft < 10 ? "less than 10 feet" : `${Math.floor(ft / 10) * 10} feet`);
-const missed = (n: Flight["near"][number]) => (n.what === "bridge" ? (n.under ? "Under the bridge" : `Over the bridge by ${tens(n.ft)}`) : n.what === "ferry" ? `A ferry, ${tens(n.ft)} away` : `A roof, ${tens(n.ft)} below`);
 /** The next medal to go for, or "" once there is none. */
 /** With its unit, short, where there is no room for the word. */
 export const short = (c: Challenge, v: number) => `${amount(v)}${c.unit === "seconds" ? " s" : c.unit === "feet" ? " ft" : ""}`;
@@ -43,8 +42,6 @@ export function goal(c: Challenge, m: Medal): string {
 export const aim = (c: Challenge, m: Medal) => (m === "silver" ? `${short(c, c.medals[2])} for gold` : m === "bronze" ? `${short(c, c.medals[1])} for silver` : `${short(c, c.medals[0])} for bronze`);
 /** Against the real one, in one line. */
 export const against = (kt: number, fpm: number) => (fpm < REAL_LANDING.fpm ? (kt < REAL_LANDING.kt ? "Softer and slower than the real one." : "Softer than the real one.") : kt < REAL_LANDING.kt ? "Slower than the real one." : "");
-const crashAdvice = (f: Flight) =>
-  f.ending === "bridge" ? "Hold 200 knots after the birds. It buys the most distance." : f.start === "runway" && !f.struck ? "Thrust all the way up, and pull at 140 knots." : f.ending === "building" ? "Get over the water before 500 feet." : "Turn down the river early, and stay over it.";
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const dots = (...s: (string | false | null | undefined)[]) => s.filter(Boolean).join(" \u00b7 ");
 const safely = (r: Entry["r"]) => (r.counts.safe ?? 0) + (r.counts.good ?? 0) + (r.counts.perfect ?? 0);
@@ -63,7 +60,7 @@ export function fillResults(r: HTMLElement, o: Outcome, h: After, note: string) 
   else {
     r.append(el("h2", "", soon ? "TOO SOON" : f.ending === "runway" ? "BACK" : "CRASH"), el("p", "verdict wide", verdict(f.ending!, s, f.struck)));
     r.append(el("section", "wayline", crashLine(o.track, END[f.ending!])));
-    r.append(next("", soon ? "Climb away and follow the hoops. The birds come after about six miles." : f.ending === "runway" ? `You touched down at ${d ? d.kt.toFixed(0) : "?"} knots, ${Math.round(f.since)} seconds after the birds.` : crashAdvice(f)));
+    r.append(next("", soon ? "Climb away and follow the hoops. The birds come after about six miles." : f.ending === "runway" ? `You touched down at ${d ? d.kt.toFixed(0) : "?"} knots, ${Math.round(f.since)} seconds after the birds.` : advice(f.ending!)));
   }
   r.append(more(o, h), button("go again", `Again, ${note.toLowerCase()}`, () => h.retry(), el("b", "", "Again"), el("small", "", note)));
 }
@@ -99,7 +96,7 @@ function landing(r: HTMLElement, o: Outcome, s: Score, d: NonNullable<Flight["a"
       row("nose", `${Math.abs(d.pitch).toFixed(0)}\u00b0 ${d.pitch < -0.5 ? "down" : "up"}`, 0, 24, 5, 18.5, d.pitch, REAL_LANDING.pitch, ""),
       row("wings", roll, -14, 14, -4, 4, d.roll, REAL_LANDING.roll, ""),
     ),
-    next(decided && s.points < 70 ? `${NAMES[decided]} decided it.` : "", coach(s, d, f.tail)),
+    next(decided && s.points < 70 ? `${NAMES[decided]} decided it.` : "", coach(s, d, f.tail, !!challenge?.c.lock?.flaps)),
   );
 
   // On the right, over the picture: what else there was to it. Four lines at most.
@@ -111,7 +108,7 @@ function landing(r: HTMLElement, o: Outcome, s: Score, d: NonNullable<Flight["a"
   if (rec && rec.r.row > 1) notes.push(`${rec.r.row} safe in a row`);
   else if (rec && rec.ran > 2 && !rec.r.row) notes.push(`Your longest run: ${rec.r.longest}`);
   if (f.start === "runway") notes.push(dots(f.kept >= 0.25 && `In the hoops ${Math.round(f.kept * 100)}%`, f.bridgeFt !== null && !f.near.some((n) => n.what === "bridge") && `Over the bridge by ${tens(f.bridgeFt)}`));
-  for (const n of [...f.near].sort((a, b) => a.ft - b.ft).slice(0, 2)) notes.push(missed(n));
+  for (const n of [...f.near].sort((a, b) => a.ft - b.ft).slice(0, 2)) notes.push(nearLine(n));
   if (notes.some(Boolean)) r.append(el("ul", "notes", ...notes.filter(Boolean).slice(0, 4).map((x) => el("li", "", x))));
   r.append(el("section", "mile", mileView(f.tail)));
 }

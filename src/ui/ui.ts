@@ -181,15 +181,12 @@ export class Ui {
       line,
       button("go", "Fly", () => h.begin(), el("b", "", "Fly"), this.how),
     );
-    // A second finger never makes a click, and one thumb may be resting on the glass already. What it pressed may be
-    // gone from the page by now, so the way it came is asked and not where it is. The thumb that rested is no tap.
+    // A second finger never makes a click, and one thumb may be resting on the glass already. That thumb is no tap when
+    // it lifts after the other one chose something.
     let chose = -1e9;
-    this.home.addEventListener("click", () => performance.now() - chose > 500 && h.begin());
-    this.home.addEventListener("pointerup", (e) => {
-      if (e.pointerType !== "touch" || e.isPrimary) return;
-      if (e.composedPath().some((x) => x instanceof HTMLButtonElement)) chose = performance.now();
-      else h.begin();
-    });
+    for (const b of this.nodes) b.addEventListener("pointerup", (e) => !e.isPrimary && (chose = e.timeStamp), true);
+    this.home.addEventListener("click", (e) => e.timeStamp - chose > 800 && h.begin());
+    this.home.addEventListener("pointerup", (e) => e.pointerType === "touch" && !e.isPrimary && !(e.target as Element).closest("button") && h.begin());
     this.tests = el("div", "tests off");
 
     this.results = el("div", "results off");

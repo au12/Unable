@@ -15,6 +15,8 @@ export const button = (cls: string, label: string, act: () => void, ...kids: Kid
   b.addEventListener("pointerup", (e) => {
     if (e.pointerType !== "touch" || e.isPrimary || !b.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
     acted = performance.now();
+    // Whatever lies under it must not hear of it, too.
+    e.stopPropagation();
     act();
   });
   b.addEventListener("click", (e) => {

@@ -274,7 +274,7 @@ class Game {
     if (this.state !== "paused" || lost.simpler) return again();
     await this.build(() => {});
     if (this.gl.isContextLost()) return;
-    this.view.hoops = this.settings.hoops;
+    this.view.hoops = this.settings.hoops && !this.challenge;
     this.view.edge = this.ui.edge();
     this.blind = false;
     this.stillFor = 0;
@@ -310,7 +310,7 @@ class Game {
     view.reset();
     view.side = 0;
     view.bare = !!challenge?.lock?.bare;
-    view.hoops = this.settings.hoops;
+    view.hoops = this.settings.hoops && !challenge;
     sound.cut();
     ui.black(false);
     this.flight = new Flight(
@@ -535,7 +535,7 @@ class Game {
     writeSettings(this.settings);
     this.levels();
     this.quality.fixed = this.settings.sharp;
-    this.view.hoops = this.settings.hoops;
+    this.view.hoops = this.settings.hoops && !this.challenge;
     this.steerBy();
   }
 
@@ -992,7 +992,8 @@ class Game {
 const game = new Game();
 (window as unknown as { unable: Game }).unable = game;
 record.doing("loading");
-game.sound.onSilenced = () => game.pause(true);
+// Just after going on, waking can take a slow phone longer than a moment. Only what stays silent pauses the flight.
+game.sound.onSilenced = () => void setTimeout(() => game.sound.ctx?.state !== "running" && game.pause(true), 1200);
 game.sound.onError = (e) => record.warn("sound", e);
 /** Start the page again, but not where nobody sees it. */
 /** Once the game is in front, or after a while anyway. A phone may refuse to draw for an app that isn't. */
