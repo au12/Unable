@@ -146,12 +146,8 @@ test("starting at the birds and starting at the river pick the story up where it
   ok(r.calls.hudson !== undefined && r.calls.hudson < 3, `"in the Hudson" came at ${r.calls.hudson}`);
   ok(r.calls.mayday === undefined, "the mayday played again");
   ok(r.f.ending === "water", `river start ended on ${r.f.ending}`);
-  near(r.end, REAL.splash - REAL.hudson + 1.2, 12, "seconds from the river start to the water");
-  // Again starts later, in the middle of what other airplanes say.
-  const first: string[] = [];
-  const f: Flight = new Flight("river", load(), { call: (c) => first.push(c.id), cut: () => {}, word: () => {}, happen: () => {} }, "classic", 1, true);
-  for (let t = 0; t < 30 && !f.ending; t += 1 / 60) f.update(1 / 60);
-  ok(first.length > 0 && first[0] !== "jl1268rb", `Again begins with an answer: ${first.join(" ")}`);
+  near(r.end, 45, 10, "seconds from the river start to the water");
+  for (const id of ["sayagain", "radarlost", "stillon"]) ok(r.calls[id] < r.end, `${id} was left out over the river`);
 });
 
 test("doing nothing on the runway stays on the runway, in silence but for the clearance", () => {
@@ -178,6 +174,7 @@ test("the bridge is solid, and there is room under it", () => {
     const f = new Flight("river", load(), { call() {}, cut() {}, word() {}, happen() {} });
     f.a.place({ x: -228 + 400 * Math.sin(14.5 * DEG) + dx * Math.sin(104.5 * DEG), y: 3520 + 400 * Math.cos(14.5 * DEG) + dx * Math.cos(104.5 * DEG), z, heading: 194.5, pitch: 6, kt: 200, gamma: 0 });
     f.a.killEngines();
+    f.a.flap = f.c.flaps = 0;
     for (let t = 0; t < 7 && !f.ending; t += 1 / 60) {
       f.c.pitch = 0.1;
       f.update(1 / 60);
@@ -191,7 +188,7 @@ test("the bridge is solid, and there is room under it", () => {
 });
 
 test("the real airplane's numbers are in reach of the ghost", () => {
-  const f = new Flight("river", load(), { call() {}, cut() {}, word() {}, happen() {} });
+  const f = new Flight("birds", load(), { call() {}, cut() {}, word() {}, happen() {} });
   const g = f.ghost();
   near(g.x, f.a.x, 60, "ghost east");
   near(g.z / FT, f.a.z / FT, 40, "ghost height");

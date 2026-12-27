@@ -12,6 +12,8 @@ export class Camera {
   /** Vertical field of view, radians. */
   fov = 42 * DEG;
   aspect = 2;
+  /** How far the middle of the picture is pushed to the right, as a share of half its width. */
+  shift = 0;
   near = 2.5;
   far = 46_000;
   /** World offsets from the camera to clip space, column major. */
@@ -61,7 +63,7 @@ export class Camera {
     const { r, u, vp } = this;
     const F = this.f;
     for (let i = 0; i < 3; i++) {
-      vp[i * 4] = r[i] * a;
+      vp[i * 4] = r[i] * a + F[i] * this.shift;
       vp[i * 4 + 1] = u[i] * t;
       vp[i * 4 + 2] = -F[i] * k;
       vp[i * 4 + 3] = F[i];
@@ -74,8 +76,8 @@ export class Camera {
     const hx = Math.hypot(1, a);
     const hy = Math.hypot(1, t);
     for (let i = 0; i < 3; i++) {
-      this.planes[i] = (F[i] + r[i] * a) / hx;
-      this.planes[4 + i] = (F[i] - r[i] * a) / hx;
+      this.planes[i] = (F[i] * (1 + this.shift) + r[i] * a) / hx;
+      this.planes[4 + i] = (F[i] * (1 - this.shift) - r[i] * a) / hx;
       this.planes[8 + i] = (F[i] + u[i] * t) / hy;
       this.planes[12 + i] = (F[i] - u[i] * t) / hy;
     }
@@ -97,7 +99,7 @@ export class Camera {
     const w = dx * f[0] + dy * f[1] + dz * f[2];
     if (w <= 1e-6) return false;
     const t = 1 / Math.tan(this.fov / 2);
-    out.x = ((dx * r[0] + dy * r[1] + dz * r[2]) / w) * (t / this.aspect);
+    out.x = ((dx * r[0] + dy * r[1] + dz * r[2]) / w) * (t / this.aspect) + this.shift;
     out.y = ((dx * u[0] + dy * u[1] + dz * u[2]) / w) * t;
     return true;
   }

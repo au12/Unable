@@ -12,7 +12,7 @@ if (!existsSync(driver) || !mini) {
   console.log("no WebKit here (webkit2gtk-driver), so it wasn't tried in one");
   process.exit(process.env.CI ? 1 : 0);
 }
-const [PORT, DRIVER, SCREEN] = [8178, 4497, ":97"];
+const [PORT, DRIVER, SCREEN] = [8900 + (process.pid % 90), 4400 + (process.pid % 90), `:${100 + (process.pid % 90)}`];
 const out = "shots/webkit";
 mkdirSync(out, { recursive: true });
 execFileSync("go", ["build", "-o", "../unable-server", "."], { cwd: "server", stdio: "inherit", env: { ...process.env, CGO_ENABLED: "0" } });
@@ -109,7 +109,7 @@ try {
     await js("unable.toReady('runway'); document.querySelector('[aria-label=\"Settings and help\"]').click()");
     await rest(400);
     await shot("7-settings");
-    await js("document.querySelector('.settings [aria-label=\"Help and support\"]').click()");
+    await js("document.querySelector('.settings .tab[aria-label=Help]').click()");
     await rest(400);
     await shot("8-check");
     const bad = await js("return [...document.querySelectorAll('.settings .dot.bad')].map((d) => d.parentElement.textContent).join('; ')");

@@ -4,6 +4,33 @@ import { approach, clamp, DEG } from "../sim/math.ts";
 export type Way = "tilt" | "touch" | "mouse" | "keys" | "pad";
 
 /**
+ * Takes the tremor out of a hand and leaves the movement in (the One Euro filter). At rest it is some 40 milliseconds
+ * behind, in a quick pull under ten.
+ */
+class Steady {
+  on = false;
+  private x = 0;
+  private v = 0;
+  next(x: number, dt: number): number {
+    if (!this.on || dt <= 0) {
+      if (!this.on) {
+        this.x = x;
+        this.v = 0;
+      }
+      this.on = true;
+      return this.x;
+    }
+    const mix = (hz: number) => 1 - Math.exp(-2 * Math.PI * hz * dt);
+    this.v += ((x - this.x) / dt - this.v) * mix(2);
+    this.x += (x - this.x) * mix(4 + 0.4 * (Math.abs(this.v) / DEG));
+    return this.x;
+  }
+}
+/** The middle is half a degree wide, without an edge to feel. */
+const MIDDLE = 0.5 * DEG;
+const soft = (x: number) => Math.sign(x) * (Math.sqrt(x * x + MIDDLE * MIDDLE) - MIDDLE);
+
+/**
  * Turns whatever the player holds into a stick. Tilt reads the direction of gravity, so it works in
  * any chair and at any angle: wherever the phone was when the flight started is the middle.
  */
@@ -71,6 +98,8 @@ export class Input {
     this.heard(x * c - y * s, x * s + y * c, z);
   }
 
+  private readonly steadyP = new Steady();
+  private readonly steadyR = new Steady();
   private native = false;
   /** Readings a second, for the report. */
   rate = 0;
@@ -101,6 +130,7 @@ export class Input {
 
   /** This is how I hold it. */
   center() {
+    this.steadyP.on = this.steadyR.on = false;
     const l = this.lean();
     this.zeroPitch = l.p;
     this.zeroRoll = Math.abs(l.r) < 25 * DEG ? l.r : 0;
@@ -126,6 +156,7 @@ export class Input {
       this.samples++;
     }
     if (this.settling > 0 || !this.samples) return;
+    this.steadyP.on = this.steadyR.on = false;
     this.zeroPitch = this.sumP / this.samples;
     const r = this.sumR / this.samples;
     this.zeroRoll = Math.abs(r) < 25 * DEG ? r : 0;
@@ -155,8 +186,8 @@ export class Input {
       // Pull the top edge toward you, like a stick, and the nose comes up. Right edge down banks right.
       let dp = this.zeroPitch - l.p;
       dp = Math.atan2(Math.sin(dp), Math.cos(dp));
-      p = dp / f;
-      r = -(l.r - this.zeroRoll) / (f * 1.25);
+      p = soft(this.steadyP.next(dp, dt)) / f;
+      r = soft(this.steadyR.next(this.zeroRoll - l.r, dt)) / (f * 1.25);
     } else if (this.way === "touch") {
       p = this.touch?.y ?? 0;
       r = this.touch?.x ?? 0;

@@ -1,7 +1,8 @@
-import { rng } from "../sim/math.ts";
+import { clamp, rng } from "../sim/math.ts";
 import type { Camera } from "./camera.ts";
 import { COMMON } from "./common.ts";
 import { Program, type GL } from "./gl.ts";
+import { unit } from "./hud.ts";
 import type { Lines } from "./lines.ts";
 
 const VS = `${COMMON}
@@ -17,10 +18,14 @@ uniform float u_k;
 void main() {
   // Haze and light once for each drop: there are few drops and very many pixels under them.
   v_lo = show(air(vec3(0.62, 0.66, 0.70), a_p.xyz));
-  v_hi = show(air(vec3(0.62, 0.66, 0.70) + SUNC * 0.42, a_p.xyz));
+  // Against the sun it lights up from inside.
+  float mu = max(dot(a_p.xyz, sun.xyz) / max(length(a_p.xyz), 0.01), 0.0);
+  v_hi = show(air(vec3(0.58, 0.62, 0.67) + SUNC * (0.40 + 0.9 * mu * mu * mu * mu), a_p.xyz));
   v_a = a_l.x;
   v_s = a_l.y;
   gl_Position = vp * vec4(a_p.xyz, 1.0);
+  // What flies right past the glass is a blur, not a blob.
+  v_a *= smoothstep(1.0, 8.0, gl_Position.w);
   gl_PointSize = clamp(a_p.w * u_k / max(gl_Position.w, 1.0), 1.0, 220.0);
   vec4 q = vp * vec4(a_p.xyz + a_v * 0.04, 1.0);
   vec2 d = (q.xy / max(q.w, 0.1) - gl_Position.xy / max(gl_Position.w, 0.1)) * view.xy * 0.5;
@@ -46,7 +51,7 @@ void main() {
   color = vec4(mix(v_lo, v_hi, clamp(0.55 - q.y * 0.7 + (0.5 - n) * 0.9, 0.0, 1.0)) * a, a);
 }`;
 
-const MAX = 2000;
+const MAX = 2600;
 const ROW = 12; // x, y, z, vx, vy, vz, age, life, size, seed, thickness, drag
 
 /** Water in the air: what the hull throws up when it meets the river. */
@@ -181,14 +186,29 @@ void main() {
   // It comes over the nose from below and is blown up and apart.
   float s = x / (0.55 + y * 0.8);
   float n = texture(u_waves, vec2(s * 0.42 + 0.3, y * 0.16 - u_k.z * 0.62)).a * 0.62 + texture(u_waves, vec2(s * 1.35, y * 0.42 - u_k.z * 1.45)).a * 0.38;
-  float a = smoothstep(0.02, 0.62, u_k.x * 1.75 - y * 0.72 + (n - 0.55) * 1.5) * min(1.0, u_k.x * 2.0);
+  float a = smoothstep(0.02, 0.70, u_k.x * 1.75 - y * 0.72 + (n - 0.55) * 1.9) * min(1.0, u_k.x * 2.0) * (0.62 + 0.62 * smoothstep(0.35, 0.7, n));
+  a = min(a, 0.97);
   // What is left runs in streaks.
   float r = texture(u_waves, vec2(x * 1.9 + 0.13, y * 0.13 + u_k.z * 0.035)).a * 0.7 + texture(u_waves, vec2(x * 5.3, y * 0.5 + u_k.z * 0.09)).a * 0.3;
   float t = smoothstep(0.60, 0.74, r) * u_k.y;
-  vec3 c = mix(vec3(0.50, 0.55, 0.60), vec3(0.93, 0.95, 0.97), clamp(n * 1.7 - 0.42 + y * 0.15, 0.0, 1.0));
-  float k = max(a * 0.94, t * 0.30);
-  if (k < 0.004) discard;
-  color = vec4(show(mix(vec3(0.42, 0.48, 0.55), c, a / max(k, 1e-3) > 0.5 ? 1.0 : 0.4)) * k, k);
+  vec3 c = mix(vec3(0.24, 0.33, 0.40), vec3(0.88, 0.90, 0.92), smoothstep(0.30, 0.66, n + y * 0.10));
+  float k = max(a * 0.94, t * 0.22);
+  // And drops, which stand still, let go one by one, and leave a track. Dark above and bright below, like any drop.
+  vec2 g = vec2(x * 11.0, y * 8.0);
+  g.y += hash(vec2(floor(g.x), 9.1)) * 3.0;
+  vec2 id = floor(g);
+  float h = hash(id + 3.7), h2 = hash(id + 41.3);
+  float run = max(0.0, u_k.z - 1.2 - h * 7.0);
+  vec2 q = fract(g) - vec2(0.24 + 0.52 * fract(h2 * 7.3), 0.5 + 0.24 * fract(h * 5.1) - min(run * run * 0.25, 0.6));
+  float size = (0.07 + 0.17 * h * h) * step(0.55, h2) * clamp(1.0 - run * 0.6, 0.0, 1.0);
+  float r2 = length(q * vec2(1.0, 0.8)) / max(size, 0.001);
+  float drop = (1.0 - smoothstep(0.75, 1.0, r2)) * clamp(u_k.y * 1.6, 0.0, 1.0) * step(0.01, size) * (1.0 - a);
+  vec3 lens = mix(vec3(0.75, 0.80, 0.86), vec3(0.05, 0.08, 0.12), smoothstep(-0.7, 0.8, q.y / max(size, 0.001)));
+  lens += vec3(1.2, 1.0, 0.8) * smoothstep(0.5, 0.0, length(q / max(size, 0.001) - vec2(-0.3, 0.35)));
+  float dk = drop * (0.18 + 0.42 * r2 * r2);
+  if (max(k, dk) < 0.004) discard;
+  vec3 sheet = show(mix(vec3(0.42, 0.48, 0.55), c, a / max(k, 1e-3) > 0.5 ? 1.0 : 0.4)) * k;
+  color = vec4(mix(sheet, show(lens), dk), mix(k, 1.0, dk));
 }`;
 
 /** The river coming over the windshield as the nose goes in, and running off it again. */
@@ -218,8 +238,8 @@ export class Glass {
   draw(aspect: number, dt: number) {
     if (this.streaks < 0.01) return;
     this.t += dt;
-    this.sheet *= Math.exp(-dt * 1.9);
-    this.streaks *= Math.exp(-dt * 0.34);
+    this.sheet *= Math.exp(-dt * 2.3);
+    this.streaks *= Math.exp(-dt * 0.30);
     const { gl, p } = this;
     p.use();
     gl.uniform4f(p.u.u_k, this.sheet, this.streaks, this.t, aspect);
@@ -238,24 +258,29 @@ export class Glass {
  * where the flying is done, and of the two scales.
  */
 const STARS = [
-  { x: 0.318, y: 0.185, size: 1, at: 0 },
-  { x: 0.705, y: 0.3, size: 0.7, at: 0.31 },
-  { x: 0.722, y: 0.79, size: 0.86, at: 0.62 },
+  { x: -166, y: -96, size: 1, at: 0 },
+  { x: 176, y: -100, size: 0.72, at: 0.31 },
+  { x: 186, y: 106, size: 0.84, at: 0.62 },
 ] as const;
 export class Cracks {
   private readonly lines: Lines;
-  private made = "";
+  /** The picture and the number of stars it was built for. */
+  private w = 0;
+  private h = 0;
+  private n = 0;
   constructor(lines: Lines) {
     this.lines = lines;
   }
   /** `since`: seconds after the first bird. */
   draw(w: number, h: number, since: number) {
-    const n = STARS.filter((s) => since >= s.at).length;
+    let n = 0;
+    for (const s of STARS) if (since >= s.at) n++;
     if (!n) return;
-    const key = `${w} ${h} ${n}`;
-    const same = key === this.made;
+    const same = w === this.w && h === this.h && n === this.n;
     if (!same) {
-      this.made = key;
+      this.w = w;
+      this.h = h;
+      this.n = n;
       this.build(w, h, n);
     }
     this.lines.flush(w, h, same);
@@ -263,56 +288,57 @@ export class Cracks {
   private build(w: number, h: number, count: number) {
     const L = this.lines;
     const r = rng(2818);
-    const k = h / 390;
+    const k = unit(w, h);
+    // Glass has no ink: a break is a bright line with a dark one beside it, thinner than anything the instruments draw.
+    L.edge = 0;
     L.begin();
     for (const s of STARS.slice(0, count)) {
-      const [x, y] = [s.x * w, s.y * h];
+      const x = w / 2 + s.x * k;
+      const y = h / 2 + s.y * k;
       // The smear first: dull, and blown back by the wind.
-      for (let i = 0; i < 9; i++) {
-        const a = r() * 6.283;
-        const d = 8 * r() * k * s.size;
-        const [sx, sy] = [x + Math.cos(a) * d, y + Math.sin(a) * d];
-        const len = (10 + 34 * r()) * k * s.size;
-        const out = Math.atan2(sy - h * 0.5, sx - w * 0.5) + (r() - 0.5) * 0.5;
-        // In strokes that thin out, so it ends in nothing.
-        const wide = (3.4 + 6.5 * r()) * k * s.size;
-        const thick = 0.05 + 0.035 * r();
-        for (let j = 0; j < 5; j++) {
-          L.w = wide * (1 - j * 0.17);
-          L.ink(0.30, 0.28, 0.25, thick * (1 - j * 0.16));
-          L.line(sx + (Math.cos(out) * len * j) / 6, sy + (Math.sin(out) * len * j) / 6, sx + (Math.cos(out) * len * (j + 2.2)) / 6, sy + (Math.sin(out) * len * (j + 2.2)) / 6);
+      for (let i = 0; i < 3; i++) {
+        const a = Math.atan2(y - h / 2, x - w / 2) + (r() - 0.5) * 0.7;
+        const len = (12 + 16 * r()) * k * s.size;
+        const wide = (4 + 5 * r()) * k * s.size;
+        for (let j = 0; j < 4; j++) {
+          L.w = wide * (1 - j * 0.2);
+          L.ink(0.3, 0.28, 0.25, 0.05 * (1 - j * 0.2));
+          L.line(x + (Math.cos(a) * len * j) / 4, y + (Math.sin(a) * len * j) / 4, x + (Math.cos(a) * len * (j + 1.6)) / 4, y + (Math.sin(a) * len * (j + 1.6)) / 4);
         }
       }
-      // The arms run far, some of them right across the view. Their hearts stay out of the middle.
-      const arms = 26;
+      const arms = 11;
       for (let i = 0; i < arms; i++) {
         let a = ((i + r() * 0.8) / arms) * 6.283;
-        const len = (30 + 270 * r() * r()) * k * s.size;
-        let [px, py] = [x + Math.cos(a) * 2 * k, y + Math.sin(a) * 2 * k];
-        for (let j = 1; j <= 7; j++) {
-          a += (r() - 0.5) * 0.30;
-          const [qx, qy] = [px + (Math.cos(a) * len) / 7, py + (Math.sin(a) * len) / 7];
-          L.w = (0.86 - j * 0.085) * k;
-          L.ink(0.94, 0.96, 0.98, 0.68 - j * 0.078);
+        const len = (22 + 78 * r() * r()) * k * s.size;
+        let px = x + Math.cos(a) * 2 * k;
+        let py = y + Math.sin(a) * 2 * k;
+        for (let j = 1; j <= 4; j++) {
+          a += (r() - 0.5) * 0.4;
+          const qx = px + (Math.cos(a) * len) / 4;
+          const qy = py + (Math.sin(a) * len) / 4;
+          // They fade where the circle and the numbers are.
+          const clear = 0.25 + 0.75 * clamp(Math.hypot((qx - w / 2) / (210 * k), (qy - h / 2 - 15 * k) / (125 * k)) * 2 - 1.2, 0, 1);
+          L.w = Math.max(0.5, (0.52 - j * 0.07) * k);
+          L.ink(0.03, 0.05, 0.08, (0.5 - j * 0.07) * clear);
+          L.line(px + 0.8 * k, py + 0.8 * k, qx + 0.8 * k, qy + 0.8 * k);
+          L.ink(0.96, 0.98, 1, (0.92 - j * 0.14) * clear);
           L.line(px, py, qx, qy);
-          // A few of them fork.
-          if (j === 3 && r() < 0.35) {
-            const b = a + (r() < 0.5 ? -1 : 1) * (0.4 + r() * 0.4);
-            L.w = 0.45 * k;
-            L.ink(0.94, 0.96, 0.98, 0.34);
-            L.line(qx, qy, qx + Math.cos(b) * len * 0.26, qy + Math.sin(b) * len * 0.26);
-          }
-          [px, py] = [qx, qy];
+          px = qx;
+          py = qy;
         }
       }
-      for (let i = 0; i < 26; i++) {
+      // A few splinters around the heart.
+      for (let i = 0; i < 8; i++) {
         const a = r() * 6.283;
-        const d = (3 + r() * 13) * k * s.size;
-        const b = a + 0.25 + r() * 0.5;
-        L.w = 0.5 * k;
-        L.ink(0.94, 0.96, 0.98, 0.5);
+        const d = (4 + r() * 11) * k * s.size;
+        const b = a + 0.3 + r() * 0.45;
+        L.w = Math.max(0.5, 0.36 * k);
+        L.ink(0.96, 0.98, 1, 0.6);
         L.line(x + Math.cos(a) * d, y + Math.sin(a) * d, x + Math.cos(b) * d, y + Math.sin(b) * d);
       }
+      L.w = 1.5 * k * s.size;
+      L.ink(0.97, 0.99, 1, 0.9);
+      L.line(x, y, x, y);
     }
   }
 }

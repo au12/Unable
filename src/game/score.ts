@@ -1,6 +1,6 @@
 import type { Touchdown } from "../sim/airplane.ts";
 import { clamp, lerp } from "../sim/math.ts";
-import type { Ending } from "./flight.ts";
+import type { Ending, Near } from "./flight.ts";
 
 /**
  * Four numbers at the first touch, each graded 0 to 100. The worst one is the score, so there is
@@ -62,6 +62,8 @@ export interface Score {
   points: number;
   grades: Record<Item, number>;
   worst: Item;
+  /** The nose was higher than it should have been, not lower. */
+  high: boolean;
   /** The original's own test: under 120 knots and under 250 feet a minute. */
   passed: boolean;
 }
@@ -76,7 +78,7 @@ export function grade(d: Pick<Touchdown, "kt" | "fpm" | "pitch" | "roll"> & Part
   const worst = (Object.keys(grades) as Item[]).reduce((a, b) => (grades[b] < grades[a] ? b : a));
   // Rounded down, so nobody reads 70 without having earned it.
   const points = Math.min(Math.floor(grades[worst] + 1e-9), d.gearDown ? 39 : 100);
-  return { grades, worst, points, rank: rankOf(points), passed: d.kt < 120 && d.fpm < 250 && !d.gearDown };
+  return { grades, worst, high: d.pitch > 11.75, points, rank: rankOf(points), passed: d.kt < 120 && d.fpm < 250 && !d.gearDown };
 }
 
 export const rankOf = (p: number): Rank => (p >= 95 ? "perfect" : p >= 70 ? "good" : p >= 40 ? "safe" : p >= 10 ? "hard" : "crash");
@@ -88,23 +90,23 @@ export function verdict(ending: Ending, s: Score | null, struck = true): string 
   if (!struck && (ending === "water" || ending === "runway")) return "There was nothing wrong with the airplane.";
   if (ending === "water" && s)
     return {
-      perfect: "She sits on the river as if she had been moored there. Everyone walks out onto the wings.",
+      perfect: "She sits on the river as if moored there. Everyone walks out onto the wings.",
       good: "The hull holds. Everyone walks out onto the wings.",
       safe: {
         sink: "The tail is torn and the water comes in, but everyone gets out. That is how it went.",
         speed: "Fast, and the hull takes a beating. It holds, and everyone gets out.",
-        nose: "The river grabs her and lets go again. The hull holds, and everyone gets out.",
+        nose: s.high ? "The tail hits first and drops her flat. The hull holds, and everyone gets out." : "The river grabs her and lets go again. The hull holds, and everyone gets out.",
         wings: "One wing catches and she swings around. The hull holds, and everyone gets out.",
       }[s.worst],
       hard: {
         sink: "Too hard. The hull would not have held.",
         speed: "Too fast. The hull would not have held.",
-        nose: "She digs in. The hull would not have held.",
+        nose: s.high ? "The tail strikes and slams her down. The hull would not have held." : "She digs in. The hull would not have held.",
         wings: "A wing digs in and spins her around. The hull would not have held.",
       }[s.worst],
       crash: "The airplane would not have survived this.",
     }[s.rank];
-  if (ending === "runway") return "You made it back. In the NTSB's simulator, so did about half of the pilots who turned the moment the birds hit. The one who took 35 seconds to understand it did not.";
+  if (ending === "runway") return "You made it back to LaGuardia. In the simulator, the pilot who waited 35 seconds did not.";
   if (ending === "bridge") return "The George Washington Bridge. The real flight crossed about 650 feet above its towers.";
   if (ending === "building") return "The river was the only open ground.";
   return "There was nowhere to land but the water.";
@@ -113,43 +115,66 @@ export function verdict(ending: Ending, s: Score | null, struck = true): string 
 /** What the last forty seconds looked like: distance, height, knots, sink, time. */
 export type Tail = readonly (readonly number[])[];
 
-/** The one thing to do differently next time. */
-export function coach(s: Score, d: Touchdown, tail: Tail): string {
+/** What to do about ending somewhere else than on the river. */
+export function advice(ending: Ending): string {
+  if (ending === "land") return "Turn down the river early, and stay over it.";
+  if (ending === "building") return "Get over the water before 500 feet.";
+  if (ending === "bridge") return "Hold 200 knots after the birds. It buys the most distance.";
+  return "";
+}
+
+/** "80 feet", as close as anybody can tell. */
+const about = (ft: number) => (ft < 10 ? "less than 10 feet" : `${Math.floor(ft / 10) * 10} feet`);
+export function nearLine(n: Near): string {
+  if (n.what === "bridge") return n.under ? "Under the bridge" : `Over the bridge by ${about(n.ft)}`;
+  return n.what === "ferry" ? `A ferry, ${about(n.ft)} away` : `A roof, ${about(n.ft)} below`;
+}
+
+/**
+ * The one thing to do differently next time. It is about the number that decided the score, and everything it says
+ * about the flight is measured. `locked`: the flaps were not theirs to choose.
+ */
+export function coach(s: Score, d: Touchdown, tail: Tail, locked = false): string {
   const k = d.kt;
   const f = d.fpm;
-  const at = (ft: number) => {
-    for (let i = tail.length - 1; i > 0; i--) if (tail[i - 1][1] >= ft && tail[i][1] < ft) return tail[i];
-    return null;
-  };
-  // Where the speed that still holds the airplane up ran out.
-  let ran = 0;
-  for (const p of tail) if (p[2] < 124) {
-    ran = p[1];
-    break;
-  }
-  // How far it climbed again after coming down low. The flaps' own balloon, higher up, is no mistake.
-  let rose = 0;
-  let low = 1e9;
-  for (const p of tail) {
-    if (p[1] < 90) low = Math.min(low, p[1]);
-    if (low < 90) rose = Math.max(rose, p[1] - low);
-  }
-  const p50 = at(50);
   const r5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
-  if (s.points >= 95) return "Nothing. That was it.";
-  if (s.worst === "wings") return `Wings level first. You touched ${Math.abs(d.roll).toFixed(0)} degrees ${d.roll > 0 ? "right" : "left"} wing low.`;
   if (d.gearDown) return "Wheels up for a river. They dig in and throw her on her nose.";
-  // Forty knots too many at the bottom is where most first tries go wrong, and nothing done down there mends it.
-  if (p50 && p50[2] > 160 && k >= 120) return `You came down at ${Math.round(p50[2])} knots. Wait at 200 feet for 150, then go down.`;
-  if (k >= 140 && f > 400) return "You flew into it. Start to level off at 100 feet, and be level by 15.";
-  if (k >= 140) return `Too fast to stop flying. Hold it just off the water until the speed is gone: ${Math.round(k - 118)} knots to lose.`;
-  if (rose > 40) return `You pulled too hard and climbed ${r5(rose)} feet. Pull less, and later.`;
-  if (f > 250 && p50 && p50[2] < 136) return `You came through 50 feet with only ${Math.round(p50[2])} knots left. Keep the nose down longer and bring more speed.`;
-  if (f > 250 && ran > 13) return `The speed ran out at ${r5(ran)} feet. Same thing, ${r5(ran - 8)} feet lower.`;
-  if (k >= 120 && f <= 400) return `Soft, but ${Math.ceil(k - 120 + 0.01)} knots fast. Hold it off a little longer.`;
-  if (f > 250) return "You let it drop the last few feet. Keep pulling, slowly, until it touches.";
-  if (s.worst === "nose") return d.pitch > 14.5 ? `Good landing, nose ${d.pitch.toFixed(0)} up. More flap would bring it down.` : `Good landing, nose only ${d.pitch.toFixed(0)} up. Hold it off longer and it will rise.`;
-  return s.worst === "speed" ? "Good. A knot or two slower is better still." : "Good. A touch softer is better still.";
+  if (s.points >= 95) return "Nothing. That was it.";
+  if (s.worst === "wings") return `Wings level first. You touched ${Math.round(Math.abs(d.roll))} degrees ${d.roll > 0 ? "right" : "left"} wing low.`;
+  if (s.worst === "nose") {
+    const up = `${s.points >= 70 ? "Good landing, nose" : "Nose"} ${Math.round(d.pitch)} up`;
+    if (!s.high) return `${s.points >= 70 ? "Good landing, nose" : "The nose was"} only ${Math.round(d.pitch)} up. Hold it off longer and it will rise.`;
+    return d.flaps >= 4 || locked || k < 112 ? `${up}. Bring a few knots more.` : `${up}. More flap would bring it down.`;
+  }
+  let rose = 0;
+  let late = 0;
+  let low = 1e9;
+  let ran = 0;
+  let at50 = 0;
+  for (let i = 0; i < tail.length; i++) {
+    const [, h, kt] = tail[i];
+    // How far it climbed again after coming down low. The flaps' own balloon, higher up, is no mistake.
+    if (h < 90) low = Math.min(low, h);
+    if (low < 90) rose = Math.max(rose, h - low);
+    if (low < 50) late = Math.max(late, h - low);
+    // The last time it came down through fifty feet, and the height at which there was no speed left to hold it up.
+    if (i && tail[i - 1][1] >= 50 && h < 50) at50 = kt;
+    if (kt >= 124) ran = 0;
+    else ran ||= h;
+  }
+  if (s.worst === "speed") {
+    if (k < 120) return "Good. A knot or two slower is better still.";
+    if (k >= 120 && at50 > 160) return `You came through 50 feet at ${Math.round(at50)} knots. Level off sooner, and wait there until the speed is gone.`;
+    if (k >= 140 && f > 400) return "You flew into it. Start to level off at 100 feet, and be level by 10.";
+    if (k >= 140) return `Too fast to stop flying. Hold it just off the water until the speed is gone: ${Math.round(k - 118)} knots to lose.`;
+    return `${f < 250 ? "Soft, but " : ""}${Math.ceil(k - 120 + 0.01)} knots fast. Hold it off a little longer.`;
+  }
+  if (f < 250) return "Good. A touch softer is better still.";
+  if (rose > 40 || late > 15) return `You pulled too hard and climbed ${r5(Math.max(rose, late))} feet. Pull less, and later.`;
+  if (k > 126) return "You never leveled off. Start at 100 feet, and be level by 10.";
+  if (at50 && at50 < 136) return `You came through 50 feet with only ${Math.round(at50)} knots left. Keep the nose down longer and bring more speed.`;
+  if (ran > 13) return `The speed ran out at ${r5(ran)} feet. Same thing, ${r5(ran - 8)} feet lower.`;
+  return "You let it drop the last few feet. Keep pulling, slowly, until it touches.";
 }
 
 export const stars = (p: number) => clamp(p / 100, 0, 1);

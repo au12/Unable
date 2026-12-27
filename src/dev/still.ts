@@ -1,4 +1,5 @@
 /** Development only: draws single pictures of the world on request, for looking at it without a game around it. */
+import { Lamps } from "../render/lamps.ts";
 import { Camera } from "../render/camera.ts";
 import { openContext } from "../render/gl.ts";
 import { pickFormat, Scene } from "../render/scene.ts";
@@ -15,6 +16,7 @@ const cam = new Camera();
 let scene: Scene;
 let plane: number[] | null = null;
 let hud = false;
+let lamps: Lamps | undefined;
 let lines: Lines | null = null;
 type Part = { vao: WebGLVertexArrayObject; count: number };
 let model: Part | undefined;
@@ -61,12 +63,13 @@ async function go() {
       scene.mesh.draw(boat, bodyMatrix((h + 70) * DEG, 0, 0, m), x + 60 - cam.x, y + 45 - cam.y, 0.4 - cam.z);
     }
     scene.world(cam, time);
+    if (plane) (lamps ??= new Lamps(gl)).draw(cam, bodyMatrix(plane[3] * DEG, plane[4] * DEG, plane[5] * DEG, m), plane[0] - cam.x, plane[1] - cam.y, plane[2] - cam.z, 0.58, canvas.height);
     if (hud) {
       lines ??= new Lines(gl);
       lines.begin();
       const hoops: Hoop[] = Array.from({ length: 12 }, (_, i) => ({ x: x + Math.sin(heading * DEG) * (300 + i * 350), y: y + Math.cos(heading * DEG) * (300 + i * 350), z: z - i * 14, heading: heading * DEG, s: 0 }));
       drawHoops(lines, cam, hoops, 0, canvas.width, canvas.height, 1);
-      drawHud(lines, cam, { kt: 126, mach: 0.19, ft: z / 0.3048, ra: z / 0.3048 - 11, fpm: -740, pitch: (pitch + 6) * DEG, bank: bank * DEG, heading: heading * DEG, track: (heading - 3) * DEG, gamma: -3.4 * DEG, to: (heading + 12) * DEG, margin: 5, airborne: true, landing: true, edge: 0, vls: 145, on: 1, touch: null }, canvas.width, canvas.height, time);
+      drawHud(lines, cam, { kt: 126, trend: -1, gsKt: 124, want: 700, ft: z / 0.3048, ra: z / 0.3048 - 11, fpm: -740, pitch: (pitch + 6) * DEG, bank: bank * DEG, heading: heading * DEG, track: (heading - 3) * DEG, gamma: -3.4 * DEG, to: (heading + 12) * DEG, margin: 5, airborne: true, landing: true, edge: 0, stallKt: 118, bare: false, chase: false, on: 1, touch: null }, canvas.width, canvas.height, time);
       lines.flush(canvas.width, canvas.height);
     }
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
