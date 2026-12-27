@@ -7,6 +7,7 @@ P=com.au12.unable.debug
 Q=com.au12.unable
 OUT=shots/android
 mkdir -p "$OUT"
+rm -f "$OUT/went-down"
 # An emulator can go down half-way, and adb then waits for it for ever.
 dev() { timeout "${T:-90}" adb "$@"; }
 dev shell settings put global hide_error_dialogs 1
@@ -17,7 +18,7 @@ T=300 dev install -r apps/android/app/build/outputs/apk/debug/app-debug.apk && T
 dev shell am force-stop com.google.android.apps.nexuslauncher
 sleep 5
 run() { T=1200 dev shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee "$OUT/said.txt"; grep -q "^OK (" "$OUT/said.txt"; }
-there() { T=20 dev shell true > /dev/null 2>&1 || { echo "error: the emulator itself went down"; return 1; }; }
+there() { T=20 dev shell true > /dev/null 2>&1 || { echo "error: the emulator itself went down"; touch "$OUT/went-down"; return 1; }; }
 run
 ok=$?
 # Once more if it didn't go well: one that has just started is slow.

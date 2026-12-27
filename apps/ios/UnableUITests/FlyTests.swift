@@ -46,7 +46,7 @@ final class FlyTests: XCTestCase {
         XCTAssertTrue(tap("Help") { says("All 196 pieces", $0) }, "the world did not load whole")
         picture("03-check")
         XCTAssertTrue(tap("Done") { web.buttons["Fly"].waitForExistence(timeout: $0) }, "the settings don't close")
-        XCTAssertTrue(tap("Challenges") { says("Skim", $0) }, "the challenges don't open")
+        XCTAssertTrue(tap("Challenges") { web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Skim. ")).firstMatch.waitForExistence(timeout: $0) }, "the challenges don't open")
         picture("04-challenges")
         XCTAssertTrue(tap("Home") { start("Runway").waitForExistence(timeout: $0) }, "the challenges don't close")
         start("Runway").tap()
