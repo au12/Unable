@@ -2,6 +2,7 @@
  * People who hold the phone, a crowd at a time: how often do they land it?
  *
  *   node tools/people.ts            beginners, some practice and practiced over the river, and whole first flights
+ *   node tools/people.ts 60 medals  who gets which medal in the challenges
  *   node tools/people.ts 50         fewer; 100 of each is a minute and a half
  *
  * Each one sees what is on the glass, a third of a second late and roughly, reads one number at a time, knows
@@ -13,6 +14,7 @@
 import { readFileSync } from "node:fs";
 import { Flight, riverX, type Start } from "../src/game/flight.ts";
 import { Hints } from "../src/game/hints.ts";
+import { CHALLENGES, medal, today } from "../src/game/challenges.ts";
 import { CUE_FROM, want } from "../src/game/cue.ts";
 import { grade, type Rank } from "../src/game/score.ts";
 import type { Airplane, Controls } from "../src/sim/airplane.ts";
@@ -135,6 +137,8 @@ class Person {
   private seenAt = 0;
   /** Sees the two marks. Without them there is only the water and the numbers. */
   marks = true;
+  /** Knows that the flaps are where they stay. */
+  fixed = false;
   private hurryUp = 0;
   private sum = 0;
   /** Where the hands are, what they want, and how fast they move. */
@@ -209,7 +213,7 @@ class Person {
     let aim = Math.atan2(riverX(s.y - 1400) - s.x, -1400);
     let steep = 32;
     if (low) {
-      if (!this.flapsOut && (/FLAPS to 3/.test(read)) && this.flapsDue < 0) this.flapsDue = t + 0.4 + 0.5 * r();
+      if (!this.flapsOut && !this.fixed && (f.challenge || /FLAPS to 3/.test(read)) && this.flapsDue < 0) this.flapsDue = t + 0.4 + 0.5 * r();
       if (!this.flapsOut && this.flapsDue > 0 && t > this.flapsDue) {
         c.flaps = Math.max(c.flaps, p.flaps);
         this.flapsOut = true;
@@ -218,7 +222,8 @@ class Person {
       go = wait ? this.bias - 0.2 : /Now down/.test(read) ? Math.min(p.glide, -3) + this.bias : p.glide + this.bias;
       // The marks are where the circle belongs. How well somebody keeps it there is a matter of eye and hand.
       if (beside && t > this.seenAt + this.readsIn) go = s.mark + this.bias * 0.3;
-      else if (/Level|Pull up|back/.test(read) && s.ft < CUE_FROM) this.leveling = true;
+      // Without them it is the heights read aloud: at a hundred feet it is time.
+      else if (!this.marks && s.ft < 100) this.leveling = true;
       if (s.ft > CUE_FROM) this.seenAt = t;
       if (this.leveling) go = Math.max(go, Math.atan((clamp(-((height - p.level) / p.hurry) * 60, -1300, 200) * FT) / 60 / (s.kt * KT)) / DEG);
       steep = height < 60 ? 2 : 14;
@@ -300,7 +305,41 @@ function crowd(name: string, n: number, start: Start, who: (i: number) => [Hands
   say(name, river / n, count.crash / n, count.hard / n, count.safe / n, (count.good + count.perfect) / n, `  ${middle(kt).toFixed(0)} kt, ${middle(fpm).toFixed(0)} ft/min${start === "river" ? "" : `, over the bridge at ${middle(bridge).toFixed(0)} ft, one in ten below ${middle(bridge, 0.1).toFixed(0)}`}`);
 }
 
+/** Who gets which medal. The Bridge is left out: this crowd only knows the river. */
+function medals(n: number) {
+  say("", "NONE", "BRONZE", "SILVER", "GOLD", "  middle, best of ten, best");
+  const skills: [string, (i: number) => [Hands, Habits, Plan]][] = [
+    ["first tries", (i) => somebody(i, 1, 0.55)],
+    ["some practice", (i) => somebody(i, 0.6, 0.35)],
+    ["practiced", (i) => regular(i, 3)],
+  ];
+  for (const c of [...CHALLENGES.filter((c) => c.id !== "bridge"), null].filter((c) => !process.argv[4] || (c?.id ?? "today") === process.argv[4]))
+    for (const [name, who] of skills) {
+      const got = { none: 0, bronze: 0, silver: 0, gold: 0 };
+      const all: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const is = c ?? today(new Date(2026, 11, 27 + i));
+        const f = new Flight("river", world, { call() {}, cut() {}, word() {}, happen() {} }, "classic", i * 31 + 7, is);
+        const me = new Person(...who(i), 400 + i);
+        me.marks = !is.lock?.bare;
+        me.fixed = !!is.lock?.flaps;
+        const hints = new Hints();
+        while (!f.ending && !f.over && f.t < 130) {
+          me.step(f, 1 / 60, hints.say(f, { touch: true, way: "tilt", tookOff: false, passed: false }).text.replaceAll("|", ""));
+          f.update(1 / 60);
+        }
+        got[medal(is, f.value) ?? "none"]++;
+        all.push(f.value ?? 0);
+      }
+      say(`${c?.name ?? "Today"}, ${name}`, got.none / n, got.bronze / n, got.silver / n, got.gold / n, `  ${middle([...all]).toFixed(1)}, ${middle([...all], 0.9).toFixed(1)}, ${Math.max(...all).toFixed(1)}`);
+    }
+}
+
 const n = Number(process.argv[2] ?? 200);
+if (process.argv[3] === "medals") {
+  medals(n);
+  process.exit();
+}
 say("", "RIVER", "CRASH", "HARD", "SAFE", "GOOD+", "  middle landing");
 crowd("first tries, River", n, "river", (i) => somebody(i, 1, 0.55));
 crowd("some practice, River", n, "river", (i) => somebody(i, 0.6, 0.35));
