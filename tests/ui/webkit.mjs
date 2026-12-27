@@ -3,7 +3,7 @@
 // Needs Go, and from Ubuntu's own packages: webkit2gtk-driver xvfb gstreamer1.0-plugins-good gstreamer1.0-libav.
 // Pictures end up in shots/webkit.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
 const driver = "/usr/bin/WebKitWebDriver";
@@ -68,7 +68,7 @@ try {
   await step("the game comes up, with the ground and the recordings", async () => {
     await until("the game never came up", "window.unable && unable.state === 'ready'");
     await js("window.wrong = []; addEventListener('error', (e) => wrong.push(e.message)); addEventListener('unhandledrejection', (e) => wrong.push(String(e.reason)))");
-    ok((await js("return unable.scene.look()")).every((x) => x > 20), "the ground is black");
+    ok((await js("return unable.scene.missing().length")) === 0, "part of the ground is black");
     ok(await js("return unable.sound.ready"), "the tape didn't open");
     await shot("1-ready");
   });
@@ -116,6 +116,13 @@ try {
     ok(!bad, bad);
     const wrong = await js("return wrong.join('; ')");
     ok(!wrong, `errors on the page: ${wrong}`);
+  });
+  await step("the plain ground, for a chip that can't read the sharp one", async () => {
+    await js(`localStorage.setItem("unable.plain", ${JSON.stringify(JSON.stringify(JSON.parse(readFileSync("package.json", "utf8")).version))}); window.old = 1; location.reload()`);
+    await until("the page didn't start again", "!window.old && window.unable && unable.state === 'ready'");
+    ok((await js("return unable.scene.kind")) === "rgba", "it isn't the plain one");
+    ok((await js("return unable.scene.missing().length")) === 0, "part of the plain ground is black");
+    await shot("9-plain");
   });
   console.log("\nall passed");
 } catch (e) {

@@ -17,7 +17,7 @@ export interface Subject {
   /** `state` is "waiting" until somebody has tapped, which is how it should be. `delay` in milliseconds. */
   sound(): { state: string; tape: boolean; volume: number; delay: number };
   motion(): { heard: boolean; asked: boolean; rate: number; way: string; up: string };
-  world(): { tiles: number; ok: boolean };
+  world(): { tiles: number; black: number; ok: boolean };
   flights(): { tries: number; last: string };
   wakeSound(): Promise<unknown>;
   askMotion(): Promise<unknown>;
@@ -44,7 +44,8 @@ export function checkAll(g: Subject): Check[] {
     fix: gr.lost ? { label: "Start again", act: () => location.reload() } : gr.simpler ? { label: "Draw it all again", act: () => (lost.forget(), location.reload()) } : undefined,
   });
   const w = g.world();
-  out.push({ name: "New York", state: w.ok ? "good" : "bad", says: w.ok ? `All ${w.tiles} pieces are here.` : "Some of the world did not load.", fix: w.ok ? undefined : { label: "Load again", act: () => location.reload() } });
+  const whole = w.ok && !w.black;
+  out.push({ name: "New York", state: whole ? "good" : "bad", says: whole ? `All ${w.tiles} pieces are here.` : w.black ? `${w.black} of ${w.tiles} pieces of the ground are black.` : "Some of the world did not load.", fix: whole ? undefined : { label: "Load again", act: () => location.reload() } });
   const s = g.sound();
   out.push({
     name: "Radio",

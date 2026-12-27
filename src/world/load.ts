@@ -12,8 +12,6 @@ export interface Loaded {
 export class WorldLoader {
   onProgress: (share: number) => void = () => {};
   onTile: (layer: number, data: Uint8Array) => void = () => {};
-  /** All the pictures' brightness together, as they came out of their files. */
-  bright = 0;
   private workers: Worker[] = [];
   private readonly base: string;
   private readonly make: () => Worker;
@@ -54,8 +52,8 @@ export class WorldLoader {
     return o.buffer;
   }
 
-  /** Resolves when everything but the pictures is ready; `pictures` resolves when they are too. */
-  async start(format: Format, total = 17.7e6): Promise<Loaded & { pictures: Promise<void> }> {
+  /** Resolves when everything but the pictures is ready; `pictures` resolves when they are too. `again` sends some of them once more. */
+  async start(format: Format, total = 17.7e6): Promise<Loaded & { pictures: Promise<void>; again: (which: number[]) => Promise<void> }> {
     let got = 0;
     let done = 0;
     const tick = (n: number) => {
@@ -73,22 +71,25 @@ export class WorldLoader {
     const tiles = await tilesP;
     const s = world.shore;
     const { data: shore } = await this.ask<{ data: Uint8Array }>(first, { kind: "shore", data: tiles.slice(s.at, s.at + s.len), cols: s.cols, size: s.size, count: world.tiles.length });
-    const queue = world.tiles.map((t, layer) => ({ ...t, layer })).sort((a, b) => a.at - b.at);
     const codec = new URL(this.base + "codec.wasm", location.href).href;
-    const run = async (w: Worker) => {
-      for (let t = queue.shift(); t; t = queue.shift()) {
-        const data = tiles.slice(t.at, t.at + t.len);
-        const r = await this.ask<{ data: Uint8Array; bright: number }>(w, { kind: "tile", layer: t.layer, data, format, codec }, [data]);
-        this.onTile(t.layer, r.data);
-        this.bright += r.bright;
-        done++;
-        tick(0);
-      }
-      w.terminate();
-    };
-    const pictures = Promise.all(this.workers.map(run)).then(() => {
+    const pieces = world.tiles.map((t, layer) => ({ ...t, layer }));
+    const send = (queue: typeof pieces, workers: Worker[]) =>
+      Promise.all(
+        workers.map(async (w) => {
+          for (let t = queue.shift(); t; t = queue.shift()) {
+            const data = tiles.slice(t.at, t.at + t.len);
+            const r = await this.ask<{ data: Uint8Array }>(w, { kind: "tile", layer: t.layer, data, format, codec }, [data]);
+            this.onTile(t.layer, r.data);
+            done++;
+            tick(0);
+          }
+          w.terminate();
+        }),
+      );
+    const pictures = send([...pieces].sort((a, b) => a.at - b.at), this.workers).then(() => {
       this.workers = [];
     });
-    return { world, waves, shore, pictures };
+    const again = async (which: number[]) => void (await send(which.map((k) => pieces[k]), [this.make()]));
+    return { world, waves, shore, pictures, again };
   }
 }

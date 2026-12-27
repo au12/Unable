@@ -26,16 +26,18 @@ const ok = (v, what) => {
 async function until(p, what, code, ms = 30_000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
-    if (await p.evaluate(code)) return;
+    // A page that is starting over has no answer for a moment.
+    if (await p.evaluate(code).catch((e) => (/navigation|destroyed/.test(e.message) ? false : Promise.reject(e)))) return;
     await new Promise((r) => setTimeout(r, 60));
   }
   throw new Error(`waited ${ms / 1000} s: ${what}`);
 }
 
 /** A page of its own size, with the game loaded and ready. */
-async function open(w, h, touch, extra = {}) {
+async function open(w, h, touch, extra = {}, first = null) {
   const cx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, acceptDownloads: true, serviceWorkers: "block", ...extra });
   const p = await cx.newPage();
+  if (first) await p.addInitScript(first);
   p.on("pageerror", (e) => wrong.push(`page error: ${e.message}`));
   p.on("console", (m) => m.type() === "error" && wrong.push(`console: ${m.text()}`));
   await p.goto(`http://localhost:${PORT}/`);
@@ -286,6 +288,30 @@ test("the phone takes the picture away in the middle of a flight and gives it ba
   // On the first screen there is nothing to lose: the page starts again.
   await p.evaluate("unable.toReady('runway'); taken.loseContext(); taken.restoreContext()");
   await until(p, "the page didn't start again", "!window.here && window.unable && unable.state === 'ready'");
+});
+
+test("ground that gets lost on its way to the chip is sent again", async () => {
+  // Some of the first pieces, as on a simulated iPhone.
+  const p = await open(844, 390, true, {}, () => {
+    const real = WebGL2RenderingContext.prototype.compressedTexSubImage3D;
+    window.lost = 0;
+    WebGL2RenderingContext.prototype.compressedTexSubImage3D = function (...a) {
+      if ((a[4] === 130 || a[4] === 135) && window.lost < 20) window.lost++;
+      else real.apply(this, a);
+    };
+  });
+  ok((await p.evaluate("lost")) === 20, "nothing was lost, so nothing was tested");
+  ok((await p.evaluate("unable.scene.kind")) !== "rgba", "it gave up on the sharp ground");
+  ok((await p.evaluate("unable.scene.missing().length")) === 0, "black pieces were left");
+  // And a chip that takes them all and shows none, as Android's emulator does: plain ones, for good.
+  const q = await open(844, 390, true, {}, () => {
+    const real = WebGL2RenderingContext.prototype.compressedTexSubImage3D;
+    WebGL2RenderingContext.prototype.compressedTexSubImage3D = function (...a) {
+      if (a[5] <= 8 && a[4] === 1) real.apply(this, a);
+    };
+  });
+  ok((await q.evaluate("unable.scene.kind")) === "rgba", "the ground stayed black");
+  ok((await q.evaluate("unable.scene.missing().length")) === 0, "the plain ground is black, too");
 });
 
 test("every settings page, on a small phone", async () => {

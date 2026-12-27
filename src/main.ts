@@ -195,10 +195,17 @@ class Game {
     else if (lost.simpler) scene.buildings.thinner();
     const view = new View(gl, scene);
     await l.pictures;
-    const seen = scene.look();
-    host.tell(`ground ${format}, brightness ${Math.round(loader.bright / 1000)} in the files, ${seen.join(" ")} on the chip`);
-    if (seen.every((x) => x === 0) && !gl.isContextLost()) {
-      record.warn("graphics", `the ground is black, with ${format} pictures`);
+    // Look whether it all arrived, and send again what didn't.
+    const all = l.world.tiles.length;
+    let gone = scene.missing();
+    for (let i = 0; i < 3 && gone.length && (gone.length < all || format === "rgba") && !gl.isContextLost(); i++) {
+      host.tell(`ground ${format}, ${gone.length} of ${all} pieces lost on the way to the chip, sent again: ${gone.join(" ")}`);
+      await l.again(gone);
+      gone = scene.missing();
+    }
+    host.tell(`ground ${format}, ${all - gone.length} of ${all} pieces on the chip`);
+    if (gone.length && !gl.isContextLost()) {
+      record.warn("graphics", `${gone.length} of ${all} pieces of the ground are black, with ${format} pictures`);
       if (format !== "rgba") {
         // The chip took them and shows nothing. Plain ones, then, now and at every start until the next version.
         save("plain", host.version);
@@ -437,7 +444,7 @@ class Game {
         return { state: this.woken ? (c?.state ?? "not started") : "waiting", tape: this.sound.ready, volume: this.settings.radio, delay: c ? Math.round(((c.outputLatency || 0) + (c.baseLatency || 0)) * 1000) : 0 };
       },
       motion: () => ({ heard: this.input.tilting, asked: this.woken, rate: this.input.rate, way: this.input.way, up: `${this.input.up.x.toFixed(2)} ${this.input.up.y.toFixed(2)} ${this.input.up.z.toFixed(2)}` }),
-      world: () => ({ tiles: this.world?.tiles.length ?? 0, ok: this.state !== "loading" }),
+      world: () => ({ tiles: this.world?.tiles.length ?? 0, black: this.scene && !this.gl.isContextLost() ? this.scene.missing().length : 0, ok: this.state !== "loading" }),
       flights: () => ({ tries: Object.values(this.book).reduce((a, r) => a + r.tries, 0), last: this.flight?.ending ?? "none" }),
       wakeSound: async () => {
         this.woken = true;

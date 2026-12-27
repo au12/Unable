@@ -87,15 +87,12 @@ self.onmessage = async (e: MessageEvent<Job>) => {
       post({ kind: "shore", data: all8 }, [all8.buffer as ArrayBuffer]);
     } else {
       const px = await decode(j.data, 512, 512);
-      // How bright it is, so that a black ground can be told from one that got lost on the way to the chip.
-      let bright = 0;
-      for (let i = 1; i < px.length; i += 4 * 1031) bright += px[i];
       if (j.format === "rgba") {
         // No compressed format here: half size, plain.
         const o = new Uint8Array(256 * 256 * 4);
         for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) for (let c = 0; c < 4; c++) o[(y * 256 + x) * 4 + c] = (px[(y * 1024 + x * 2) * 4 + c] + px[(y * 1024 + x * 2 + 1) * 4 + c] + px[(y * 1024 + x * 2 + 512) * 4 + c] + px[(y * 1024 + x * 2 + 513) * 4 + c]) >> 2;
         const all9 = sizes(o, 256, 1, 4, true);
-        post({ kind: "tile", layer: j.layer, data: all9, bright }, [all9.buffer as ArrayBuffer]);
+        post({ kind: "tile", layer: j.layer, data: all9 }, [all9.buffer as ArrayBuffer]);
         return;
       }
       codec ??= fetch(j.codec)
@@ -106,7 +103,7 @@ self.onmessage = async (e: MessageEvent<Job>) => {
       new Uint8Array(c.memory.buffer, c.pixels(), px.length).set(px);
       const len = c.encode(512, j.format === "etc2" ? 1 : 0);
       const out = new Uint8Array(c.memory.buffer, c.result(), len).slice();
-      post({ kind: "tile", layer: j.layer, data: out, bright }, [out.buffer as ArrayBuffer]);
+      post({ kind: "tile", layer: j.layer, data: out }, [out.buffer as ArrayBuffer]);
     }
   } catch (err) {
     post({ kind: "error", job: j.kind, message: String((err as Error)?.message ?? err) });

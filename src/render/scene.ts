@@ -83,6 +83,8 @@ export class Scene {
   readonly wake: Wake = { x: 0, y: 0, on: 0, r: 8, hx: 0, hy: 0, dx: 0, dy: 1, rear: 0, front: 0, half: 0 };
   private readonly tiles: WebGLTexture;
   private readonly count: number;
+  private readonly sizes: number;
+  private eye: Program | null = null;
   private readonly format: Format;
   get kind() {
     return this.format;
@@ -104,8 +106,9 @@ export class Scene {
     this.tiles = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles);
-    if (format === "rgba") gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 9, gl.SRGB8_ALPHA8, 256, 256, n);
-    else gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10 - this.skip, format === "bc1" ? BC1 : ETC2, 512 >> this.skip, 512 >> this.skip, n);
+    this.sizes = format === "rgba" ? 9 : 10 - this.skip;
+    if (format === "rgba") gl.texStorage3D(gl.TEXTURE_2D_ARRAY, this.sizes, gl.SRGB8_ALPHA8, 256, 256, n);
+    else gl.texStorage3D(gl.TEXTURE_2D_ARRAY, this.sizes, format === "bc1" ? BC1 : ETC2, 512 >> this.skip, 512 >> this.skip, n);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -144,6 +147,9 @@ export class Scene {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     gl.clearColor(0.6, 0.65, 0.7, 1);
+    // A browser wipes new memory before it is first used, and a simulated iPhone wiped the first pieces with it. Looking now
+    // has it done, and finished, before anything arrives.
+    this.missing();
   }
 
   putTile(layer: number, data: Uint8Array) {
@@ -165,43 +171,45 @@ export class Scene {
   }
 
   /**
-   * Look at the ground where it is now: how bright a few of its pictures are on the chip, from full size to small. All of
-   * them black means that they never arrived, whatever the chip says. Emulators do that, and nobody knows every phone.
+   * The pieces of the ground that aren't on the chip, whatever it says: black in one of their sizes. A simulated iPhone
+   * lost some of the first, Android's emulator all of one kind, and nobody knows every phone. One draw of a few pixels.
    */
-  look(): number[] {
-    const { gl } = this;
-    const p = new Program(
+  missing(): number[] {
+    const { gl, count: n, sizes: m } = this;
+    const p = (this.eye ??= new Program(
       gl,
       "void main() { gl_Position = vec4(float(gl_VertexID & 1) * 4.0 - 1.0, float(gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }",
-      "precision highp float; precision mediump sampler2DArray; uniform sampler2DArray u_t; uniform float u_n; out vec4 c; void main() { vec2 q = floor(gl_FragCoord.xy); c = vec4(textureLod(u_t, vec3(0.31 + 0.13 * q.x, 0.47, floor((u_n - 1.0) * q.x / 3.0)), q.y * 2.0).rgb, 1.0); }",
-      "look",
-    );
+      `precision highp float; precision mediump sampler2DArray; uniform sampler2DArray u_t; out vec4 c;
+vec3 at(vec2 p) { return textureLod(u_t, vec3(p, floor(gl_FragCoord.x)), floor(gl_FragCoord.y)).rgb; }
+void main() { c = vec4(sqrt(max(max(at(vec2(0.31, 0.47)), at(vec2(0.62, 0.23))), max(at(vec2(0.17, 0.81)), at(vec2(0.79, 0.68))))), 1.0); }`,
+      "missing",
+    ));
     const f = gl.createFramebuffer();
     const r = gl.createRenderbuffer();
     const v = gl.createVertexArray();
     gl.bindFramebuffer(gl.FRAMEBUFFER, f);
     gl.bindRenderbuffer(gl.RENDERBUFFER, r);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 4, 3);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, n, m);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, r);
-    gl.viewport(0, 0, 4, 3);
+    gl.viewport(0, 0, n, m);
     gl.disable(gl.DEPTH_TEST);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles);
     p.use();
     gl.uniform1i(p.u.u_t, 0);
-    gl.uniform1f(p.u.u_n, this.count);
     gl.bindVertexArray(v);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const px = new Uint8Array(48);
-    gl.readPixels(0, 0, 4, 3, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const px = new Uint8Array(n * m * 4);
+    gl.readPixels(0, 0, n, m, gl.RGBA, gl.UNSIGNED_BYTE, px);
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(f);
     gl.deleteRenderbuffer(r);
     gl.deleteVertexArray(v);
-    p.drop();
     gl.enable(gl.DEPTH_TEST);
-    return Array.from({ length: 12 }, (_, i) => px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]);
+    const out = new Set<number>();
+    for (let i = 0; i < n * m; i++) if (!(px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2])) out.add(i % n);
+    return [...out];
   }
 
   begin(cam: Camera, time: number, w: number, h: number) {

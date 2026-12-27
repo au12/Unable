@@ -33,6 +33,9 @@ for n in 1 2; do
   box=$(xcrun simctl get_app_container "$phone" com.au12.unable data 2>/dev/null) && cp "$box/Library/Application Support/record/trace.log" "$out/fly-$n/trace.txt" 2>/dev/null
   xcrun simctl spawn "$phone" log show --style compact --last 15m --predicate 'process == "Unable" OR process BEGINSWITH "com.apple.WebKit"' 2>&1 | grep -vE "CFNetwork|boringssl|BackBoard|RunningBoard" | grep -iE "webgl|angle|metal|mtl|gpu|error|fault|fail|crash|terminat|memory|audio|unable" | tail -2500 > "$out/fly-$n/system.txt"
   grep -hE "page|start|up$" "$out/fly-$n/trace.txt" 2>/dev/null | tail -12
+  # Everything can work and the ground still be black.
+  read -r on all <<< "$(sed -nE 's/.* ([0-9]+) of ([0-9]+) pieces on the chip.*/\1 \2/p' "$out/fly-$n/trace.txt" 2>/dev/null | tail -1)"
+  if [ "$ok" = 0 ] && [ "${on:-none}" != "${all:-one}" ]; then echo "error: part of the ground is black"; ok=1; fi
   [ "$ok" = 0 ] && break
   [ "$n" = 1 ] && { echo "== once more"; xcrun simctl shutdown all || true; up; }
 done
