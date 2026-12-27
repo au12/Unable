@@ -8,12 +8,23 @@ import { Cockpit, type Now } from "../story/cockpit.ts";
 import { Radio, STRIKE_LEAD } from "../story/radio.ts";
 import { atDistance, atTime, Progress, REAL, STRIKE_S, TOTAL_S } from "../story/track.ts";
 import { onRunway, RUNWAY_Z, RUNWAYS } from "../world/airport.ts";
-import { GWB, hitsBridge } from "../world/bridge.ts";
+import { cableAt, GWB, hitsBridge, toBridge } from "../world/bridge.ts";
+import { FERRIES, ferryAt } from "../world/ferries.ts";
 import { solidAt, type World } from "../world/unfold.ts";
+import { RIVER, type Challenge } from "./challenges.ts";
 import { grade } from "./score.ts";
 
 export type Start = "runway" | "birds" | "river";
 export type Ending = "water" | "runway" | "land" | "building" | "bridge" | "ground";
+
+/** Something that nearly wasn't missed. */
+export interface Near {
+  what: "bridge" | "ferry" | "roof";
+  ft: number;
+  t: number;
+  /** Went by underneath it. */
+  under?: boolean;
+}
 
 export interface FlightEvents {
   call(c: Call): void;
@@ -21,13 +32,11 @@ export interface FlightEvents {
   /** What the crew said to each other, as words only. Null when it is over. */
   word(w: Cockpit["now"]): void;
   /** Something the player should feel or hear. */
-  happen(what: "strike" | "bird" | "flameout" | "wheels" | "liftoff" | "touch" | "skip" | "down" | "crash" | "master", force: number): void;
+  happen(what: "strike" | "bird" | "flameout" | "wheels" | "liftoff" | "touch" | "skip" | "down" | "crash" | "master" | "near", force: number): void;
 }
 
 /** Times on the recorder's clock where the shorter starts begin. */
-export const START_AT = { birds: REAL.strike - STRIKE_LEAD - 3, river: REAL.hudson - 1.2 } as const;
-/** From the second try in a row over the river: 407 feet, 189 knots and a minute to go. */
-export const RIVER_AGAIN = 285;
+export const START_AT = { birds: REAL.strike - STRIKE_LEAD - 3, river: RIVER.clock } as const;
 
 const STEP = 1 / 240;
 const LGA = { x: 6650, y: -4700 };
@@ -66,6 +75,15 @@ export class Flight {
   readonly tail: number[][] = [];
   private world: Pick<World, "solid" | "land"> | null;
   private ev: FlightEvents;
+  /** The challenge that is being flown, or null. */
+  readonly challenge: Challenge | null;
+  /** What it counts, so far, in its own unit. Null while there is nothing to count, and when it was lost. */
+  value: number | null = null;
+  /** One short sentence once a challenge that needs no landing is decided. She is still flying then. */
+  over = "";
+  readonly near: Near[] = [];
+  /** Feet between her and the George Washington Bridge as she crossed it, over or under. */
+  bridgeFt: number | null = null;
   private rest = 0;
   private birds = 0;
   private touched = false;
@@ -74,56 +92,75 @@ export class Flight {
   private readonly g: Ground = { h: 0, water: true };
   private readonly m: Now = { kt: 0, flaps: 0, gearDown: true, birdsIn: null, onAir: false, free: 99, alt: 0, climb: 0, airborne: false, toStrike: 1e9, toWater: 1e9, bridge: 1e9, overBridge: false, jerseyRight: true, newarkRight: true, committed: false, returning: false, landed: false, struck: false, splashed: false, crashed: false };
 
-  constructor(start: Start, world: Pick<World, "solid" | "land"> | null, ev: FlightEvents, law: Controls["law"] = "classic", seed = 1549, again = false) {
+  constructor(start: Start, world: Pick<World, "solid" | "land"> | null, ev: FlightEvents, law: Controls["law"] = "classic", seed = 1549, challenge: Challenge | null = null) {
     this.start = start;
     this.world = world;
     this.ev = ev;
     this.a = new Airplane((x, y) => this.ground(x, y));
     this.radio = new Radio({ start: (c) => ev.call(c), cut: (c) => ev.cut(c) });
-    this.c.law = law;
-    this.place(seed, again);
+    this.challenge = challenge;
+    this.c.law = challenge ? (challenge.lock?.law ?? "classic") : law;
+    this.place(challenge?.seed ?? seed);
   }
 
-  private place(seed: number, again: boolean) {
+  private place(seed: number) {
     const { a, c } = this;
-    a.wind.gust = 0.35;
+    a.wind.gust = this.challenge?.gust ?? 0.35;
+    if (this.challenge?.wind) [a.wind.base, a.wind.from] = this.challenge.wind;
     if (this.start === "runway") {
       const r = RUNWAYS[0];
       const s = 118;
-      a.flap = 0;
+      a.flap = 2;
       a.gear = 1;
       a.n1 = [21, 21];
       a.place({ x: r.x + Math.sin(r.heading) * s, y: r.y + Math.cos(r.heading) * s, z: RUNWAY_Z + 3.52, heading: r.heading / DEG });
-      Object.assign(c, { flaps: 0, throttle: 0, brakes: true, gearDown: true });
+      Object.assign(c, { flaps: 2, throttle: 0, brakes: false, gearDown: true });
       this.radio.begin("roll");
       this.route.reset(0);
-    } else {
-      const t = this.start === "river" && again ? RIVER_AGAIN : START_AT[this.start];
+    } else if (this.start === "birds") {
+      const t = START_AT.birds;
       const f = atTime(t);
       const n = atTime(t + 2);
-      const heading = Math.atan2(n.x - f.x, n.y - f.y) / DEG;
-      const gamma = Math.atan2(n.z - f.z, n.s - f.s) / DEG;
-      const river = this.start === "river";
       a.gear = 0;
       a.flap = 0;
-      a.mass = river ? 68_050 : 68_600;
-      a.n1 = river ? [30, 15] : [84, 84];
-      const o = { x: f.x, y: f.y, z: f.z, heading, kt: f.kt, gamma };
-      a.place(o);
-      a.place({ ...o, pitch: aoaFor(a) / DEG + gamma });
-      Object.assign(c, { flaps: 0, throttle: river ? 0 : 0.95, brakes: false, gearDown: false });
+      a.mass = 68_600;
+      a.n1 = [84, 84];
+      this.put(f.x, f.y, f.z, Math.atan2(n.x - f.x, n.y - f.y) / DEG, f.kt, Math.atan2(n.z - f.z, n.s - f.s) / DEG);
+      Object.assign(c, { flaps: 0, throttle: 0.95, brakes: false, gearDown: false });
       this.flown = f.s;
       this.route.reset(f.s);
-      if (river) {
-        a.killEngines();
-        this.struck = true;
-        this.since = t - REAL.strike;
-      }
       this.radio.begin(t);
+    } else {
+      const o = this.challenge?.start ?? RIVER;
+      const from = o.from ?? o.clock;
+      const f = atTime(from);
+      const n = atTime(from + 3);
+      const h = Math.atan2(n.x - f.x, n.y - f.y);
+      const side = o.side ?? 0;
+      a.gear = 0;
+      a.flap = o.flaps;
+      a.mass = 68_050;
+      a.n1 = [30, 15];
+      this.put(f.x + Math.cos(h) * side, f.y - Math.sin(h) * side, o.ft * FT + 3, h / DEG + (o.heading ?? 0), o.kt, -Math.asin(((o.fpm ?? 600) * FT) / 60 / (o.kt * KT)) / DEG);
+      a.killEngines();
+      Object.assign(c, { flaps: o.flaps, throttle: 0, brakes: false, gearDown: false });
+      this.flown = f.s;
+      this.route.reset(f.s);
+      this.struck = true;
+      this.since = o.clock - REAL.strike;
+      this.radio.begin(o.clock);
     }
     this.cockpit.begin(this.radio.clock);
     a.wind.reset(seed);
     this.route.update(a.x, a.y);
+  }
+
+  /** In the air, already carried by the wing. */
+  private put(x: number, y: number, z: number, heading: number, kt: number, gamma: number) {
+    const { a } = this;
+    const o = { x, y, z, heading, kt, gamma };
+    a.place(o);
+    a.place({ ...o, pitch: aoaFor(a) / DEG + gamma });
   }
 
   private ground(x: number, y: number): Ground {
@@ -161,7 +198,7 @@ export class Flight {
   private step(dt: number) {
     const { a, c } = this;
     if (this.ending && this.ending !== "water" && this.ending !== "runway") return;
-    if (this.struck) c.throttle = Math.min(c.throttle, 1);
+    if (this.challenge?.lock?.flaps) c.flaps = this.challenge.start.flaps;
     const wasUp = a.airborne;
     const was = a.touchdown;
     const wasWet = a.inWater;
@@ -181,6 +218,7 @@ export class Flight {
       else if (a.scraped) this.crash();
     }
     if (!this.ending) this.collide();
+    if (!this.ending) this.cross();
     if (this.ending === "water" && a.down && !this.touched) {
       this.touched = true;
       this.ev.happen("down", 0);
@@ -236,6 +274,104 @@ export class Flight {
     if (this.ending) return;
     this.ending = how;
     this.after = 0;
+    this.settle();
+  }
+
+  private crossedAt = 0;
+  private half = 0;
+  /** Over the bridge, or under it. */
+  private cross() {
+    const { a } = this;
+    if (Math.abs(a.x - GWB.x) > 1000 || Math.abs(a.y - GWB.y) > 500) return;
+    const { s, c } = toBridge(a.x, a.y);
+    const now = Math.sign(c);
+    const was = this.half;
+    this.half = now;
+    if (!was || now === was || Math.abs(s) > GWB.half + 200) return;
+    // From her belly to the cables or the tower, or from the top of her fin to the lower deck.
+    const over = a.z - 2.5 - (Math.abs(Math.abs(s) - GWB.half) < 25 ? GWB.top : cableAt(s));
+    const under = a.z < GWB.deck;
+    this.bridgeFt = Math.max(0, under ? GWB.deck - 11 - a.z - 9.5 : over) / FT;
+    this.crossedAt = this.t;
+    if (this.bridgeFt < 200) this.pass("bridge", this.bridgeFt, under);
+  }
+
+  private pass(what: Near["what"], ft: number, under = false) {
+    this.near.push({ what, ft: Math.round(ft), t: this.t, under });
+    this.ev.happen("near", clamp(1 - ft / 220, 0.2, 1));
+  }
+
+  /** The end of the flight is the last word on a challenge, unless it was decided before. */
+  private settle() {
+    const { a, challenge } = this;
+    if (!challenge || this.over) return;
+    if (!challenge.counts) this.value = this.ending === "water" && a.touchdown ? grade(a.touchdown).points : null;
+    else if (challenge.counts === "bridge") this.value = null;
+  }
+
+  /** What a challenge counts while it is flown. Once a frame. */
+  private count(dt: number) {
+    const { a, challenge } = this;
+    if (!challenge?.counts || this.over) return;
+    if (challenge.counts === "skim") {
+      const ft = a.ra / FT;
+      if (a.touchdown) this.over = "You touched.";
+      else if (this.value !== null && ft > 20) this.over = "You climbed out of it.";
+      else if (ft < 15 && !this.ending) this.value = (this.value ?? 0) + (ft >= 5 ? dt : 0);
+    } else if (this.bridgeFt !== null) {
+      this.value = this.bridgeFt;
+      if (this.t - this.crossedAt < 8) return;
+      const wet = this.ground(a.x, a.y).water;
+      this.over = wet ? "Over it, and the river is yours." : "Past it, but not over the river.";
+      if (!wet) this.value = null;
+    } else if (a.y < GWB.y - 260) this.over = "You went around it.";
+  }
+
+  private readonly boat = { x: 0, y: 0, h: 0 };
+  private close: Near["what"] | null = null;
+  private closest = 0;
+  private told = false;
+  /** Meters of whatever is right below. */
+  private below = 0;
+  /** Ferries and roofs, noted at the closest moment. */
+  private miss() {
+    const { a, boat } = this;
+    if (!a.airborne || a.onGround || a.touchdown) return;
+    let what: Near["what"] | null = null;
+    let ft = 1e9;
+    if (a.z < 60)
+      for (let i = 0; i < FERRIES.length; i++) {
+        ferryAt(i, this.t, boat);
+        const dx = Math.max(0, Math.abs(a.x - boat.x) - 17);
+        const dy = Math.max(0, Math.abs(a.y - boat.y) - 17);
+        const dz = Math.max(0, a.z - 12);
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) / FT;
+        if (d < 150 && d < ft) {
+          what = "ferry";
+          ft = d;
+        }
+      }
+    if (this.struck && this.below > 9 && a.ra / FT < Math.min(60, ft)) {
+      what = "roof";
+      ft = a.ra / FT;
+    }
+    if (what !== this.close) {
+      this.close = what;
+      this.closest = ft;
+      this.told = false;
+    } else if (what) {
+      if (ft < this.closest) this.closest = ft;
+      else if (!this.told && ft > this.closest + 4) {
+        this.told = true;
+        const last = this.near[this.near.length - 1];
+        if (!last || last.what !== what || this.t - last.t > 6) this.pass(what, this.closest);
+      }
+    }
+  }
+
+  /** Share of the way kept within the hoops, 0 to 1. */
+  get kept() {
+    return this.hoopTime > 0 ? this.inHoops / this.hoopTime : 0;
   }
 
   /** Once a frame: where we are in the story, and what the radio should be doing. */
@@ -244,6 +380,12 @@ export class Flight {
     if (this.ending) this.after += dt;
     route.update(a.x, a.y);
     if (this.struck) this.since += dt;
+
+    const g = this.ground(a.x, a.y);
+    const low = g.h;
+    this.below = g.water || onRunway(a.x, a.y, 60) ? 0 : low;
+    if (!this.ending) this.miss();
+    this.count(dt);
 
     m.alt = a.z / FT;
     m.climb = a.vs / FT;
@@ -305,7 +447,7 @@ export class Flight {
       const n = this.tail.length;
       if (!n || this.t - this.tail[n - 1][4] > 0.2) {
         // Measured from the river: a pier going by underneath is no climb.
-        this.tail.push([this.flown, (a.ra + this.ground(a.x, a.y).h) / FT, a.cas / KT, -a.vs / FT * 60, this.t]);
+        this.tail.push([this.flown, (a.ra + low) / FT, a.cas / KT, -a.vs / FT * 60, this.t]);
         while (this.t - this.tail[0][4] > 40) this.tail.shift();
       }
     }

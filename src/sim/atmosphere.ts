@@ -31,6 +31,9 @@ export function air(h: number, out: Air): Air {
 export class Wind {
   /** Turbulence strength, 0 to 1. */
   gust = 0.35;
+  /** At the river: knots, and where from, degrees. */
+  base = 9;
+  from = 310;
   private n = 0;
   private e = 0;
   private d = 0;
@@ -44,12 +47,12 @@ export class Wind {
   /** North, east, down components of the moving air at height `h` meters. */
   step(h: number, V: number, dt: number, out: { n: number; e: number; d: number }) {
     const hh = Math.max(h, 3);
-    // 9 kt from 310 at the surface, veering to about 330 at 22 kt at 3,000 ft.
+    // That day 9 kt from 310 at the surface, veering to about 330 at 22 kt at 3,000 ft.
     const k = Math.min(1, Math.log(hh / 0.4) / Math.log(914 / 0.4));
     const surf = Math.log(10 / 0.4) / Math.log(914 / 0.4);
     const f = Math.max(0, (k - surf) / (1 - surf));
-    const kt = 9 * Math.min(1, k / surf) + 13 * f;
-    const dir = (310 + 20 * f) * DEG;
+    const kt = this.base * (Math.min(1, k / surf) + (13 / 9) * f);
+    const dir = (this.from + 20 * f) * DEG;
     // First-order (Dryden-like) gusts: scale length grows with height.
     const L = Math.max(40, Math.min(300, hh));
     const s = this.gust * (0.55 + 0.55 * Math.min(1, hh / 150));

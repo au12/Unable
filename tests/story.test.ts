@@ -149,7 +149,7 @@ test("starting at the birds and starting at the river pick the story up where it
   near(r.end, REAL.splash - REAL.hudson + 1.2, 12, "seconds from the river start to the water");
   // Again starts later, in the middle of what other airplanes say.
   const first: string[] = [];
-  const f: Flight = new Flight("river", load(), { call: (c) => first.push(c.id), cut: () => {}, word: () => {}, happen: () => {} }, "classic", 1, true);
+  const f: Flight = new Flight("river", load(), { call: (c) => first.push(c.id), cut: () => {}, word: () => {}, happen: () => {} }, "classic", 1);
   for (let t = 0; t < 30 && !f.ending; t += 1 / 60) f.update(1 / 60);
   ok(first.length > 0 && first[0] !== "jl1268rb", `Again begins with an answer: ${first.join(" ")}`);
 });
