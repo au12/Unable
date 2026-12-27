@@ -61,12 +61,20 @@ export function milePaths(tail: readonly (readonly number[])[], w: number, h: nu
   const { mine, real } = lastMile(tail);
   const X = (s: number) => w + (s / SPAN) * w;
   const Y = (ft: number) => h - (Math.max(ft, 0) / HIGH) * h;
-  return { mine: path(mine, X, Y), real: path(real, X, Y), above: (mine[0]?.[1] ?? 0) > (real.find((q) => q[0] >= (mine[0]?.[0] ?? 0))?.[1] ?? 0), from: mine.length ? X(mine[0][0]) : w, at: mine.length ? Y(mine[0][1]) : h };
+  // Each line says whose it is: the upper one from above, the lower one from below, where neither runs through the words.
+  const x = Math.max(w * 0.3, mine.length ? X(mine[0][0]) + 8 : 0);
+  const y = (t: Track) => {
+    const i = t.findIndex((q) => X(q[0]) >= x);
+    return i < 0 ? h : Y(t[i][1]);
+  };
+  const [you, them] = [y(mine), y(real)];
+  return { mine: path(mine, X, Y), real: path(real, X, Y), x, you, them, up: you < them };
 }
 export function mileView(tail: readonly (readonly number[])[]) {
   const [w, h] = [330, 58];
   const m = milePaths(tail, w - 4, h - 8);
-  const s = svg(w, h + 14, "mileview", `<g transform="translate(2 13)"><path class="water" d="M0 ${h - 7}H${w - 4}"/><path class="theirs" d="${m.real}"/><path class="mine" d="${m.mine}"/><text x="${Math.min(m.from + 4, w * 0.6)}" y="${m.above ? Math.max(m.at - 5, 0) : Math.min(m.at + 17, h - 12)}" class="you">you</text><text x="${w * 0.36}" y="${m.above ? h - 16 : -2}">the real one</text></g>`);
+  const tag = (cls: string, t: string, y: number, up: boolean) => `<text class="${cls}" x="${m.x + (up ? 6 : -6)}" y="${up ? y - 5 : Math.min(y + 15, h - 11)}" text-anchor="${up ? "start" : "end"}">${t}</text>`;
+  const s = svg(w, h + 14, "mileview", `<g transform="translate(2 13)"><path class="water" d="M0 ${h - 7}H${w - 4}"/><path class="theirs" d="${m.real}"/><path class="mine" d="${m.mine}"/>${tag("you", "you", m.you, m.up)}${tag("", "the real one", m.them, !m.up)}</g>`);
   s.setAttribute("aria-hidden", "false");
   s.setAttribute("role", "img");
   s.setAttribute("aria-label", "Height over the last mile and a half: this landing and the real one");
@@ -76,7 +84,7 @@ export function mileView(tail: readonly (readonly number[])[]) {
 /** Gold is 1, as on a podium, so nobody has to tell the colors apart. */
 export const PLACE = { gold: 1, silver: 2, bronze: 3 } as const;
 export function disc(m: Medal, big = false) {
-  const e = el("i", `medal ${m ?? "none"}${big ? " big" : ""}`, m ? String(PLACE[m]) : "");
+  const e = el("i", `medal ${m ?? "none"}${big ? " huge" : ""}`, m ? String(PLACE[m]) : "");
   e.setAttribute("role", "img");
   e.setAttribute("aria-label", m ?? "no medal yet");
   return e;

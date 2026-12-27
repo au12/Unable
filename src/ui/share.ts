@@ -61,8 +61,13 @@ export function makePicture(sky: HTMLCanvasElement, card: Card): Promise<Blob | 
     line(m.real, "#BAC6CF", 3, [6, 8]);
     line(m.mine, "#F4F7F9", 5);
     g.restore();
-    text("you", 62 + Math.min(m.from + 8, 700), 398 + (m.above ? Math.max(m.at - 12, 14) : Math.min(m.at + 32, 118)), 24, 600, "#F4F7F9");
-    text("the real one", 62 + W * 0.3, m.above ? 512 : 392, 24, 500, "#BAC6CF");
+    const tag = (t: string, y: number, up: boolean, weight: number, color: string) => {
+      g.textAlign = up ? "left" : "right";
+      text(t, 62 + m.x + (up ? 12 : -12), 398 + (up ? y - 12 : Math.min(y + 32, 120)), 24, weight, color);
+      g.textAlign = "left";
+    };
+    tag("you", m.you, m.up, 600, "#F4F7F9");
+    tag("the real one", m.them, !m.up, 500, "#BAC6CF");
   }
   text(card.small, 62, 588, 24, 500, "#D6DFE6");
   g.textAlign = "right";

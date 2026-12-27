@@ -166,6 +166,7 @@ export class View {
     const c = this.cam;
     this.from = { x: c.x, y: c.y, z: c.z, h: Math.atan2(c.f[0], c.f[1]), p: Math.asin(c.f[2]), fov: c.fov };
     this.went = Math.max(seconds, 1e-3);
+    if (!seconds) return void (this.entering = false);
     this.left = seconds;
     this.entering = seconds > 0;
     this.look = "cockpit";
