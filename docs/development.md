@@ -7,6 +7,7 @@ npm test             # flight, radio, scoring, world and input, without a browse
 npm run typecheck
 npm run build        # dist/
 npm run server:web && npm run test:ui   # the built game in a real browser; needs Go and Chrome
+npm run test:webkit  # and in WebKit, the engine of every iPhone; on Ubuntu, with webkit2gtk-driver and xvfb
 ```
 
 Node 22 or later. There is no framework and nothing to install for the game itself.

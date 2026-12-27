@@ -2,7 +2,7 @@
 
 ## v0.1.0 — 2026-12-27
 
-The first version: one flight from LaGuardia into the Hudson, with the real radio, for iPhone, iPad, Android and the browser. Tested in Chrome, on an Android emulator and in the iPhone simulator, not yet on a real phone.
+The first version: one flight from LaGuardia into the Hudson, with the real radio, for iPhone, iPad, Android and the browser. Tested in Chrome and WebKit, on an Android emulator and in the iPhone simulator, not yet on a real phone.
 
 ### Added
 - **The flight.** Take off from runway 4, follow the captain's real route through the hoops, meet the geese at about 2,900 feet, and glide it into the river. Three places to start: the runway, twelve seconds before the birds, or over the river with a minute to go.

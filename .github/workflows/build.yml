@@ -50,7 +50,7 @@ jobs:
     name: Test and build
     needs: version
     if: needs.version.outputs.build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # its packages have a WebKit with a driver
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -69,11 +69,18 @@ jobs:
       - run: cd server && test -z "$(gofmt -l .)" && go vet ./... && go test ./... && go build -o ../unable-server .
       - name: Use it, at phone and desktop size
         run: npm run test:ui
+      # The engine of every iPhone. The simulator draws by its own rules, so this is where a fault in WebKit shows first.
+      - name: And in WebKit
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends webkit2gtk-driver xvfb libgl1-mesa-dri gstreamer1.0-plugins-good gstreamer1.0-libav > /dev/null
+          npm run test:webkit
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: ui-pictures
-          path: shots/ui
+          path: |
+            shots/ui
+            shots/webkit
           if-no-files-found: ignore
           retention-days: 14
 

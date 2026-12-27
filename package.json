@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node tests/run.mjs",
     "check": "npm run typecheck && npm test && npm run build",
-    "test:ui": "node tests/ui/run.mjs"
+    "test:ui": "node tests/ui/run.mjs",
+    "test:webkit": "node tests/ui/webkit.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

@@ -28,7 +28,8 @@ In March 2009 the makers of X-Plane sold a 99-cent iPhone app of this flight. It
 |---|---|
 | ![The skein of geese a tenth of a second away](docs/screenshots/mobile-birds.jpg) | ![Five feet over the river, waiting for the speed to run down](docs/screenshots/mobile-flare.jpg) |
 | ![Down, with the score, still sliding](docs/screenshots/mobile-splash.jpg) | ![The results: speed, sink, nose and wings beside the real landing](docs/screenshots/mobile-results.jpg) |
-| ![People on the wings and the ferries arriving](docs/screenshots/mobile-afloat.jpg) | ![The settings](docs/screenshots/mobile-settings.jpg) |
+| ![The replay: your landing, and the real one beside it throwing up a wall of water](docs/screenshots/mobile-replay.jpg) | ![People on the wings and the ferries arriving](docs/screenshots/mobile-afloat.jpg) |
+| ![Down the river at 600 feet, with the radio on the screen](docs/screenshots/mobile-river.jpg) | ![The settings](docs/screenshots/mobile-settings.jpg) |
 
 ## Get it
 

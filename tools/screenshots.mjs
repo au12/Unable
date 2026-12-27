@@ -23,7 +23,7 @@ const afloat = [fly("river", softly), (p) => until(p, "unable.flight.a.touchdown
 const PICTURES = {
   ready: [(p) => p.evaluate("unable.toReady('runway')")],
   takeoff: [fly("runway"), (p) => until(p, "unable.flight.a.cas > 62"), (p) => until(p, "unable.flight.a.z > 24")],
-  birds: [fly("birds"), (p) => until(p, "unable.flight.radio.strikeIn !== null && unable.flight.radio.strikeIn < 0.12")],
+  birds: [fly("birds"), (p) => until(p, "unable.flight.radio.strikeIn !== null && unable.flight.radio.strikeIn < 0.12"), (p) => p.evaluate("auto(false); unable.flight.c.throttle = 0.95; unable.ui.sync(unable.flight)")],
   glass: [fly("birds"), (p) => until(p, "unable.flight.since > 14 && unable.flight.radio.now")],
   bridge: [fly("birds"), (p) => until(p, "unable.flight.radio.clock > 222")],
   river: [fly("river", softly), (p) => until(p, "unable.flight.radio.clock > 277")],
@@ -31,11 +31,13 @@ const PICTURES = {
   splash: [fly("river", softly), (p) => until(p, "unable.flight.a.touchdown"), (p) => p.evaluate("unable.view.chase(true)"), orbit(2.35, 0.12, 66), (p) => until(p, "unable.view.washed > 0.5", 1 / 40)],
   results: [fly("river", softly), (p) => until(p, "unable.flight.a.touchdown"), (p) => until(p, "unable.state === 'results'", 0.05)],
   afloat: [...afloat, orbit(0.95, 0.13, 46)],
+  // The first second after both have touched: the real one's wall of water, and hardly any from this one.
+  replay: [fly("river", softly), (p) => until(p, "unable.state === 'results'"), (p) => p.evaluate("unable.watch(); unable.replayT = unable.flight.a.touchdown.t - 0.6"), (p) => until(p, "unable.replayT > unable.flight.a.touchdown.t + 0.45", 1 / 40)],
   // Without the notice that this machine draws without a graphics chip, which nobody else sees.
   settings: [(p) => p.evaluate("(() => { const s = unable.settingsContext.subject, g = s.graphics; s.graphics = () => ({ ...g(), renderer: 'graphics chip', fps: 60 }); unable.openSettings(); })()")],
 };
 const WANTED = [
-  ...["ready", "birds", "glass", "river", "flare", "splash", "results", "afloat", "settings"].map((n) => ["mobile", n]),
+  ...["ready", "birds", "glass", "river", "flare", "splash", "results", "replay", "afloat", "settings"].map((n) => ["mobile", n]),
   ...["takeoff", "bridge", "river", "flare", "afloat"].map((n) => ["desktop", n]),
 ];
 
