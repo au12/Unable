@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Base64
 import android.view.Surface
 import android.view.View
 import android.view.ViewGroup.LayoutParams
@@ -238,7 +239,11 @@ class MainActivity : ComponentActivity() {
             "haptic" -> buzz(m.optString("k"))
             "awake" -> awake(m.optBoolean("on"))
             "note" -> trace.line("page: ${m.optString("text").take(400)}")
-            "share" -> share(m.optString("name", "unable.md"), m.optString("text"))
+            "share" -> {
+                val b = m.optString("b64")
+                if (b.isEmpty()) share(m.optString("name", "unable.md"), m.optString("text"))
+                else hand(m.optString("name", "unable.jpg"), Base64.decode(b, Base64.DEFAULT), "image/jpeg", m.optString("text"))
+            }
             else -> trace.line("asked for $what")
         }
     }
@@ -280,10 +285,16 @@ class MainActivity : ComponentActivity() {
             append("\n## The app around the page\n\nrestarts ${restarts.all}, ${motion.says}\n\n${trace.lines().takeLast(24_000)}\n")
             trace.lastCrash()?.let { append("\n## Last crash\n\n$it\n") }
         }
+        hand(name, (text + own).toByteArray(), "text/markdown", "")
+    }
+
+    /** A file, and a few words to go with it, to whatever the person picks. */
+    private fun hand(name: String, data: ByteArray, type: String, words: String) {
         val f = File(File(cacheDir, "out").apply { mkdirs() }, name.replace('/', '-'))
-        f.writeText(text + own)
+        f.writeBytes(data)
         val u: Uri = FileProvider.getUriForFile(this, "$packageName.files", f)
-        val i = Intent(Intent.ACTION_SEND).setType("text/markdown").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TITLE, f.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val i = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TITLE, f.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (words.isNotEmpty()) i.putExtra(Intent.EXTRA_TEXT, words)
         i.clipData = ClipData.newRawUri(f.name, u)
         startActivity(Intent.createChooser(i, null))
     }

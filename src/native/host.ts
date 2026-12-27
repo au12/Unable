@@ -46,6 +46,26 @@ class Host {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 20_000);
   }
+  /** Hand a picture to the person: the share sheet where there is one, a download on a computer. False when it was called off. */
+  async sharePicture(name: string, picture: Blob, words: string): Promise<boolean> {
+    if (bridge) {
+      const b = new Uint8Array(await picture.arrayBuffer());
+      let s = "";
+      for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
+      bridge.post({ do: "share", name, b64: btoa(s), text: words });
+      return true;
+    }
+    const files = [new File([picture], name, { type: picture.type })];
+    if (navigator.canShare?.({ files }) && matchMedia("(pointer: coarse)").matches)
+      return navigator.share({ files, text: words }).then(
+        () => true,
+        () => false,
+      );
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(picture), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 20_000);
+    return true;
+  }
   /** Trouble, told to the app around the page as well: a page that goes down takes its own record with it. */
   note(text: string) {
     bridge?.post({ do: "note", text });

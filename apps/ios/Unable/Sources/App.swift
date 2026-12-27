@@ -164,7 +164,10 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
         case "haptic": feel.play(d["k"] as? String ?? "")
         case "awake": hold(d["on"] as? Bool ?? false)
         case "note": trace.line("page: \((d["text"] as? String ?? "").prefix(400))")
-        case "share": share(d["name"] as? String ?? "unable.md", d["text"] as? String ?? "")
+        case "share":
+            let name = d["name"] as? String ?? "unable.md"
+            let text = d["text"] as? String ?? ""
+            if let b = (d["b64"] as? String).flatMap({ Data(base64Encoded: $0) }) { hand(name, b, text) } else { share(name, text) }
         default: trace.line("asked for \(what)")
         }
     }
@@ -180,9 +183,14 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
     /// The page's report, with the app's own record added under it.
     private func share(_ name: String, _ text: String) {
         let own = "\n## The app around the page\n\nrestarts \(restarts.all), \(motion.says)\n\n\(trace.lines().suffix(24_000))\n" + (trace.lastCrash().map { "\n## Last crash\n\n\($0)\n" } ?? "")
+        hand(name, Data((text + own).utf8), "")
+    }
+
+    /// A file, and a few words to go with it, to whatever the person picks.
+    private func hand(_ name: String, _ data: Data, _ words: String) {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))
-        do { try Data((text + own).utf8).write(to: f) } catch { return trace.line("share: \(error.localizedDescription)") }
-        let s = UIActivityViewController(activityItems: [f], applicationActivities: nil)
+        do { try data.write(to: f) } catch { return trace.line("share: \(error.localizedDescription)") }
+        let s = UIActivityViewController(activityItems: words.isEmpty ? [f] : [f, words], applicationActivities: nil)
         s.popoverPresentationController?.sourceView = view
         s.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
         present(s, animated: true)
