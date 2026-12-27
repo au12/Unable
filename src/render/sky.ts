@@ -30,7 +30,7 @@ void main() {
     vec3 cl = mix(vec3(0.27, 0.34, 0.47), vec3(1.05, 0.86, 0.66), lit) + vec3(1.1, 0.66, 0.30) * g8 * g8 * (1.0 - k * 0.6);
     // High above it a veil of ice, drawn out by the wind.
     vec2 e = (d.xy / (d.z + 0.12)) * mat2(0.8, 0.6, -0.6, 0.8);
-    float ice = texture(u_waves, e * vec2(0.035, 0.17) + 0.1).a * 0.6 + texture(u_waves, e * vec2(0.11, 0.71)).a * 0.4;
+    float ice = texture(u_waves, e * vec2(0.041, 0.23) + 0.1).a;
     c += (vec3(0.20, 0.195, 0.20) + vec3(0.42, 0.27, 0.12) * g8) * smoothstep(0.42, 0.85, ice) * smoothstep(0.02, 0.25, d.z) * 0.33;
     c = mix(c, mix(far(g), cl, smoothstep(0.0, 0.16, d.z) * 0.75 + 0.25), k * 0.9);
   }
