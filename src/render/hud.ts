@@ -109,8 +109,8 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   dim = s.on;
   // The last feet belong to three numbers. The scales leave the glass to them, and to the river.
   const low = s.landing || s.touch ? clamp((150 - s.ra) / 40, 0, 1) : 0;
-  const plate = s.bare ? 0 : s.touch || s.chase ? 1 : low;
-  const scales = s.bare || s.chase || s.touch ? 0 : 1 - low;
+  const plate = s.bare ? 0 : s.touch ? 1 : low;
+  const scales = s.bare || s.touch ? 0 : 1 - low;
   const half = spread(w, k, s.edge);
 
   // Where the airplane is really going. `aside`: how far it is held back at the edge.
@@ -126,7 +126,7 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   if (Math.abs(s.on) > 0.01) {
     horizon(L, cam, s, w, h, k, half, low, scales, px, py);
     if (!s.chase) {
-      if (scales > 0.01) ladder(L, cam, s, w, h, k, scales * (s.to === null ? 1 : 0.6));
+      if (scales > 0.01) ladder(L, cam, s, w, h, k, half, scales * (s.to === null ? 1 : 0.6));
       nose(L, cam, s, w, h, k);
     }
     if (flying) circle(L, cam, s, w, h, k, px, py, aside, time);
@@ -192,12 +192,15 @@ function horizon(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: nu
 }
 
 /** Every five degrees, only the few around the nose: solid above the horizon, broken below, tips toward it. */
-function ladder(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: number, a: number) {
+function ladder(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: number, half: number, a: number) {
   const mid = Math.round(s.pitch / DEG / 5) * 5;
   for (let d = mid - 15; d <= mid + 10; d += 5) {
     if (!d || Math.abs(d) > 60 || !spot(cam, s.heading, d * DEG, w, h)) continue;
     const { x, y } = at;
     if (y < h / 2 - 108 * k || y > h / 2 + 118 * k || inGate(x, y, 6 * k)) continue;
+    // Turned over far enough it would write across the two readouts.
+    const ox = Math.abs(x - w / 2) + 80 * k * cb;
+    if (ox > half - 86 * k && Math.abs(sb) > 0.3) continue;
     pen(L, 1.3, k);
     ink(L, GREEN, 0.72 * a);
     const tip = d > 0 ? 5 * k : -5 * k;
@@ -307,8 +310,12 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
   const reach = 96 * k;
   // Low over the river both heights are the same height.
   const ft = Math.max(0, s.landing && s.ra < 300 && Math.abs(s.ft - s.ra) < 60 ? s.ra : s.ft);
-  scale(L, lx, -1, ty, reach, s.kt, PER_KT, 5, 20, k, a);
-  scale(L, rx, 1, ty, reach, ft, PER_FT, 50, 200, k, a);
+  // From outside the two numbers are enough.
+  const full = !s.chase;
+  if (full) {
+    scale(L, lx, -1, ty, reach, s.kt, PER_KT, 5, 20, k, a);
+    scale(L, rx, 1, ty, reach, ft, PER_FT, 50, 200, k, a);
+  }
 
   // Below here the wing lets go: a warning first, then no wing at all.
   let slow = 0;
@@ -318,10 +325,11 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
     const x = lx + 3.4 * k;
     pen(L, 3.4, k);
     ink(L, AMBER, a);
-    if (y2 - y1 > 4 * k) L.line(x, y1 + 1.7 * k, x, y2 - 1.7 * k);
+    if (full && y2 - y1 > 4 * k) L.line(x, y1 + 1.7 * k, x, y2 - 1.7 * k);
     ink(L, RED, a);
-    if (ty + reach - y2 > 4 * k) L.line(x, y2 + 1.7 * k, x, ty + reach - 1.7 * k);
-    slow = s.kt < s.stallKt * 1.02 ? 2 : s.kt < s.stallKt * 1.1 ? 1 : 0;
+    if (full && ty + reach - y2 > 4 * k) L.line(x, y2 + 1.7 * k, x, ty + reach - 1.7 * k);
+    // In a turn it lets go sooner than the scale can say.
+    slow = s.kt < s.stallKt * 1.02 || s.margin < 0.8 ? 2 : s.kt < s.stallKt * 1.1 || s.margin < 2.5 ? 1 : 0;
   }
   // The speed asked for: to rotate, to glide, to touch.
   const goal = s.landing ? (s.ra < 600 ? 120 : 200) : s.airborne ? 0 : 140;
@@ -329,17 +337,21 @@ function tapes(L: Lines, s: HudState, cx: number, cy: number, k: number, half: n
     const y = ty - (goal - s.kt) * PER_KT * k;
     pen(L, 1.9, k);
     ink(L, WHITE, a);
-    if (Math.abs(y - ty) < reach && Math.abs(y - ty) > 20 * k) {
+    if (full && Math.abs(y - ty) < reach && Math.abs(y - ty) > 20 * k) {
       const x = lx + 7 * k;
       L.line(x, y, x + 9 * k, y - 5 * k);
       L.line(x + 9 * k, y - 5 * k, x + 9 * k, y + 5 * k);
       L.line(x + 9 * k, y + 5 * k, x, y);
     }
-    L.num(goal, lx + 38 * k, ty + 27 * k, 11.5 * k, 0);
+    // A bare number would be one more number. This one is an order.
+    const word = !s.landing ? "" : goal === 120 ? "UNDER" : "HOLD";
+    L.num(goal, lx + (s.landing ? 73 : 55) * k, ty + 27 * k, 11.5 * k, 1);
+    pen(L, 1.4, k);
+    L.text(word, lx + 38 * k, ty + 27.6 * k, 7 * k, 1);
   }
   // Where the speed will be in ten seconds.
   const run = clamp(s.trend * 10 * PER_KT * k, -reach * 0.8, reach * 0.8);
-  if (s.airborne && Math.abs(run) > 8 * k) {
+  if (full && s.airborne && Math.abs(run) > 8 * k) {
     const x = lx - 4 * k;
     const d = run > 0 ? 5 * k : -5 * k;
     pen(L, 2, k);
@@ -422,7 +434,8 @@ function numbers(L: Lines, s: HudState, cx: number, cy: number, k: number, a: nu
   L.num(t ? 0 : s.landing ? s.ra : s.ft > 1000 ? Math.round(s.ft / 10) * 10 : s.ft, cx + 97 * k, y, 23 * k, 0);
   pen(L, 3.6, k);
   ink(L, !river ? WHITE : up ? AMBER : down < 250 ? GREEN : t || (s.ra < 170 && down > s.want * 1.35) ? AMBER : WHITE, a);
-  L.num(t ? down : Math.round(Math.abs(down) / 10) * 10, cx, y, 30 * k, 0);
+  const sink = t ? down : Math.round(Math.abs(down) / 10) * 10;
+  L.num(sink, cx, y, (sink < 1000 ? 30 : 25) * k, 0);
   pen(L, 1.4, k);
   ink(L, WHITE, 0.85 * a);
   const ly = cy + (PLATE.y1 - 9) * k;
