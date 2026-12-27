@@ -109,7 +109,7 @@ try {
     await js("unable.toReady('runway'); document.querySelector('[aria-label=\"Settings and help\"]').click()");
     await rest(400);
     await shot("7-settings");
-    await js("document.querySelector('.settings [aria-label=\"Help and support\"]').click()");
+    await js("document.querySelector('.settings .tab[aria-label=Help]').click()");
     await rest(400);
     await shot("8-check");
     const bad = await js("return [...document.querySelectorAll('.settings .dot.bad')].map((d) => d.parentElement.textContent).join('; ')");

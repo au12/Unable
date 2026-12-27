@@ -182,8 +182,9 @@ export class Ui {
       button("go", "Fly", () => h.begin(), el("b", "", "Fly"), this.how),
     );
     this.home.addEventListener("click", () => h.begin());
-    // A second finger never makes a click, and one thumb may be resting on the glass already.
-    this.home.addEventListener("pointerup", (e) => e.pointerType === "touch" && !e.isPrimary && !(e.target as Element).closest("button") && h.begin());
+    // A second finger never makes a click, and one thumb may be resting on the glass already. What it pressed may be
+    // gone from the page by now, so the way it came is asked and not where it is.
+    this.home.addEventListener("pointerup", (e) => e.pointerType === "touch" && !e.isPrimary && !e.composedPath().some((x) => x instanceof HTMLButtonElement) && h.begin());
     this.tests = el("div", "tests off");
 
     this.results = el("div", "results off");
