@@ -17,13 +17,15 @@ Play it [in the browser](https://au12.github.io/Unable/), or install [the apps](
 
 ### Changed
 - **The instruments** are drawn anew: solid numbers on dark plates, scales with the stall marked on them, a trend arrow, one hoop at a time. In the last 150 feet only the three numbers that matter are left, in one place, with nothing over them.
-- **The controls** look and move like the ones in an airliner. Only thrust and flaps are on the glass, and thrust goes when the engines do. The others are a setting.
+- **The controls** look and move like the ones in an airliner: painted and scratched panels, screws, machined slots, molded handles that throw a shadow, a ribbed trim wheel. Only thrust and flaps are on the glass, and thrust goes when the engines do. The others are a setting.
 - **The instructions** come one at a time at the top, in six words or fewer, and the lever they mean lights up. They know where the river is, whether the wings are level and how fast you are sinking.
 - **The first screen** is the airplane and the real flight as a line, with three places to start. A new player starts with the landing.
 - **The results** show your four numbers beside the real landing, which number decided it, and what to do next time.
-- **The picture.** Film-like light, a real sky, haze with depth, lit facades, 45,000 bare trees, thinner snow, ripples and foam near the water, a better airplane, a splash worth waiting for, and one unbroken shot from the seat to the people on the wings.
+- **The picture.** Film-like light, a real sky, haze with depth, lit facades, 45,000 bare trees, thinner snow, ripples and foam near the water, parked airplanes and signs at LaGuardia, a splash worth waiting for, and one unbroken shot from the seat to the people on the wings.
+- **The airplane** has moving parts. Ailerons, elevators, rudder, spoilers, slats and flaps are separate, with gaps, seams, rivets and wear, and they do what you and the flight computers ask of them.
 - **The stick** answers in the flare. Before, the first tenth of it did nothing you could feel. A trembling hand is filtered out.
 - **The landing starts** at 400 feet with flaps 2, on the first try and on every other.
+- **After a crash** Again comes up on the black screen in a second and a half.
 
 ### Fixed
 - **The left engine really stops.** It went on pushing all the way down the river, stretched the glide, and rolled her slowly to the right.

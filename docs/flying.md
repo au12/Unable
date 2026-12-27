@@ -29,7 +29,7 @@ The line on the first screen is the real flight, height over time, and the three
 | Again | **Again** | R | View |
 | Pause | top right | P or Esc | Menu |
 
-A lever goes when it has nothing left to do: thrust a few seconds after the birds, the gear once it is up. How to steer and how far to tilt are in the settings, and the tilt is on the pause screen, too.
+A lever you leave alone falls into shade, and it goes when it has nothing left to do: thrust a few seconds after the birds, the gear once it is up. How to steer and how far to tilt are in the settings, and the tilt is on the pause screen, too.
 
 You can fly from outside. The marks and the numbers are there as well, and it counts the same.
 
@@ -37,7 +37,7 @@ You can fly from outside. The marks and the numbers are there as well, and it co
 
 - **The circle** is where the airplane is really going, whatever the nose does. Put it where you want to be.
 - **Left is speed, right is height**, with how fast you go up or down under it. Amber on the speed scale is too slow for these flaps, red is where the wing lets go. The small arrow is where your speed will be in ten seconds.
-- **White is a target.** HOLD 200 after the birds, UNDER 120 at the river.
+- **White is a target.** HOLD 200 after the birds, less once the flaps are out, and UNDER 120 in the last 150 feet.
 - **Green passes, amber doesn't, red is lost.**
 - **The hoops** are the captain's real route, all the way to the river. Only the next one matters.
 
@@ -56,7 +56,7 @@ You can hear it, too. The note of the wind is your speed, the river starts to ru
 
 ## The score
 
-The first touch is what counts, even if you bounce. Speed, sink, nose and wings are each graded, and **your worst number is your score**.
+The first touch is what counts, even if you bounce. Speed, sink, nose and wings are each graded, and **your worst number is your score**. After your first GOOD the first screen names what comes next: PERFECT.
 
 | | | |
 |---|---|---|
@@ -77,12 +77,12 @@ All open from the start, all flown with the classic controls unless they say oth
 | | What you have to do | Bronze | Silver | Gold |
 |---|---|---|---|---|
 | **Flare** | From 100 feet and coming down fast, land it | 50 | 75 | 88 |
-| **Skim** | Stay between 5 and 15 feet | 5 s | 8 s | 12 s |
+| **Skim** | Stay between 5 and 15 feet | 5 s | 9 s | 13 s |
 | **The Bridge** | Clear the George Washington Bridge, as close as you dare | 150 ft | 60 ft | 20 ft |
 | **As They Had It** | Land with flaps 2, and nothing else | 43 | 65 | 85 |
 | **Gusts** | Land it in a rough wind | 40 | 65 | 88 |
-| **Bare Glass** | Land it with no numbers and no marks | 40 | 70 | 85 |
-| **Their Computers** | Land it with the real airplane's flight computers | 38 | 45 | 55 |
+| **Bare Glass** | Land it with no numbers and no marks | 40 | 60 | 80 |
+| **Their Computers** | Land it with the real airplane's flight computers | 40 | 47 | 52 |
 | **Today** | A new height, speed, place and wind every day, the same for everybody | 40 | 70 | 90 |
 
 Today's landing is worked out from the date on your device. Nothing is sent or fetched.

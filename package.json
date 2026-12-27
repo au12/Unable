@@ -1,6 +1,6 @@
 {
   "name": "unable",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Both engines are gone and the Hudson is right there. A flight simulator of one five-minute flight, with the real radio.",
   "type": "module",

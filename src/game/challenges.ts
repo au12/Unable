@@ -50,12 +50,12 @@ const points = { more: true, unit: "points" } as const;
 
 export const CHALLENGES: readonly Challenge[] = [
   { id: "flare", name: "Flare", rule: "From 100 feet. |Land| it", start: { ft: 100, kt: 140, flaps: 3, clock: 330, fpm: 800 }, ...points, medals: [50, 75, 88] },
-  { id: "skim", name: "Skim", rule: "Stay between |5| and 15 feet", start: { ft: 40, kt: 150, flaps: 3, clock: 308, from: 325, fpm: 300 }, counts: "skim", more: true, unit: "seconds", medals: [5, 9, 14] },
+  { id: "skim", name: "Skim", rule: "Stay between |5| and 15 feet", start: { ft: 40, kt: 150, flaps: 3, clock: 308, from: 325, fpm: 300 }, counts: "skim", more: true, unit: "seconds", medals: [5, 9, 13] },
   { id: "bridge", name: "The Bridge", rule: "Clear the |bridge|, as close as you dare", start: { ft: 1200, kt: 200, flaps: 0, clock: 220, from: 212, side: 1200, heading: -8 }, counts: "bridge", more: false, unit: "feet", medals: [150, 60, 20] },
   { id: "asitwas", name: "As They Had It", rule: "Flaps |stay| at 2", start: { ...RIVER }, lock: { flaps: true }, ...points, medals: [43, 65, 85] },
   { id: "gusts", name: "Gusts", rule: "The wind |shoves|. Land anyway", start: { ...RIVER }, gust: 1.8, ...points, medals: [40, 65, 88] },
   { id: "bare", name: "Bare Glass", rule: "No numbers. No |marks|", start: { ...RIVER }, lock: { bare: true }, ...points, medals: [40, 60, 80] },
-  { id: "computers", name: "Their Computers", rule: "The computers |limit| your pull", start: { ...RIVER }, lock: { law: "airbus" }, ...points, medals: [40, 48, 56] },
+  { id: "computers", name: "Their Computers", rule: "The computers |limit| your pull", start: { ...RIVER }, lock: { law: "airbus" }, ...points, medals: [40, 47, 52] },
 ];
 
 /** One landing a day, the same for everybody. It comes from the date on the phone and from nowhere else. */

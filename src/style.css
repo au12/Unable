@@ -59,13 +59,14 @@ h1, h2, p { margin: 0; }
 .face small { position: absolute; left: calc(var(--q) * 10); right: calc(var(--q) * 10); top: calc(var(--q) * 21); height: calc(var(--q) * 15); line-height: calc(var(--q) * 15.4); text-align: center; font-size: calc(var(--q) * 14); font-variant-numeric: tabular-nums; }
 .stop, .end { position: absolute; right: calc(var(--q) * 1); width: calc(var(--q) * 28); letter-spacing: 0; height: 0; line-height: 0; text-align: center; color: rgba(232, 239, 244, 0.86); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6); }
 .stop { top: calc(var(--q) * (var(--s0) + var(--s1) * var(--p))); font-size: calc(var(--q) * 14); }
-.stop:last-of-type { font-size: max(11px, calc(var(--q) * 11)); }
+.stop:last-of-type { font-size: max(10px, calc(var(--q) * 10)); letter-spacing: -0.02em; right: 0; }
 .end { top: calc(var(--q) * var(--s0)); }
 .end.last { top: calc(var(--q) * (var(--s0) + var(--s1))); }
 .thrust .end { left: 0; right: 0; width: auto; top: calc(var(--q) * 44); }
 .thrust .end.last { top: calc(var(--q) * 179); }
 .trim .end { width: calc(var(--q) * 20); right: calc(var(--q) * 1.5); }
 /* The one it stands at is lit from behind. */
+.face em { z-index: 2; }
 .stop.under { z-index: 2; color: #fff; text-shadow: 0 0 calc(var(--q) * 5) rgba(255, 244, 214, 0.75); }
 .knob { position: absolute; left: 0; top: 0; background: center / 100% 100% no-repeat; transform: translateY(calc(var(--q) * (var(--s0) + var(--s1) * var(--v)))); will-change: transform; }
 .thrust .knob { width: calc(var(--q) * 60); height: calc(var(--q) * 58); margin-top: calc(var(--q) * -29); background-image: url("controls/thrust-lever.webp"); }

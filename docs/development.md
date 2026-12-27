@@ -47,6 +47,7 @@ The city takes public data of about 2 GB and an hour. In `tools/world`, in this 
 - `tools/track.py` makes the real route from the report's figure and recorder data.
 - `tools/radio.py` cuts the FAA's recordings into the 60 transmissions, and `tools/voice.py` makes the voice that reads heights aloud.
 - `tools/codec.sh` compiles the texture unpacker to WebAssembly. It needs clang.
+- `tools/controls/make.py` renders the levers and their panels with a small path tracer in C, `trace.c`. `python3 tools/controls/make.py 220` does all of them in about a quarter of an hour. It needs gcc and Python with Pillow. Keep the folder under 150 KB.
 - `tools/icons.sh` draws every icon from `assets/icon.svg`.
 - `tools/screenshots.mjs` takes the pictures in the README.
 

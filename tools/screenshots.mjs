@@ -26,7 +26,7 @@ const PICTURES = {
   birds: [fly("birds"), (p) => until(p, "unable.flight.radio.strikeIn !== null && unable.flight.radio.strikeIn < 0.16"), (p) => p.evaluate("auto(false); unable.flight.c.throttle = 0.95; unable.ui.sync(unable.flight)")],
   turn: [fly("birds"), (p) => until(p, "unable.flight.since > 44 && unable.flight.radio.now")],
   bridge: [fly("birds"), (p) => until(p, "unable.flight.radio.clock > 222")],
-  marks: [fly("river", softly), (p) => until(p, "unable.flight.a.ra < 22")],
+  marks: [fly("river", softly), (p) => until(p, "unable.flight.a.ra < 6 && unable.flight.a.cas < 69")],
   flare: [fly("river", softly), (p) => until(p, "unable.flight.t > 5 && unable.flight.a.ra < 5 && unable.flight.a.cas < 65")],
   chase: [fly("birds"), (p) => until(p, "unable.flight.radio.clock > 236"), (p) => p.evaluate("unable.act('view')"), (p) => until(p, "unable.flight.radio.clock > 240", 1 / 30)],
   splash: [fly("river", softly), (p) => until(p, "unable.flight.a.touchdown"), (p) => until(p, "unable.flight.after > 3.4", 1 / 40)],
@@ -48,6 +48,8 @@ await withGame(async (open) => {
     if (only.length && !only.includes(`${size}-${name}`)) continue;
     const p = await open(...SIZES[size]);
     for (const step of PICTURES[name]) await step(p);
+    // The sink is smoothed from one drawn frame to the next, and hardly any were drawn on the way here.
+    await p.evaluate("unable.view.fpm = unable.flight.a.vs / 0.3048 * 60");
     // Buttons fade in and out on the clock on the wall.
     await new Promise((r) => setTimeout(r, 500));
     await shot(p, `${out}/${size}-${name}.jpg`, size === "mobile" ? 84 : 82);

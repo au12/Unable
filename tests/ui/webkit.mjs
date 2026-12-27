@@ -124,9 +124,11 @@ try {
       window.hidden = /none/;
       WebGL2RenderingContext.prototype.getExtension = function (n) { return hidden.test(n) ? null : real.call(this, n); };
       unable.toReady("river");
+      // It looks for its sharpness on every screen, and pictures of two sizes can't be compared.
+      unable.quality.fixed = 0.5;
       window.view = () => {
-        const { gl, canvas: { width: w, height: h } } = unable;
         unable.step(1e-4);
+        const { gl, canvas: { width: w, height: h } } = unable;
         const d = new Uint8Array(w * h * 4);
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
         return d;

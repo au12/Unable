@@ -18,7 +18,7 @@ On a two-core Linux machine without a graphics chip:
 
 | | |
 |---|---|
-| Download, first visit | 13.2 MB |
+| Download, first visit | 13.3 MB |
 | From opening the page to ready, everything local | 2.4 s |
 | Unfolding the city | 0.13 to 0.27 s |
 | One second of flight, physics and radio | under 1 ms |
