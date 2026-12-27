@@ -82,11 +82,11 @@ export class Ui {
   constructor(root: HTMLElement, h: Hooks) {
     this.root = root;
     this.h = h;
-    this.trim = new Slider({ name: "TRIM", full: "Trim", up: true, cls: "left top", onMove: (v) => h.trim(v * 2 - 1) });
+    this.trim = new Slider({ name: "TRIM", full: "Trim", up: true, middle: true, value: (v) => (Math.abs(v - 0.5) < 0.005 ? "0" : `${v > 0.5 ? "+" : "\u2212"}${Math.abs(v * 20 - 10).toFixed(1)}`), cls: "left top", onMove: (v) => h.trim(v * 2 - 1) });
     this.trim.set(0.5);
-    this.throttle = new Slider({ name: "THROT", full: "Throttle", dead: "NO THRUST", up: true, cls: "left low", onMove: (v) => h.throttle(v) });
-    this.speedbrake = new Slider({ name: "SBRK", full: "Speedbrake", up: false, cls: "right top", onMove: (v) => h.speedbrake(v) });
-    this.flaps = new Slider({ name: "FLAP", full: "Flaps", up: false, stops: 4, labels: FLAPS, cls: "right low", onMove: (i) => h.flaps(i), onStop: () => h.tick() });
+    this.throttle = new Slider({ name: "THRUST", full: "Thrust", value: (v) => String(Math.round(v * 100)), dead: "NO THRUST", up: true, cls: "left low", onMove: (v) => h.throttle(v) });
+    this.speedbrake = new Slider({ name: "SPEED BRAKE", full: "Speed brake", up: false, cls: "right top", onMove: (v) => h.speedbrake(v) });
+    this.flaps = new Slider({ name: "FLAPS", full: "Flaps", up: false, stops: 4, labels: FLAPS, cls: "right low", onMove: (i) => h.flaps(i), onStop: () => h.tick() });
     this.gear = button("key gear", "Landing gear", () => h.gear(), "GEAR");
     this.brakes = button("key brakes", "Brakes", () => h.brakes(), "BRAKES");
     // Anywhere that is not a lever steers, for people who would rather not tilt.
