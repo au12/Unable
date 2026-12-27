@@ -66,7 +66,7 @@ export interface Score {
   passed: boolean;
 }
 
-export function grade(d: Pick<Touchdown, "kt" | "fpm" | "pitch" | "roll">): Score {
+export function grade(d: Pick<Touchdown, "kt" | "fpm" | "pitch" | "roll"> & Partial<Pick<Touchdown, "gearDown">>): Score {
   const grades: Record<Item, number> = {
     speed: line(GRADES.speed, d.kt),
     sink: line(GRADES.sink, Math.max(0, d.fpm)),
@@ -75,8 +75,8 @@ export function grade(d: Pick<Touchdown, "kt" | "fpm" | "pitch" | "roll">): Scor
   };
   const worst = (Object.keys(grades) as Item[]).reduce((a, b) => (grades[b] < grades[a] ? b : a));
   // Rounded down, so nobody reads 70 without having earned it.
-  const points = Math.floor(grades[worst] + 1e-9);
-  return { grades, worst, points, rank: rankOf(points), passed: d.kt < 120 && d.fpm < 250 };
+  const points = Math.min(Math.floor(grades[worst] + 1e-9), d.gearDown ? 39 : 100);
+  return { grades, worst, points, rank: rankOf(points), passed: d.kt < 120 && d.fpm < 250 && !d.gearDown };
 }
 
 export const rankOf = (p: number): Rank => (p >= 95 ? "perfect" : p >= 70 ? "good" : p >= 40 ? "safe" : p >= 10 ? "hard" : "crash");
@@ -138,12 +138,15 @@ export function coach(s: Score, d: Touchdown, tail: Tail): string {
   const r5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
   if (s.points >= 95) return "Nothing. That was it.";
   if (s.worst === "wings") return `Wings level first. You touched ${Math.abs(d.roll).toFixed(0)} degrees ${d.roll > 0 ? "right" : "left"} wing low.`;
-  if (k >= 140 && f > 400) return "You flew into it. Start to level off at 100 feet, and be level by 20.";
+  // Forty knots too many at the bottom is where most first tries go wrong, and nothing done down there mends it.
+  if (d.gearDown) return "Wheels up for a river. They dig in and throw her on her nose.";
+  if (p50 && p50[2] > 160 && k >= 120) return `You came down at ${Math.round(p50[2])} knots. Stay at 200 feet until it is 150, then go down.`;
+  if (k >= 140 && f > 400) return "You flew into it. Start to level off at 100 feet, and be level by 15.";
   if (k >= 140) return `Too fast to stop flying. Hold it just off the water until the speed is gone: ${Math.round(k - 118)} knots to lose.`;
   if (rose > 40) return `You pulled too hard and climbed ${r5(rose)} feet. Pull less, and later.`;
   if (f > 250 && p50 && p50[2] < 136) return `You came through 50 feet with only ${Math.round(p50[2])} knots left. Keep the nose down longer and bring more speed.`;
   if (f > 250 && ran > 13) return `The speed ran out at ${r5(ran)} feet. Same thing, ${r5(ran - 8)} feet lower.`;
-  if (k >= 120 && f <= 400) return `Soft, but ${Math.ceil(k - 119)} knots fast. Hold it off a little longer.`;
+  if (k >= 120 && f <= 400) return `Soft, but ${Math.ceil(k - 120 + 0.01)} knots fast. Hold it off a little longer.`;
   if (f > 250) return "You let it drop the last few feet. Keep pulling, slowly, until it touches.";
   if (s.worst === "nose") return d.pitch > 14.5 ? `Good landing, nose ${d.pitch.toFixed(0)} up. More flap would bring it down.` : `Good landing, nose only ${d.pitch.toFixed(0)} up. Hold it off longer and it will rise.`;
   return s.worst === "speed" ? "Good. A knot or two slower is better still." : "Good. A touch softer is better still.";

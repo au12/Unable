@@ -146,6 +146,13 @@ def terrain():
 
 BRICK, STONE, GLASS, SLAB, SHED, DECK, METAL, WALL = range(8)
 
+# The faces people know by sight, by the city's building number. The dice made the Empire State Building brown brick.
+FACE = {
+    1015862: STONE, 1036156: STONE, 1076262: STONE, 1034199: STONE,  # Empire State, Chrysler, 30 Rockefeller Plaza, 500 Fifth Avenue
+    1088643: GLASS, 1087268: GLASS, 1085682: GLASS, 1026318: GLASS,  # the W 42nd Street twin without a year, Bank of America, 4 Times Square, Time Warner
+    1014387: GLASS, 1086510: GLASS, 1087239: GLASS, 1076203: BRICK,  # 1 Penn Plaza, 7 World Trade Center, 200 West Street, Worldwide Plaza
+}
+
 
 def style(year, h, area, seed, nj):
     r = seed % 100
@@ -176,7 +183,7 @@ def prisms():
             hi_all = [(base + l[1]) if l[0] is None else l[1] for l in levels]
             H = hi_all[-1] - base
             area = sum(Polygon(*p).area for p in levels[0][2])
-            st = style(years.get(bin_, 1925), H, area, seed, nj)
+            st = FACE.get(bin_, style(years.get(bin_, 1925), H, area, seed, nj))
             if PIERS.contains(shapely.Point(fx, fy)):
                 st = SHED
             for k, (lo, hi, ps) in enumerate(levels):

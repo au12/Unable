@@ -38,7 +38,9 @@ test("advice fits what went wrong", () => {
   const tail = (kts: number[], fts: number[]) => fts.map((h, i) => [i * 60, h, kts[i], 300, i * 0.5]);
   const say = (d: Touchdown, t: number[][]) => coach(grade(d), d, t);
   ok(/ran out at 30 feet/.test(say(td(118, 650), tail([150, 146, 141, 123, 119, 118], [120, 60, 45, 30, 12, 0]))), say(td(118, 650), tail([150, 146, 141, 123, 119, 118], [120, 60, 45, 30, 12, 0])));
-  ok(/flew into it/.test(say(td(165, 900), tail([170, 168, 166], [120, 60, 0]))), "too fast and hard");
+  ok(/came down at 166 knots/.test(say(td(165, 900), tail([170, 168, 166], [120, 60, 0]))), "forty knots too many at the bottom");
+  ok(/flew into it/.test(say(td(148, 900), tail([152, 150, 148], [120, 60, 0]))), "never leveled off");
+  ok(grade({ ...td(116, 180), gearDown: true }).rank === "hard" && /Wheels up/.test(coach(grade({ ...td(116, 180), gearDown: true }), { ...td(116, 180), gearDown: true }, tail([140, 116], [40, 0]))), "wheels down is no good landing");
   ok(/fast\. Hold it off/.test(say(td(126, 150), tail([150, 140, 130, 126], [60, 20, 8, 0]))), say(td(126, 150), tail([150, 140, 130, 126], [60, 20, 8, 0])));
   ok(/Wings level/.test(say(td(117, 180, 11, 9), tail([140, 120], [40, 0]))), "wing low");
   ok(/climbed 60 feet/.test(say(td(110, 900), tail([150, 140, 125, 110], [20, 80, 60, 0]))), say(td(110, 900), tail([150, 140, 125, 110], [20, 80, 60, 0])));

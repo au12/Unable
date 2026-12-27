@@ -72,11 +72,11 @@ export class FlightLaw {
       const e = -s * (c.pitch > 0 ? 25 : 15) * DEG + 1.5 * a.q * Math.min(1, qr);
       o.elev = clamp(e, -30 * DEG, 17 * DEG);
       // Trim slider: center is level-headed flight at the present speed and power, so nobody has to
-      // hold the phone tipped away. It stops following at 1.25 times the slowest speed, so it never
-      // trims into a stall. Pull and it still will.
+      // hold the phone tipped away. It stops following well above the slowest speed, at about 195 knots
+      // without flaps, so it never trims into a stall. Pull and it still will.
       {
         let lo = -6;
-        let hi = a.flapMix("aProt") * 0.62;
+        let hi = a.flapMix("aProt") * lerp(0.88, 0.62, clamp(a.flap, 0, 1));
         const cl = a.weight / (0.5 * 1.225 * Math.max(a.cas, 40) ** 2 * 122.6);
         if (a.cl(hi) > cl)
           for (let i = 0; i < 9; i++) {

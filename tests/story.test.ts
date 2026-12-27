@@ -59,6 +59,10 @@ test("a whole flight from the runway tells the story in the right order at the r
     ok(calls[id] !== undefined, `${id} never played`);
     near(log[id], CALL[id].t, 6, `${id} on the recorder's clock`);
   }
+  // And in the player's own seconds, not only on the recorder's clock. This glide is a little longer than the real one.
+  // As far as "in the Hudson" every call still comes on the second, and the rest is spread out over what is left.
+  for (const id of ["jl070", "rwy31", "notsure", "tebright", "yes", "overgwb", "turn280", "hudson"]) near(calls[id] - strike, CALL[id].t - REAL.strike, 1.5, `${id}, seconds after the birds`);
+  for (const id of ["radarlost", "eg210", "stillon"]) near(calls[id] - strike, CALL[id].t - REAL.strike, 4, `${id}, seconds after the birds`);
   for (const c of CALLS) if (c.t > REAL.splash && calls[c.id] !== undefined) ok(calls[c.id] > end, `${c.id} came before the splash`);
   console.log(`        birds at ${strike.toFixed(1)} s, water at ${end.toFixed(1)} s, ${f.a.touchdown!.kt.toFixed(0)} kt, ${f.a.touchdown!.fpm.toFixed(0)} ft/min, ${((f.inHoops / f.hoopTime) * 100).toFixed(0)}% in the hoops`);
 });
@@ -97,7 +101,40 @@ test("what the crew says is only ever on the screen while it is true, and never 
     const at = (t: string) => shown.findIndex((s) => s[0].startsWith(t));
     if (start === "runway") for (const t of ["V one", "Gear up", "Birds", "My aircraft", "Got any ideas", "Actually"]) ok(at(t) >= 0, `nobody said "${t}"`);
     ok(at("Got any") <= at("Actually"), "the answer came before the question");
-    ok(shown.length <= WORDS.length && new Set(shown.map((s) => s[0])).size === shown.length, "something was said twice");
+    ok(shown.length <= WORDS.length + 1 && new Set(shown.map((s) => s[0])).size === shown.length, "something was said twice");
+  }
+});
+
+test("down in the river after a minute, somebody has still said that it would be the river", () => {
+  // Low along the Hudson before the birds, and into the water long before the tape gets there.
+  const f: Flight = new Flight("river", load(), { call: (c) => said.push([c.id, f.a.z / FT]), cut: () => {}, word: () => {}, happen: () => {} });
+  const said: [string, number][] = [];
+  f.radio.begin(CALL.unable1.t);
+  f.a.z = 150 * FT;
+  while (!f.ending && f.t < 60) {
+    f.c.pitch = f.a.vs < -8 ? 0.2 : -0.1;
+    f.update(1 / 60);
+  }
+  ok(f.ending === "water" && f.t < 25, `ended on ${f.ending} after ${f.t.toFixed(0)} s`);
+  const h = said.find((x) => x[0] === "hudson");
+  ok(!!h && h[1] > 5, `"in the Hudson" was never said: ${said.map((x) => x[0]).join(" ")}`);
+});
+
+test("a dive after the birds does not hurry the radio", () => {
+  // Height turned into speed comes back. Taken for arriving, it once cost most of the conversation.
+  for (const seconds of [6, 12]) {
+    const { f, calls, at, end } = run("birds", (p, f) => {
+      const fly = p.fly.bind(p);
+      p.fly = (a, c, dt) => {
+        fly(a, c, dt);
+        if (f.struck && f.since < seconds) c.pitch = -0.5;
+      };
+    });
+    ok(f.ending === "water", `ended on ${f.ending}`);
+    const strike = at("strike");
+    for (const id of ["jl070", "rwy31", "rwy4", "notsure", "tebright", "yes", "overgwb", "turn280", "cantdoit", "hudson", "radarlost", "stillon"]) ok(calls[id] !== undefined, `${id} was left out after a dive of ${seconds} s`);
+    near(calls.hudson - strike, CALL.hudson.t - REAL.strike, 6, `"in the Hudson" after a dive of ${seconds} s`);
+    ok(end > calls.stillon, "the river came first");
   }
 });
 

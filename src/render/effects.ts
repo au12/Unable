@@ -274,21 +274,34 @@ export class Cracks {
         const [sx, sy] = [x + Math.cos(a) * d, y + Math.sin(a) * d];
         const len = (10 + 34 * r()) * k * s.size;
         const out = Math.atan2(sy - h * 0.5, sx - w * 0.5) + (r() - 0.5) * 0.5;
-        L.w = (2.4 + 5.5 * r()) * k * s.size;
-        L.ink(0.30, 0.28, 0.25, 0.10 + 0.07 * r());
-        L.line(sx, sy, sx + Math.cos(out) * len, sy + Math.sin(out) * len);
+        // In strokes that thin out, so it ends in nothing.
+        const wide = (3.4 + 6.5 * r()) * k * s.size;
+        const thick = 0.05 + 0.035 * r();
+        for (let j = 0; j < 5; j++) {
+          L.w = wide * (1 - j * 0.17);
+          L.ink(0.30, 0.28, 0.25, thick * (1 - j * 0.16));
+          L.line(sx + (Math.cos(out) * len * j) / 6, sy + (Math.sin(out) * len * j) / 6, sx + (Math.cos(out) * len * (j + 2.2)) / 6, sy + (Math.sin(out) * len * (j + 2.2)) / 6);
+        }
       }
+      // The arms run far, some of them right across the view. Their hearts stay out of the middle.
       const arms = 26;
       for (let i = 0; i < arms; i++) {
         let a = ((i + r() * 0.8) / arms) * 6.283;
-        const len = (18 + 100 * r() * r()) * k * s.size;
+        const len = (30 + 270 * r() * r()) * k * s.size;
         let [px, py] = [x + Math.cos(a) * 2 * k, y + Math.sin(a) * 2 * k];
-        for (let j = 1; j <= 4; j++) {
-          a += (r() - 0.5) * 0.34;
-          const [qx, qy] = [px + (Math.cos(a) * len) / 4, py + (Math.sin(a) * len) / 4];
-          L.w = (0.78 - j * 0.13) * k;
-          L.ink(0.94, 0.96, 0.98, 0.66 - j * 0.11);
+        for (let j = 1; j <= 7; j++) {
+          a += (r() - 0.5) * 0.30;
+          const [qx, qy] = [px + (Math.cos(a) * len) / 7, py + (Math.sin(a) * len) / 7];
+          L.w = (0.86 - j * 0.085) * k;
+          L.ink(0.94, 0.96, 0.98, 0.68 - j * 0.078);
           L.line(px, py, qx, qy);
+          // A few of them fork.
+          if (j === 3 && r() < 0.35) {
+            const b = a + (r() < 0.5 ? -1 : 1) * (0.4 + r() * 0.4);
+            L.w = 0.45 * k;
+            L.ink(0.94, 0.96, 0.98, 0.34);
+            L.line(qx, qy, qx + Math.cos(b) * len * 0.26, qy + Math.sin(b) * len * 0.26);
+          }
           [px, py] = [qx, qy];
         }
       }

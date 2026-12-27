@@ -2,6 +2,7 @@ import { HULL_POINTS } from "../sim/a320.ts";
 import { Airplane, newControls, type Controls, type Ground } from "../sim/airplane.ts";
 import { clamp, DEG, FT, G, KT, lerp, wrapPi } from "../sim/math.ts";
 import type { Call } from "../story/calls.ts";
+import { timeLeft } from "../story/arrival.ts";
 import { aoaFor } from "../story/pilot.ts";
 import { Cockpit, type Now } from "../story/cockpit.ts";
 import { Radio, STRIKE_LEAD } from "../story/radio.ts";
@@ -247,12 +248,7 @@ export class Flight {
     if (this.radio.strikeIn !== null && !this.struck && this.radio.strikeIn <= 0) this.strike();
     this.bird(dt);
 
-    const sink = Math.max(-a.vs, 0.3);
-    const left = energy(a) - 211; // what 125 knots at the surface is worth
-    let T = Math.max(left, 0) / 6.3;
-    T = Math.min(T, (a.z + 40) / Math.max(sink - 4, 0.6) + 4);
-    if (a.ra < 60) T = Math.min(T, Math.max(a.ra / sink, (a.cas / KT - 118) / 2.2));
-    this.toWater += (Math.max(0.2, T) - this.toWater) * Math.min(1, this.toWater > 1e6 ? 1 : dt / 0.8);
+    this.toWater += (timeLeft(a) - this.toWater) * Math.min(1, this.toWater > 1e6 ? 1 : dt / 0.8);
     m.toWater = this.toWater;
     m.bridge = Math.hypot(a.x - GWB.x, a.y - GWB.y);
     if (m.bridge < 1000 || (m.bridge < 1700 && this.side !== 0 && Math.sign(a.y - GWB.y) !== this.side)) this.passed = 0;

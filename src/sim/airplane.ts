@@ -218,6 +218,17 @@ export class Airplane {
     return lerp(liftOf(FLAPS[i], aDeg), liftOf(FLAPS[i + 1], aDeg), this.flap - i);
   }
 
+  /** Drag over weight at a calibrated speed, m/s, level, with whatever hangs out now and the left engine as it is. */
+  dragAt(v: number, flap: number) {
+    const i = Math.min(3, Math.floor(flap));
+    const f = flap - i;
+    const qS = 0.5 * 1.225 * v * v * A320.S;
+    const cl = this.weight / qS;
+    const cd = lerp(FLAPS[i].cd0, FLAPS[i + 1].cd0, f) + lerp(FLAPS[i].k, FLAPS[i + 1].k, f) * cl * cl + CD_GEAR * this.gear + CD_SPEEDBRAKE * this.sbrk + CD_WINDMILL * (+this.dead[0] + +this.dead[1]);
+    const push = this.dead[0] ? RESIDUAL * clamp((this.n1[0] - 18) / 14, 0, 1) : 0;
+    return (qS * cd - push) / this.weight;
+  }
+
   /** Lowest speed the airplane should be flown at for this flap setting, calibrated knots. */
   get vls() {
     const i = Math.min(3, Math.floor(this.flap));
@@ -433,7 +444,7 @@ export class Airplane {
         const trim = clamp(this.theta + (pt.x < -12 ? 0.1 : 0.02), 0.01, 0.35);
         const sink = Math.max(0, vD);
         // At speed the whole bottom carries. At rest only what is under water does, and the tail is letting it in.
-        const carries = lerp((pt.x < -9 ? 0.6 - 0.46 * this.flood : 0.76 - 0.2 * this.flood) * (engine ? 0.3 : 1), 1, clamp(vh / 28, 0, 1));
+        const carries = lerp((pt.x < -9 ? 0.6 - 0.6 * this.flood : 0.76 - 0.26 * this.flood) * (engine ? 0.3 : 1), 1, clamp(vh / 28, 0, 1));
         const up = pt.area * (RHO_W * G * carries * Math.min(d, 2.4) + 0.5 * RHO_W * ramp * (0.17 * vh * vh * trim + 1.7 * sink * sink) + 5200 * ramp * vD);
         // Drag grows as the hull settles in.
         const s = Math.hypot(vN, vE) || 1;
@@ -459,7 +470,7 @@ export class Airplane {
     n = F[5];
     // Brushing the river is not being in it. Skip off and the airplane flies again.
     if (wet) {
-      if (this.down) this.flood = Math.min(1, this.flood + (dt / 90) * this.leak);
+      if (this.down) this.flood = Math.min(1, this.flood + (dt / 45) * this.leak);
       this.inWater = true;
       this.dry = 0;
       this.wetFor += dt;

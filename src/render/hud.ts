@@ -27,6 +27,8 @@ export interface HudState {
   vls: number;
   /** 0 to 1: how much of the picture to show (blinks and fades). */
   on: number;
+  /** What the river was met with, for a moment after. */
+  touch: { kt: number; fpm: number; on: number } | null;
   /** How far in the levers reach, in the picture's own pixels. */
   edge: number;
 }
@@ -56,10 +58,10 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   const cx = w / 2;
   const cy = h / 2;
   const on = s.on;
-  if (on <= 0.01) return;
+  if (on <= 0.01 && !s.touch) return;
   const thin = Math.max(0.55, 0.52 * k);
   const bold = thin * 1.35;
-  const ink = (c: [number, number, number], a = 0.92) => L.ink(c[0], c[1], c[2], a * on);
+  const ink = (c: [number, number, number], a = 0.92) => L.ink(c[0], c[1], c[2], Math.min(1, a * Math.max(on, s.touch ? 0.05 : 0)));
 
   // The world-fixed part: horizon and pitch ladder, drawn where they really are.
   const cb = Math.cos(s.bank);
@@ -132,8 +134,9 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
       // Low over the water the two numbers that decide everything sit beside the path marker.
       if (s.landing && s.ra < 220) {
         // Speed, sink and height in one row. Each is green only when it would pass as it stands.
-        const fade = 0.95 * clamp((220 - s.ra) / 40, 0, 1);
-        const f = Math.round(Math.max(0, -s.fpm) / 10) * 10;
+        const fade = s.touch ? s.touch.on / Math.max(on, 0.05) : 0.95 * clamp((220 - s.ra) / 40, 0, 1);
+        const f = s.touch ? Math.round(s.touch.fpm) : Math.round(Math.max(0, -s.fpm) / 10) * 10;
+        const kt = s.touch ? s.touch.kt : s.kt;
         const mx = clamp(x, w * 0.4, w * 0.6);
         const my = y + 27 * k;
         const cell = (dx: number, v: number, name: string, c: [number, number, number]) => {
@@ -143,9 +146,9 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
           L.w = thin;
           L.text(name, mx + dx * k, my + 17 * k, 7.5 * k, 0);
         };
-        cell(-64, Math.round(s.kt), "KT", s.kt < 120 ? GREEN : WHITE);
+        cell(-64, Math.round(kt), "KT", kt < 120 ? GREEN : s.touch ? AMBER : WHITE);
         cell(0, f, "DOWN", f < 250 ? GREEN : AMBER);
-        cell(64, Math.round(s.ra), "FT", GREEN);
+        if (!s.touch) cell(64, Math.round(s.ra), "FT", GREEN);
       }
       ink(GREEN);
     }

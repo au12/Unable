@@ -325,7 +325,7 @@ export class Ui {
     for (const x of STARTS) if (x.id !== f.start) more.append(button("mid", x.name, () => this.h.pick(x.id)));
     foot.append(more);
     if (rec) {
-      const bits = [rec.best && rec.r.best && rec.r.best.points >= 40 ? "Your best yet." : rec.r.best ? `Best ${rec.r.best.points}` : "", rec.r.row > 1 ? `${rec.r.row} safe in a row` : rec.r.longest > 1 ? `Longest run ${rec.r.longest}` : "", `Try ${rec.r.tries}`];
+      const bits = [rec.best && rec.r.best && rec.r.best.points >= 40 ? "Your best yet." : rec.r.best && rec.r.best.points >= 10 ? `Best ${rec.r.best.points}` : "", rec.r.row > 1 ? `${rec.r.row} safe in a row` : rec.r.longest > 1 ? `Longest run ${rec.r.longest}` : "", `Try ${rec.r.tries}`];
       foot.append(el("p", "tally", bits.filter(Boolean).join("  \u00b7  ")));
     }
     r.append(foot);
@@ -462,7 +462,7 @@ function sideView(f: Flight): SVGSVGElement {
   path([[4, H - 16], [W - 4, H - 16]], "water");
   const last = FIXES[FIXES.length - 1].s;
   path(FIXES.filter((q) => q.s > last - span).map((q) => [X(last - q.s), Y(q.z / FT)]), "real");
-  path(f.tail.filter((q) => q[0] > end - span).map((q) => [X(end - q[0]), Y(q[1])]), "mine");
+  path(f.tail.filter((q) => q[0] > end - span && q[1] < top * 1.08).map((q) => [X(end - q[0]), Y(q[1])]), "mine");
   for (let k = f.tail.length - 1; k > 0; k--) {
     const [d, ft, kt] = f.tail[k];
     if (kt >= 120 && f.tail[k][1] > 3 && f.tail[Math.min(k + 1, f.tail.length - 1)][2] < 120) {
@@ -482,7 +482,7 @@ function sideView(f: Flight): SVGSVGElement {
     if (q) text(q[0], Math.max(11, q[1] + (q[1] > H - 46 ? -6 : up)), t, cls);
   };
   const theirs = FIXES.filter((q) => q.s > last - span).map((q) => [X(last - q.s), Y(q.z / FT)] as const);
-  const mine = f.tail.filter((q) => q[0] > end - span).map((q) => [X(end - q[0]), Y(q[1])] as const);
+  const mine = f.tail.filter((q) => q[0] > end - span && q[1] < top * 1.08).map((q) => [X(end - q[0]), Y(q[1])] as const);
   const above = (mine.find(([x]) => x > W * 0.12)?.[1] ?? 0) < (theirs.find(([x]) => x > W * 0.12)?.[1] ?? 0);
   label(theirs, "the real one", "dim", above ? 14 : -6);
   label(mine, "you", "you", above ? -6 : 14);

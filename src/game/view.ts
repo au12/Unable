@@ -76,7 +76,7 @@ export class View {
     return this.splash.washed;
   }
   private readonly rescue = FERRIES.map(() => ({ x: 0, y: 0, h: 0, on: false }));
-  private readonly hudState: HudState = { kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, landing: false, vls: 0, on: 1, edge: 0 };
+  private readonly hudState: HudState = { kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, landing: false, vls: 0, on: 1, edge: 0, touch: null };
   private fpm = 0;
 
   constructor(gl: GL, scene: Scene) {
@@ -95,7 +95,7 @@ export class View {
     this.geese = scene.mesh.load(skein());
     const r = rescue();
     this.out = { ...scene.mesh.load(r.model), first: r.first, each: r.each };
-    this.cracks = new Cracks(new Lines(gl, 480));
+    this.cracks = new Cracks(new Lines(gl, 900));
   }
 
   /** The chip finishes a program the first time it draws with it. Better while loading than at the splash. */
@@ -134,6 +134,7 @@ export class View {
     this.orbit.e = 0.13;
     this.orbit.d = 74;
     this.fpm = 0;
+    this.frozen = 0;
   }
 
   /** From behind and a little above, while flying. */
@@ -146,8 +147,12 @@ export class View {
   }
   /** The first touch of the river: drops on the glass at once, whatever comes after. */
   touched(force: number) {
-    this.glass.hit(0.16 + 0.2 * force);
+    this.glass.hit(0.34 + 0.4 * force);
+    this.frozen = 1.6;
   }
+
+  /** Seconds the numbers of the touch stay where the eyes are. */
+  private frozen = 0;
 
   /** Something hit something. */
   jolt(force: number) {
@@ -203,8 +208,11 @@ export class View {
     this.watched = 1e9;
   }
 
-  /** Draw a moment of an earlier flight from outside, with the real one beside it. */
-  replay(tape: Tape, t: number, w: number, h: number, dt: number, ghost: boolean) {
+  /**
+   * Draw a moment of an earlier flight from outside. `meet` is where and when it met the river: the real one is
+   * brought alongside, at its own speeds and heights, so that both touch at the same moment.
+   */
+  replay(tape: Tape, t: number, w: number, h: number, dt: number, meet: { t: number; x: number; y: number; track: number } | null) {
     const p = tape.at(t, this.pose);
     this.time += dt;
     // Back at the beginning: dry again.
@@ -217,11 +225,27 @@ export class View {
     this.camera(p, w / h);
     this.scene.begin(this.cam, this.time, w, h);
     this.airplane(p, 0);
-    if (ghost) {
-      const g = atTime(clamp(p.clock, 0, REAL.splash));
-      const n = atTime(clamp(p.clock + 1, 0, REAL.splash));
-      const q = { ...p, x: g.x, y: g.y, z: g.z + 1.8, psi: Math.atan2(n.x - g.x, n.y - g.y) || p.psi, theta: g.z < 40 ? 9.5 * DEG : 5 * DEG, phi: 0, flap: g.t > REAL.flaps ? 2 : 0, gear: 0 };
-      this.airplane(q, 1);
+    if (meet) {
+      const left = meet.t - t;
+      const at = clamp(REAL.splash - left, 0, REAL.splash);
+      const g = atTime(at);
+      const n = atTime(Math.max(0, at - 1.5));
+      const home = atTime(REAL.splash);
+      const before = atTime(REAL.splash - 6);
+      // Turned to the way this one was going, and 45 meters to its left, on the far side of it.
+      const real = Math.atan2(home.x - before.x, home.y - before.y);
+      const turn = meet.track * DEG - real;
+      const [s, c] = [Math.sin(turn), Math.cos(turn)];
+      const [dx, dy] = [g.x - home.x, g.y - home.y];
+      const [rs, rc] = [Math.sin(meet.track * DEG), Math.cos(meet.track * DEG)];
+      // Nobody recorded the slide. It runs out beside yours for a moment and is gone.
+      const on = clamp(-left, 0, 5);
+      const slid = 63 * on - 3.4 * on * on;
+      const seen = clamp((4 + left) / 2, 0, 1);
+      if (seen > 0) {
+        const q: Pose = { ...p, x: meet.x + dx * c + dy * s - rc * 45 + rs * slid, y: meet.y - dx * s + dy * c + rs * 45 + rc * slid, z: g.z + lerp(3, 1.6, clamp(on / 2, 0, 1)), psi: (Math.atan2(g.x - n.x, g.y - n.y) || real) + turn, theta: lerp(g.z < 40 ? 9.5 : 5, 0, clamp(on / 2, 0, 1)) * DEG, phi: 0, flap: g.t > REAL.flaps ? 2 : 0, gear: 0 };
+        this.airplane(q, 0.42 * seen);
+      }
     }
     this.scene.world(this.cam, this.time);
     this.spray.step(dt);
@@ -260,12 +284,13 @@ export class View {
     cam.update();
   }
 
+  /** `ghost`: how solid, for one that is not really there. 0 for the real thing. */
   private airplane(p: Pose, ghost: number) {
     const { cam, gl } = this;
     bodyMatrix(p.psi, p.theta, p.phi, this.m);
     if (ghost) {
       gl.enable(gl.BLEND);
-      gl.blendColor(0, 0, 0, 0.42);
+      gl.blendColor(0, 0, 0, ghost);
       gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
     }
     this.scene.mesh.draw(this.plane, this.m, p.x - cam.x, p.y - cam.y, p.z - cam.z, flapAngle(p.flap), legOut(p.gear));
@@ -336,7 +361,7 @@ export class View {
     const s = this.hudState;
     L.begin();
     const on = this.hud * (this.look === "cockpit" ? 1 : 0);
-    if (on > 0.01) {
+    if (on > 0.01 || (this.frozen > 0 && this.look === "cockpit")) {
       // Sink is what a landing is made of. Smooth it just enough to read.
       this.fpm += ((a.vs / FT) * 60 - this.fpm) * Math.min(1, dt / 0.16);
       // Standing still in a headwind reads zero, as it does on the real instrument.
@@ -366,6 +391,9 @@ export class View {
         drawHoops(L, this.cam, HOOPS, i, w, h, on * low);
         if (a.airborne && i < HOOPS.length) drawWay(L, this.cam, next, w, h, on * low, s.edge);
       }
+      this.frozen = Math.max(0, this.frozen - dt);
+      const d = a.touchdown;
+      s.touch = d?.water && this.frozen > 0 ? { kt: d.kt, fpm: d.fpm, on: Math.min(1, this.frozen * 3) } : null;
       drawHud(L, this.cam, s, w, h, this.time);
     }
     L.flush(w, h);

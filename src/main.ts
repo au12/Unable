@@ -172,7 +172,7 @@ class Game {
     const { sound, view, ui } = this;
     this.tape.clear();
     this.score = null;
-    this.said = 1e9;
+    this.said = 0;
     this.called.clear();
     this.dark = 0;
     this.breath = 0;
@@ -190,7 +190,10 @@ class Game {
           sound.play(c);
           ui.say(c);
         },
-        cut: () => sound.cut(),
+        cut: () => {
+          sound.cut();
+          ui.say(null);
+        },
         word: (w) => ui.word(w),
         happen: (what, force) => this.happen(what, force),
       },
@@ -464,7 +467,7 @@ class Game {
         this.called.add(ft);
         // The tape comes first. High up a height is left out while somebody talks. The last hundred feet are
         // flown by them, so those are said, only softer.
-        const busy = this.sound.talking;
+        const busy = this.sound.talking || f.radio.free < 1.3;
         if (ft <= 100 || !busy) this.sound.say(w, busy ? 0.42 : 1);
         break;
       }
@@ -477,7 +480,7 @@ class Game {
     const was = now - dt * f.radio.rate;
     const due = (t: number) => was < t && now >= t;
     for (const t of [145.4, 147.4, 149.5, 153, 158.7, 164.4, 170.1, 175.8, 181.5]) if (due(t)) this.sound.chime();
-    if (h > 260 && h < 1100 && f.committed && !this.sound.talking) {
+    if (h > 260 && h < 1100 && f.committed && !this.sound.talking && f.radio.free > 1.3) {
       if (due(280) || due(284)) this.sound.say("toolow");
       if (due(288)) this.sound.say("terrain");
       if (due(292)) this.sound.say("pullup");
@@ -517,10 +520,13 @@ class Game {
     if (f.start !== "river" && f.since > 1 && f.since < 9) return this.ui.coachLine("Both engines are out. Nose down, hold |200| knots");
     if (f.start !== "river" && f.since >= 9 && f.since < 20) return this.ui.coachLine("Turn |left| with the hoops, to the river");
     if (!f.committed) return this.ui.coachLine("");
-    if (ft < 25) return this.ui.coachLine("Hold it here. Keep easing back until under |120|");
-    if (ft < 130) return this.ui.coachLine("Level off. Be level by |15| feet");
-    if (ft < 340 && c.flaps < 2) return this.ui.coachLine(touch ? "Slide |FLAP| down to 2 or 3" : "Press |F| until the flaps say 2 or 3");
-    if (ft < 340 && ft > 200) return this.ui.coachLine("The real one hit hard from here. Yours must be |softer|");
+    if (f.start === "river" && f.t > 1.2 && f.t < 8 && ft > 340) return this.ui.coachLine("Keep the circle on the |river|");
+    // From here the nose comes up, and the numbers sink to where this line stands. They matter more.
+    if (ft < 25) return this.ui.coachLine(a.alpha > 0.17 ? "" : "Hold it here. Ease back until under |120|");
+    if (ft < 130) return this.ui.coachLine(a.cas / KT > 165 ? "Too fast. Hold this height until |150| knots" : "Level off. Be level by |15| feet");
+    if (ft < 340 && c.flaps < 2) return this.ui.coachLine(touch ? "Slide |FLAP| down to |3|" : "Press |F| until the flaps say |3|");
+    // Both halves, or it does harm: somebody who comes down flat and is told only to wait runs out of river.
+    if (ft < 340) return this.ui.coachLine(a.cas / KT > 152 ? "Stay up here until |150| knots" : "Now |down|, while you have the speed");
     this.ui.coachLine("");
   }
 
@@ -575,8 +581,8 @@ class Game {
     this.ui.black(false);
     this.replayT = Math.max(this.tape.start, this.tape.end - Math.min(this.flight.after, 14) - 38);
     this.view.rewind();
-    Object.assign(this.view.orbit, { a: 2.5, e: 0.1, d: 92 });
-    this.ui.showLook(true, "You, and the real one as a ghost");
+    Object.assign(this.view.orbit, { a: 2.2, e: 0.1, d: 88 });
+    this.ui.showLook(true, this.flight.a.touchdown?.water && this.flight.struck ? "You, and the real one beside you" : "Your flight");
   }
 
   private toggleLook() {
@@ -651,7 +657,8 @@ class Game {
       const end = this.wreck ? this.tape.end - f.after : this.tape.end;
       this.replayT += dt;
       if (this.replayT > end + (this.wreck ? 1.2 : 0)) this.replayT = Math.max(this.tape.start, this.tape.end - Math.min(f.after, 14) - 38);
-      view.replay(this.tape, Math.min(this.replayT, end), w, h, dt, true);
+      const d = f.a.touchdown;
+      view.replay(this.tape, Math.min(this.replayT, end), w, h, dt, d?.water && f.struck ? { t: d.t, x: d.x, y: d.y, track: d.track } : null);
     } else if (!(this.state === "results" && this.wreck)) {
       // Waiting, reading or paused: the river still moves.
       if (this.state !== "paused" && this.state !== "ready") {
@@ -670,12 +677,11 @@ class Game {
     const { flight: f, view, ui } = this;
     if (this.wreck) {
       this.dark += dt;
-      // Long enough for "you still on?", if nobody has asked yet.
-      const asked = f.radio.played.has("stillon");
-      if (this.dark > (asked && !f.radio.now ? 2.2 : 8) || (this.dark > 3.6 && !f.radio.now && f.radio.quiet > 1.2)) this.finish();
+      // Long enough for what is said then.
+      if (this.dark > 11 || (this.dark > 3.6 && !f.radio.now && f.radio.quiet > 1.2)) this.finish();
       return;
     }
-    view.hud = clamp(1 - f.after / 0.8, 0, 1);
+    view.hud = 0.35 * clamp(1 - f.after / 0.8, 0, 1);
     if (f.after > 0.6) ui.showSlide(f, this.score);
     // Stay in the seat until the river has come over the glass, then watch her slow down from outside.
     if (f.ending === "water" && (view.washed > 2.2 || f.after > 6)) view.look = "outside";

@@ -39,7 +39,7 @@ export function checkAll(g: Subject): Check[] {
   out.push({
     name: "Picture",
     state: gr.lost ? "bad" : soft ? "warn" : gr.fps < 40 ? "warn" : "good",
-    says: gr.lost ? "The graphics chip dropped the picture." : soft ? "This browser draws without the graphics chip, so it will be slow." : `${Math.round(gr.fps)} frames a second at ${gr.size}.${gr.drops ? ` Sharpness gave way ${gr.drops} times to stay smooth.` : ""}`,
+    says: gr.lost ? "The graphics chip dropped the picture." : soft ? "This device draws without its graphics chip, so it will be slow." : `${Math.round(gr.fps)} frames a second at ${gr.size}.${gr.drops ? ` Sharpness gave way ${gr.drops} times to stay smooth.` : ""}`,
     fix: gr.lost ? { label: "Start again", act: () => location.reload() } : undefined,
   });
   const w = g.world();

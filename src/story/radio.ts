@@ -96,7 +96,7 @@ const RULES: Record<string, Rule> = {
   tebright: { p: 3, chain: "offer2", lie: (m) => !m.jerseyRight },
   wannatry: { p: 3, chain: "offer2" },
   yes: { p: 3, chain: "offer2" },
-  tebcall: { p: 2, chain: "teb", skip: (m) => m.bridge > 4500 },
+  tebcall: { p: 2, chain: "teb", needs: "yes", gate: (m) => m.overBridge, skip: (m) => m.bridge > 4500 || m.returning },
   goahead: { p: 2, chain: "teb" },
   overgwb: { p: 2, chain: "teb", gate: (m) => m.overBridge },
   assist: { p: 2, chain: "teb" },
@@ -260,10 +260,23 @@ export class Radio {
     const lock = Math.max(0, SETTLED - this.clock);
     const rest = m.toWater - lock;
     const want = lock > 0 && rest > 70 ? 1 : (REAL.splash - this.clock) / Math.max(m.toWater, 0.5);
-    this.rate += (clamp(want, 0.3, 5) - this.rate) * Math.min(1, dt / 1.2);
+    // A tenth too fast or too slow is left alone. It grows as the river comes closer, and is taken up there, where
+    // there are more silences to take it from. Until then every call comes on the second it was made.
+    const off = want - 1;
+    this.rate += (clamp(1 + Math.sign(off) * Math.max(0, Math.abs(off) - 0.1), 0.3, 5) - this.rate) * Math.min(1, dt / 1.2);
     // Creep toward the splash, never past it.
     this.clock = Math.min(this.clock + dt * this.rate, REAL.splash - 0.05);
     if (this.now || this.queue.length) return;
+    // Low over the river much sooner than they were, and nobody has said so. That line comes first, and what was due
+    // before it is left out.
+    if (m.committed && (m.alt < 150 || m.toWater < 18) && !this.played.has("hudson") && this.played.has("mayday") && this.quiet > 0.3) {
+      this.i = GLIDE.indexOf(CALL.hudson) + 1;
+      this.waiting.length = 0;
+      this.held = 0;
+      this.clock = Math.max(this.clock, CALL.hudson.t);
+      this.say(CALL.hudson);
+      return;
+    }
     const w = this.waiting[0];
     if (w && this.quiet > 0.4 && RULES[w.id].gate!(m)) {
       this.waiting.shift();
@@ -297,6 +310,7 @@ export class Radio {
         continue;
       }
       if (r.needs && !this.played.has(r.needs)) {
+        if (r.chain) this.dropped.add(r.chain);
         this.i++;
         continue;
       }
@@ -374,7 +388,11 @@ export class Radio {
       if (missed) this.queue.push({ c: CALL.eg280, wait: 1.2 }, { c: CALL.eg220, wait: gapBefore("eg220") }, { c: CALL.eg220rb, wait: gapBefore("eg220rb") });
       else if (!this.played.has("stillon")) this.queue.push({ c: CALL.stillon, wait: 3.2 });
       this.queue.push({ c: CALL.tappan, wait: 13 }, { c: CALL.gwbafter, wait: gapBefore("gwbafter") });
-    } else if (this.played.has("mayday") && !this.played.has("stillon")) this.queue.push({ c: CALL.stillon, wait: 3.2 });
+    } else if (this.played.has("mayday")) {
+      // He asks. If he has asked already, what he told somebody later, not knowing either.
+      if (!this.played.has("stillon")) this.queue.push({ c: CALL.stillon, wait: 3.2 });
+      else this.queue.push({ c: CALL.uknow, wait: 3.2 }, { c: CALL.double, wait: gapBefore("double") });
+    }
   }
 
   private say(c: Call) {

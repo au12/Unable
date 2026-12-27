@@ -45,7 +45,7 @@ export class Input {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
       const a = KEYS[e.code];
       if (a) {
-        if (!e.repeat || a.startsWith("trim")) this.onAction(a);
+        if (!e.repeat || /^(trim|throttle)/.test(a)) this.onAction(a);
         e.preventDefault();
       } else if (STICK[e.code]) {
         this.keys.add(STICK[e.code]);
