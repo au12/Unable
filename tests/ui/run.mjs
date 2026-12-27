@@ -424,6 +424,8 @@ test("mouse and keys on a desktop", async () => {
 for (const [w, h, name] of [[640, 360, "smallest phone"], [932, 430, "largest phone"], [1180, 820, "tablet"]])
   test(`nothing overlaps on the ${name}`, async () => {
     const p = await open(w, h, true);
+    // The widest letters a phone is likely to have, and the same ones on every machine that tests.
+    await p.addStyleTag({ content: "body { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }" });
     await laidOut(p, "ready");
     await start(p);
     await laidOut(p, "flying");

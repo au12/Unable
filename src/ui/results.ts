@@ -104,7 +104,7 @@ function landing(r: HTMLElement, o: Outcome, s: Score, d: NonNullable<Flight["a"
   const beat = s.points >= 40 && against(d.kt, d.fpm);
   if (challenge && goal(challenge.c, challenge.medal)) notes.push(goal(challenge.c, challenge.medal));
   if (beat) notes.push(beat);
-  if (rec && s.points >= 40 && safely(rec.r) === 1) notes.push("They had one try, and no practice.");
+  if (rec && s.points >= 40 && safely(rec.r) === 1) notes.push("They had one try, no practice.");
   if (rec && rec.r.row > 1) notes.push(`${rec.r.row} safe in a row`);
   else if (rec && rec.ran > 2 && !rec.r.row) notes.push(`Your longest run: ${rec.r.longest}`);
   if (f.start === "runway") notes.push(dots(f.kept >= 0.25 && `In the hoops ${Math.round(f.kept * 100)}%`, f.bridgeFt !== null && !f.near.some((n) => n.what === "bridge") && `Over the bridge by ${tens(f.bridgeFt)}`));
@@ -143,7 +143,7 @@ function more(o: Outcome, h: After) {
   const { f, challenge, wreck } = o;
   const n = el("nav", "more");
   const word = (label: string, act: () => void, cls = "") => n.append(button(`word ${cls}`, label, act));
-  if (o.offer) word("Now fly the whole thing", () => h.from("runway"), "loud");
+  if (o.offer) word("The whole flight", () => h.from("runway"), "loud");
   else if (wreck && !challenge && f.start !== "river") word("Just the landing", () => h.from("river"), "loud");
   word("Watch it", () => h.watch());
   if (!wreck) {
