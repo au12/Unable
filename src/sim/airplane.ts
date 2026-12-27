@@ -96,6 +96,8 @@ export class Airplane {
   sbrk = 0;
   n1 = [20, 20];
   dead = [false, false];
+  /** The left engine's master switch is off: nothing turns it but the wind. */
+  cutOff = false;
 
   // Derived, refreshed every step.
   phi = 0;
@@ -123,6 +125,8 @@ export class Airplane {
   hit = 0;
   /** Pitching moment of the engines, as a coefficient. */
   cmThrust = 0;
+  /** And their yawing moment: one pushing harder than the other. */
+  cnThrust = 0;
   /** Set once the wheels have left the runway. */
   airborne = false;
   /** On the river to stay, not just brushing it. */
@@ -287,7 +291,7 @@ export class Airplane {
     // Engines. Past a thousand feet or so the real ones came back to climb power by themselves.
     const climb = lerp(1, 0.885, smooth(240, 420, this.z));
     for (let i = 0; i < 2; i++) {
-      const target = this.dead[i] ? (i === 0 ? 34 : 14) : 20 + 65 * c.throttle * climb;
+      const target = this.dead[i] ? (i === 0 ? (this.cutOff ? 15 : 34) : 14) : 20 + 65 * c.throttle * climb;
       const n = this.n1[i];
       const rate = this.dead[i] ? (n > 45 ? 26 : 7) : n < 45 ? 9 : 24;
       this.n1[i] = approach(n, target, rate * dt);
@@ -349,16 +353,19 @@ export class Airplane {
     // Thrust
     const lapse = Math.pow(atm.rho / 1.3, 0.8) * (1 - 0.0021 * Math.min(V, 160));
     let push = 0;
+    let uneven = 0;
     for (let i = 0; i < 2; i++) {
       const s = clamp((this.n1[i] - 18) / 67, 0, 1.05);
       const T = this.dead[i] ? (i === 0 ? RESIDUAL * clamp((this.n1[0] - 18) / 14, 0, 1) : 0) + A320.takeoffThrust * Math.pow(clamp((this.n1[i] - 36) / 49, 0, 1), 1.7) * lapse : A320.takeoffThrust * (0.03 + 0.97 * Math.pow(s, 1.75)) * lapse;
       fx += T;
       mm += T * A320.engZ;
       push += T;
-      n += (i === 0 ? 1 : -1) * T * A320.engY;
+      uneven += (i === 0 ? 1 : -1) * T;
     }
+    n += uneven * A320.engY;
 
     this.cmThrust = (push * A320.engZ) / (qS * A320.c);
+    this.cnThrust = (uneven * A320.engY) / (qS * A320.b);
 
     // Contact with the ground or the river.
     let low = 1e9;
@@ -460,7 +467,12 @@ export class Airplane {
       }
       this.hit = Math.max(this.hit * (1 - dt), load / this.weight);
     } else {
-      low = agl - 2.5;
+      // Too high to touch anything, but the lowest part is still the lowest part: a wingtip, in a turn.
+      low = agl - (this.gear > 0.5 ? 3.6 * R[8] : 0);
+      for (let i = 0; i < HULL_POINTS.length; i++) {
+        const pt = HULL_POINTS[i];
+        low = Math.min(low, agl - (R[6] * pt.x + R[7] * pt.y + R[8] * pt.z));
+      }
     }
     fx = F[0];
     fy = F[1];

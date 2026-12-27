@@ -287,12 +287,9 @@ export class Flight {
     if (this.cockpit.update(m, this.radio.clock, !!this.ending || !!a.touchdown, dt)) this.ev.word(this.cockpit.now);
 
     // The first officer shuts the left engine down to try starting it again.
-    if (this.struck && this.radio.clock >= REAL.leftOff && a.n1[0] > 15 && !this.ending) {
-      if (!this.mastered) {
-        this.mastered = true;
-        this.ev.happen("master", 0);
-      }
-      a.n1[0] = Math.max(15, a.n1[0] - 6 * dt);
+    if (this.struck && this.radio.clock >= REAL.leftOff && !a.cutOff && !this.ending) {
+      a.cutOff = true;
+      this.ev.happen("master", 0);
     }
 
     if (!this.ending && a.airborne) {
@@ -302,10 +299,13 @@ export class Flight {
     }
     if (!this.ending && !a.touchdown && a.ra < 400) {
       const n = this.tail.length;
-      if (!n || this.t - this.tail[n - 1][4] > 0.2) this.tail.push([this.flown, a.ra / FT, a.cas / KT, -a.vs / FT * 60, this.t]);
+      if (!n || this.t - this.tail[n - 1][4] > 0.2) {
+        // Measured from the river: a pier going by underneath is no climb.
+        this.tail.push([this.flown, (a.ra + this.ground(a.x, a.y).h) / FT, a.cas / KT, -a.vs / FT * 60, this.t]);
+        while (this.t - this.tail[0][4] > 40) this.tail.shift();
+      }
     }
   }
-  private mastered = false;
   /** Seconds since the bridge went by underneath, and which side of it we were on. */
   private passed = 1e9;
   private side = 0;

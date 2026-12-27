@@ -1,3 +1,4 @@
+import { AERO } from "./a320.ts";
 import type { Airplane, Controls } from "./airplane.ts";
 import { clamp, DEG, G, KT, lerp, smooth } from "./math.ts";
 
@@ -24,6 +25,7 @@ export class FlightLaw {
   /** Small nose-wheel correction that keeps the takeoff roll straight, radians. */
   steer = 0;
   private iq = 0;
+  private sF = 0;
   private bank = 0;
   private hold = false;
   private flareTheta = 0;
@@ -68,8 +70,10 @@ export class FlightLaw {
 
     if (c.law === "classic" || a.onGround || a.inWater) {
       // Expo keeps small tilts gentle and still leaves full travel at the end.
-      const s = c.pitch * (0.45 + 0.55 * c.pitch * c.pitch);
-      const e = -s * (c.pitch > 0 ? 25 : 15) * DEG + 1.5 * a.q * Math.min(1, qr);
+      const s = c.pitch * (0.7 + 0.3 * c.pitch * c.pitch);
+      this.sF += (s - this.sF) * Math.min(1, dt / 0.5);
+      const k = clamp(150 * KT / Math.max(a.cas, 1), 0.75, 1.25);
+      const e = -(s + 0.6 * (s - this.sF)) * k * (c.pitch > 0 ? 25 : 15) * DEG + 1.5 * a.q * Math.min(1, qr);
       o.elev = clamp(e, -30 * DEG, 17 * DEG);
       // Trim slider: center is level-headed flight at the present speed and power, so nobody has to
       // hold the phone tipped away. It stops following well above the slowest speed, at about 195 knots
@@ -104,7 +108,9 @@ export class FlightLaw {
     // Yaw: damper and turn coordination in both laws, plus the pedals.
     const rc = (G / V) * Math.sin(a.phi) * Math.cos(a.theta);
     const pedal = c.rudder;
-    o.rud = clamp(pedal - 1.3 * (a.r - rc) + 1.4 * a.beta * (Math.abs(pedal) > 0.05 ? 0 : 1) + 0.12 * o.ail, -1, 1);
+    // Rudder trim for uneven engines. Without it the left one's last push rolls her right, all the way down the river.
+    const trim = a.onGround || a.inWater ? 0 : clamp(-a.cnThrust / AERO.cndr, -0.3, 0.3);
+    o.rud = clamp(pedal + trim - 1.3 * (a.r - rc) + 1.4 * a.beta * (Math.abs(pedal) > 0.05 ? 0 : 1) + 0.12 * o.ail, -1, 1);
     if (a.onGround) {
       // Keep the takeoff roll straight without asking for pedals on a phone.
       if (!a.airborne) {

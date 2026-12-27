@@ -1,4 +1,5 @@
 import { Airplane, newControls, type Controls } from "../src/sim/airplane.ts";
+import { Flight } from "../src/game/flight.ts";
 import { clamp, DEG, FT, KT, rng } from "../src/sim/math.ts";
 import { aoaFor, Pilot } from "../src/story/pilot.ts";
 import { atDistance, atTime, REAL, STRIKE_S } from "../src/story/track.ts";
@@ -270,4 +271,39 @@ test("on the water it slows, settles and floats", () => {
   ok(a.gs < 1.5, `still moving at ${a.gs.toFixed(1)} m/s`);
   ok(Math.abs(a.theta) < 12 * DEG && Math.abs(a.phi) < 12 * DEG, "did not float level");
   ok(a.z > -1 && a.z < 4, `floats ${a.z.toFixed(1)} m high`);
+});
+
+const deaf = { call() {}, cut() {}, word() {}, happen() {} };
+
+test("the left engine stays off once its master switch is off", () => {
+  const f = new Flight("river", null, deaf);
+  for (let t = 0; t < 12; t += 1 / 60) f.update(1 / 60);
+  near(f.a.n1[0], 15, 1, "left N1 ten seconds after the switch");
+});
+
+test("the height over the river does not jump on the way through 40 meters, in a bank or out of it", () => {
+  for (const roll of [0, 30])
+    for (const gear of [0, 1]) {
+      const { a, c } = glider(150, 2);
+      a.gear = gear;
+      c.gearDown = gear > 0;
+      a.place({ x: 0, y: 0, z: 40.4, heading: 210, pitch: 4, roll, kt: 150, gamma: -4 });
+      a.step(dt, c);
+      let was = a.ra;
+      for (let t = 0; t < 1; t += dt) {
+        a.step(dt, c);
+        ok(Math.abs(a.ra - was) < 0.15, `jumped ${(a.ra - was).toFixed(1)} m at ${roll} degrees of bank`);
+        was = a.ra;
+      }
+      ok(a.z < 40, "never came through 40 meters");
+    }
+});
+
+test("one engine still pushing a little does not roll a hands-off airplane out of the river", () => {
+  const { a, c } = glider(200, 0, 1200);
+  c.law = "classic";
+  a.n1 = [34, 14];
+  for (let t = 0; t < 40; t += dt) a.step(dt, c);
+  ok(a.n1[0] > 30, "the engine was not pushing");
+  ok(Math.abs(a.phi / DEG) < 3, `rolled to ${(a.phi / DEG).toFixed(1)} degrees`);
 });
