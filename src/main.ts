@@ -104,6 +104,8 @@ class Game {
     for (const n of ["pointerup", "pointercancel"] as const)
       window.addEventListener(n, (e) => {
         this.thumbs.delete(e.pointerId);
+        // Seen enough of the slide.
+        if (n === "pointerup" && this.state === "after" && this.flight.after > 1.2 && !(e.target as Element).closest?.("button")) return this.finish();
         // Two thumbs at once never make a click, and they are how a flight starts. So the first touch of any kind wakes the page.
         if (n === "pointerup" && e.pointerType === "touch" && !this.woken && this.state === "ready" && !(e.target as Element).closest?.("button")) void this.begin();
       });
@@ -364,6 +366,7 @@ class Game {
     if (a === "go") {
       if (this.state === "ready") void this.begin();
       else if (this.state === "results") this.retry();
+      else if (this.state === "after" && this.flight.after > 1.2) this.finish();
       else if (this.state === "paused") this.pause(false);
     } else if (a === "retry" && this.state !== "ready" && this.state !== "loading") {
       if (this.state === "paused") this.ui.showPaused(false);
@@ -545,7 +548,7 @@ class Game {
     this.quality.tick(dt, this.state === "flying", f.a.ra);
     const { width: w, height: h } = this.quality.fit();
     if (this.state === "flying" || this.state === "after") {
-      if (!f.ending) input.sample(f.c, dt);
+      if (!f.ending || f.ending === "runway") input.sample(f.c, dt);
       f.update(dt);
       this.tape.add(f.t, f.radio.clock, f.a);
       this.trace();
@@ -559,8 +562,9 @@ class Game {
       if (this.state === "after") {
         const wet = f.ending === "water";
         view.hud = clamp(1 - f.after / 1.2, 0, 1);
-        if (wet && f.after > (f.a.down ? 4.2 : 9)) view.look = "outside";
-        if (f.after > (wet ? 6.5 : f.ending === "runway" ? 5 : 1.8)) this.finish();
+        // Stay in the seat until the river has come over the glass, then watch her slow down from outside.
+        if (wet && (view.washed > 2.2 || f.after > 7)) view.look = "outside";
+        if (f.after > (wet ? 20 : f.ending === "runway" ? 5 : 1.8) || (wet && f.after > 5 && f.a.gs < 7)) this.finish();
       } else view.hud = 1;
       this.sound.update(this.still());
       view.draw(f, dt, w, h);

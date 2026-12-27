@@ -5,7 +5,7 @@ import { FT, rng } from "../src/sim/math.ts";
 import { ok, test } from "./kit.ts";
 
 const BRIDGE = { x: -228, y: 3520 };
-const base = (): Moment => ({ alt: 0, climb: 0, airborne: false, toStrike: 1e9, toWater: 1e9, bridge: 1e9, committed: false, returning: false, landed: false, struck: false, splashed: false, crashed: false });
+const base = (): Moment => ({ alt: 0, climb: 0, airborne: false, toStrike: 1e9, toWater: 1e9, bridge: 1e9, overBridge: false, jerseyRight: true, newarkRight: true, committed: false, returning: false, landed: false, struck: false, splashed: false, crashed: false });
 
 /** Fly the recorder itself, optionally with time bent after the strike. */
 function fly(bend: (u: number) => number = (u) => u, glideSecs = REAL.splash - REAL.strike, stop?: (t: number) => Partial<Moment> | null) {
@@ -32,6 +32,7 @@ function fly(bend: (u: number) => number = (u) => u, glideSecs = REAL.splash - R
     m.struck = t >= strikeAt;
     m.toWater = Math.max(0, end() - t);
     m.bridge = Math.hypot(f.x - BRIDGE.x, f.y - BRIDGE.y);
+    m.overBridge = u > 232 && u < 264;
     m.committed = u > 255;
     m.splashed = t >= end();
     Object.assign(m, stop?.(t) ?? {});
@@ -123,7 +124,8 @@ test("never climbing does not cancel the birds, and ditching before them mention
 test("back at LaGuardia the crew does not refuse the runway it is landing on", () => {
   const { starts } = fly(undefined, 200, (t) => ({ returning: true, committed: false, landed: t > 320 }));
   ok(starts.unable1 === undefined && starts.hudson === undefined, "refused the runway");
-  ok(starts.stillon === undefined, "asked a parked airplane if it was still on");
+  // While it glides back in silence somebody may ask. Once it stands on the runway nobody does.
+  ok(starts.stillon === undefined || starts.stillon < 320, "asked a parked airplane if it was still on");
 });
 
 test("nothing is said over the splash that did not belong there", () => {

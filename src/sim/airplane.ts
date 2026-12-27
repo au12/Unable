@@ -129,6 +129,8 @@ export class Airplane {
   down = false;
   /** Degrees left before the wing lets go. */
   margin = 99;
+  /** The hull itself, not the wheels, has met something hard. */
+  scraped = false;
   private dry = 0;
   /** How much of the tail has filled, 0 to 1. It takes a minute and a half. */
   private flood = 0;
@@ -182,6 +184,7 @@ export class Airplane {
     this.inWater = false;
     this.down = false;
     this.dry = this.wetFor = this.flood = 0;
+    this.scraped = false;
     this.legs = 7;
     this.hit = 0;
     this.t = 0;
@@ -412,6 +415,7 @@ export class Airplane {
         const vD = v3[2];
         if (!g.water) {
           // Hull on land: stiff, high friction. The score calls this a crash anyway.
+          this.scraped = true;
           const N = Math.max(0, 9e5 * Math.min(d, 1.5) + 1.2e5 * vD);
           const s = Math.hypot(vN, vE) || 1;
           this.push(pt.x, pt.y, pt.z, (-0.45 * N * vN) / s, (-0.45 * N * vE) / s, -N);

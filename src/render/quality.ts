@@ -43,7 +43,11 @@ export class Quality {
   tick(dt: number, live: boolean, height = 1e3) {
     if (dt <= 0) return;
     this.fps += (1 / dt - this.fps) * 0.03;
-    if (!live || this.fixed) return void (this.n = this.sum = this.late = 0);
+    if (!live || this.fixed) {
+      this.n = this.sum = this.late = 0;
+      if (!live) this.near = 1;
+      return;
+    }
     // Only for a phone that has already had to give way once.
     this.near = !this.drops || height > 130 ? 1 : height < 45 ? 0.78 : 0.88;
     this.n++;

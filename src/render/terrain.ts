@@ -31,8 +31,10 @@ vec3 sea(vec2 p, vec3 body, float open) {
   float D = length(v_rel);
   vec3 V = -v_rel / D;
   float cv = max(V.z, 0.004);
-  vec4 g = texture(u_waves, p * 0.00171 + u_sea.xy * 0.02);
+  vec4 g = textureLod(u_waves, p * 0.00171 + u_sea.xy * 0.02, 3.4);
   float gust = 0.62 + 0.9 * smoothstep(0.35, 0.68, g.a);
+  // The waves are one small picture laid out over and over. Pushed about by the gusts it never shows its seams.
+  p += (g.a - 0.5) * vec2(44.0, -37.0);
   // Two long swells at odds with each other, so the pattern never lines up with itself.
   vec4 a = 0.5 * (texture(u_waves, p * 0.0137 + u_sea.xy) + texture(u_waves, mat2(0.883, 0.469, -0.469, 0.883) * p * 0.0091 + u_sea.yx * 0.7));
   vec4 b = texture(u_waves, mat2(0.94, 0.342, -0.342, 0.94) * p * 0.0461 + u_sea.zw);
@@ -53,7 +55,11 @@ vec3 sea(vec2 p, vec3 body, float open) {
   float pr = exp(-0.5 * dot(z, z) / var) / (6.2832 * var);
   float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
   float gl = 3.6 * 3.1416 * pr * Fh / (4.0 * H.z * H.z * H.z * H.z * max(cv, 0.06));
-  col += vec3(1.0, 0.76, 0.47) * (6.0 * (1.0 - exp(-gl * 0.11))) * open;
+  // From high up a wide sheet of river glitters at once. It is bright, but it has a grain, and it is not paper.
+  float high = smoothstep(120.0, 900.0, D) * smoothstep(0.02, 0.2, cv);
+  gl *= mix(1.0, 0.30 + 1.25 * smoothstep(0.30, 0.72, a.a * 0.6 + g.a * 0.4), high);
+  float cap0 = mix(6.0, 1.75, high);
+  col += vec3(1.0, 0.76, 0.47) * (cap0 * (1.0 - exp(-gl * 0.66 / cap0))) * open;
   // A few whitecaps in the gusts, only where there is room to see them.
   vec2 dw = mat2(0.75, 0.66, -0.66, 0.75) * p; // along the crests, and down the wind
   float cap = texture(u_waves, dw * vec2(0.021, 0.085) + u_sea.zw * 0.6).a * 0.6 + texture(u_waves, dw * vec2(0.11, 0.31) + u_sea.zw).a * 0.4;

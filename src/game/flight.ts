@@ -59,8 +59,10 @@ export class Flight {
   private rest = 0;
   private birds = 0;
   private touched = false;
+  /** Seconds the river has held on without letting go. */
+  private held = 0;
   private readonly g: Ground = { h: 0, water: true };
-  private readonly m: Moment = { alt: 0, climb: 0, airborne: false, toStrike: 1e9, toWater: 1e9, bridge: 1e9, committed: false, returning: false, landed: false, struck: false, splashed: false, crashed: false };
+  private readonly m: Moment = { alt: 0, climb: 0, airborne: false, toStrike: 1e9, toWater: 1e9, bridge: 1e9, overBridge: false, jerseyRight: true, newarkRight: true, committed: false, returning: false, landed: false, struck: false, splashed: false, crashed: false };
 
   constructor(start: Start, world: Pick<World, "solid" | "land"> | null, ev: FlightEvents, law: Controls["law"] = "classic", seed = 1549) {
     this.start = start;
@@ -156,6 +158,13 @@ export class Flight {
     if (a.touchdown && !was) this.first();
     else if (a.inWater && !wasWet && a.touchdown) this.ev.happen("skip", clamp(-a.vs / 5, 0, 1));
     if (a.onGround && !wasGround && a.airborne) this.ev.happen("wheels", clamp(-a.vs / 4, 0.1, 1));
+    if (!this.ending && a.touchdown?.water) {
+      // Bounce, and it flies on, with the stick still in hand. The river has the airplane once it has held
+      // it for a second, or slowed it to sixty knots.
+      this.held = a.inWater ? this.held + dt : 0;
+      if (this.held > 1 || (this.held > 0.2 && a.gs < 60 * KT)) this.end("water");
+      else if (a.scraped) this.crash();
+    }
     if (!this.ending) this.collide();
     if (this.ending === "water" && a.down && !this.touched) {
       this.touched = true;
@@ -163,20 +172,21 @@ export class Flight {
     }
   }
 
-  /** The first thing the airplane ever touches decides how this ends. */
+  /** The first touch is the one that is graded, whatever comes after it. */
   private first() {
     const { a } = this;
     const d = a.touchdown!;
-    if (d.water) {
-      this.end("water");
-      this.ev.happen("touch", clamp(d.fpm / 1500, 0.08, 1));
-    } else if (onRunway(a.x, a.y)) {
-      this.end("runway");
-      this.ev.happen("wheels", clamp(d.fpm / 900, 0.1, 1));
-    } else {
-      this.end(a.z > 14 ? "building" : "land");
-      this.ev.happen("crash", 1);
-    }
+    if (d.water) this.ev.happen("touch", clamp(d.fpm / 1500, 0.08, 1));
+    else if (onRunway(a.x, a.y)) {
+      // A hop during the takeoff is no landing.
+      if (!this.struck) a.touchdown = null;
+      else this.end("runway");
+    } else this.crash();
+  }
+
+  private crash() {
+    this.end(this.a.z > 14 ? "building" : "land");
+    this.ev.happen("crash", 1);
   }
 
   private collide() {
@@ -214,7 +224,7 @@ export class Flight {
     m.airborne = a.airborne;
     m.struck = this.struck;
     // The birds are due at the same distance from brake release, whichever way the player went.
-    m.toStrike = this.struck ? 1e9 : a.gs > 30 ? (STRIKE_S - this.flown) / a.gs : 1e9;
+    m.toStrike = !this.struck && a.airborne && !a.onGround && a.gs > 30 ? (STRIKE_S - this.flown) / a.gs : 1e9;
     if (this.radio.strikeIn !== null && !this.struck && this.radio.strikeIn <= 0) this.strike();
     this.bird(dt);
 
@@ -226,6 +236,14 @@ export class Flight {
     this.toWater += (Math.max(0.2, T) - this.toWater) * Math.min(1, this.toWater > 1e6 ? 1 : dt / 0.8);
     m.toWater = this.toWater;
     m.bridge = Math.hypot(a.x - GWB.x, a.y - GWB.y);
+    if (m.bridge < 1000 || (m.bridge < 1700 && this.side !== 0 && Math.sign(a.y - GWB.y) !== this.side)) this.passed = 0;
+    else this.passed += dt;
+    this.side = Math.sign(a.y - GWB.y);
+    m.overBridge = this.passed < 30;
+    const tb = wrapPi(Math.atan2(-9364 - a.x, 3331 - a.y) - a.track);
+    m.jerseyRight = tb > 0 && tb < 160 * DEG && Math.cos(a.track - 200 * DEG) > 0.17;
+    const nw = wrapPi(Math.atan2(-18450 - a.x, -14159 - a.y) - a.track);
+    m.newarkRight = nw > 5 * DEG && nw < 105 * DEG && Math.hypot(-18450 - a.x, -14159 - a.y) < 24_000;
 
     // Which way out is this pilot taking?
     const dl = Math.hypot(LGA.x - a.x, LGA.y - a.y);
@@ -234,7 +252,9 @@ export class Flight {
     const rx = riverX(a.y);
     const over = Math.abs(a.x - rx) < 1300;
     const along = Math.min(Math.abs(wrapPi(a.track - 208 * DEG)), Math.abs(wrapPi(a.track - 28 * DEG))) < 55 * DEG;
-    if (this.struck && !m.returning && over && along && m.alt < 1500 && a.y < 8000) this.committed = true;
+    if (this.struck && !m.returning && over && along && m.alt < 1500) this.committed = true;
+    this.offRiver = over && !m.returning ? 0 : this.offRiver + dt;
+    if (this.offRiver > 5) this.committed = false;
     m.committed = this.committed;
     m.splashed = this.ending === "water";
     m.landed = this.ending === "runway";
@@ -257,12 +277,16 @@ export class Flight {
       const f = atDistance(route.s);
       if (Math.abs(route.off) < 75 && Math.abs(a.z - f.z) < 60) this.inHoops += dt;
     }
-    if (!this.ending && a.ra < 400) {
+    if (!this.ending && !a.touchdown && a.ra < 400) {
       const n = this.tail.length;
       if (!n || this.t - this.tail[n - 1][4] > 0.2) this.tail.push([this.flown, a.ra / FT, a.cas / KT, -a.vs / FT * 60, this.t]);
     }
   }
   private mastered = false;
+  /** Seconds since the bridge went by underneath, and which side of it we were on. */
+  private passed = 1e9;
+  private side = 0;
+  private offRiver = 0;
 
   private strike() {
     this.struck = true;

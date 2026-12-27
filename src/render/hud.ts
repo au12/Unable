@@ -94,7 +94,9 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   ink(GREEN);
   bar(0, 150 * k, 26 * k, false, "");
   const mid = Math.round(s.pitch / DEG / 5) * 5;
-  for (let d = mid - 15; d <= mid + 15; d += 5) if (d && Math.abs(d) <= 60) bar(d, 62 * k, 28 * k, true, String(Math.abs(d)));
+  // Close to the water the space under the horizon belongs to the two numbers that decide the landing.
+  const low = s.airborne && s.ra < 240;
+  for (let d = mid - 15; d <= mid + 15; d += 5) if (d && Math.abs(d) <= 60 && !(low && d < 0)) bar(d, 62 * k, 28 * k, true, String(d));
 
   // Where the nose points: the gull-wing.
   if (cam.project(Math.sin(s.heading) * Math.cos(s.pitch), Math.cos(s.heading) * Math.cos(s.pitch), Math.sin(s.pitch), at)) {
@@ -127,11 +129,11 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
         const fade = clamp((220 - s.ra) / 40, 0, 1);
         ink(GREEN, 0.95 * fade);
         L.w = bold * 1.1;
-        L.text(String(Math.round(s.ra)), x + 24 * k, y + 13 * k, 17 * k, -1);
+        L.text(String(Math.round(s.ra)), x + 24 * k, y + 15 * k, 20 * k, -1);
         const f = Math.round(Math.max(0, -s.fpm) / 10) * 10;
         ink(f < 250 ? GREEN : AMBER, 0.95 * fade);
         L.w = bold;
-        L.text(String(f), x - 24 * k, y + 13 * k, 12 * k, 1);
+        L.text(String(f), x - 24 * k, y + 15 * k, 15 * k, 1);
       }
       ink(GREEN);
     }

@@ -57,8 +57,9 @@ export class View {
   private kick = 0;
   private blend = 0;
   private time = 0;
-  /** The nose has gone in. */
+  /** The nose has gone in, and seconds since. */
   private dug = false;
+  washed = 0;
   private readonly rescue = FERRIES.map(() => ({ x: 0, y: 0, h: 0, on: false }));
   private readonly hudState: HudState = { kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, vls: 0, on: 1 };
   private fpm = 0;
@@ -102,6 +103,7 @@ export class View {
     this.spray.clear();
     this.glass.clear();
     this.dug = false;
+    this.washed = 0;
     this.scene.wake.on = 0;
     this.rescue.forEach((r) => (r.on = false));
     this.orbit.a = 2.3;
@@ -252,6 +254,7 @@ export class View {
   private wet(f: Flight, dt: number) {
     const a = f.a;
     const w = this.scene.wake;
+    if (this.dug) this.washed += dt;
     if (!a.inWater) {
       w.on = Math.max(0, w.on - dt * 0.3);
       return;

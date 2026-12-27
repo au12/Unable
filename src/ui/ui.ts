@@ -228,20 +228,20 @@ export class Ui {
         el("tr", "", el("th"), el("td", "mine", "you"), el("td"), el("td", "real", "Jan 15")),
         row("speed", "Speed", `${d.kt.toFixed(0)} kt`, String(REAL_LANDING.kt)),
         row("sink", "Sink", `${Math.max(0, d.fpm).toFixed(0)} ft/min`, String(REAL_LANDING.fpm)),
-        row("nose", "Nose", `${d.pitch.toFixed(0)}\u00b0 up`, `${REAL_LANDING.pitch}`),
+        row("nose", "Nose", `${Math.abs(d.pitch).toFixed(0)}\u00b0 ${d.pitch < -0.5 ? "down" : "up"}`, `${REAL_LANDING.pitch}`),
         row("wings", "Wings", side(d.roll), "level"),
       );
       r.append(el("section", "numbers", t, el("p", "rule", s.passed ? "Under 120 knots and under 250 feet a minute." : "Your worst number is your score. GOOD takes under 120 kt and under 250 ft/min.")));
       r.append(el("section", "path", sideView(f)));
       r.append(el("p", "coach", coach(s, d, f.tail)));
-    } else if (early) r.append(el("p", "coach", "Climb away and follow the hoops. The birds come about a minute and a half after takeoff."));
+    } else if (early) r.append(el("p", "coach", "Climb away and follow the hoops. The birds come after about six miles."));
     else r.append(el("p", "coach", f.ending === "runway" ? `You touched down at ${d ? d.kt.toFixed(0) : "?"} knots, ${Math.round(f.since)} seconds after the birds.` : crashAdvice(f)));
     const foot = el("footer", "", button("again", "Again", () => this.h.retry(), el("b", "", "Again"), el("small", "", how)));
     const more = el("div", "more", button("mid", "Watch it", () => this.h.watch()), button("mid", "Look around", () => this.h.look()));
     for (const x of STARTS) if (x.id !== f.start) more.append(button("mid", x.name, () => this.h.pick(x.id)));
     foot.append(more);
     if (rec) {
-      const bits = [rec.best ? "Your best yet." : rec.r.best ? `Best ${rec.r.best.points}` : "", rec.r.row > 1 ? `${rec.r.row} safe in a row` : rec.r.longest > 1 ? `Longest run ${rec.r.longest}` : "", `Try ${rec.r.tries}`];
+      const bits = [rec.best && rec.r.best && rec.r.best.points > 0 ? "Your best yet." : rec.r.best ? `Best ${rec.r.best.points}` : "", rec.r.row > 1 ? `${rec.r.row} safe in a row` : rec.r.longest > 1 ? `Longest run ${rec.r.longest}` : "", `Try ${rec.r.tries}`];
       foot.append(el("p", "tally", bits.filter(Boolean).join("  \u00b7  ")));
     }
     r.append(foot);

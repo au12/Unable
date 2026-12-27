@@ -32,6 +32,12 @@ export interface Moment {
   toWater: number;
   /** Meters from the bridge. */
   bridge: number;
+  /** Over the bridge now, or crossed it in the last half minute. */
+  overBridge: boolean;
+  /** New Jersey is off the right wing. */
+  jerseyRight: boolean;
+  /** Newark is ahead and to the right, as the controller will say. */
+  newarkRight: boolean;
   /** Heading down the Hudson with nowhere else to land. */
   committed: boolean;
   /** Going back to LaGuardia, and high enough to get there. */
@@ -58,6 +64,10 @@ interface Rule {
   gate?: (m: Moment) => boolean;
   /** Give up instead of holding. */
   skip?: (m: Moment) => boolean;
+  /** Makes no sense unless this was heard. */
+  needs?: string;
+  /** Would be a lie now: drop it and what follows from it, even mid-conversation. */
+  lie?: (m: Moment) => boolean;
 }
 
 /** From the jetlink's first word to the strike on the real tape. The strike is locked to it. */
@@ -82,28 +92,28 @@ const RULES: Record<string, Rule> = {
   unable2: { p: 3, chain: "offer1" },
   whatneed: { p: 3, chain: "offer1" },
   rwy4: { p: 3, chain: "offer2", skip: (m) => m.returning },
-  notsure: { p: 3, chain: "offer2" },
-  tebright: { p: 3, chain: "offer2" },
+  notsure: { p: 3, chain: "offer2", lie: (m) => !m.jerseyRight },
+  tebright: { p: 3, chain: "offer2", lie: (m) => !m.jerseyRight },
   wannatry: { p: 3, chain: "offer2" },
   yes: { p: 3, chain: "offer2" },
   tebcall: { p: 2, chain: "teb", skip: (m) => m.bridge > 4500 },
   goahead: { p: 2, chain: "teb" },
-  overgwb: { p: 2, chain: "teb", gate: (m) => m.bridge < 5200 },
+  overgwb: { p: 2, chain: "teb", gate: (m) => m.overBridge },
   assist: { p: 2, chain: "teb" },
   rwy1q: { p: 2, chain: "teb" },
   rwy1ok: { p: 2, chain: "teb" },
-  turn280: { p: 3, chain: "offer2" },
+  turn280: { p: 3, chain: "offer2", lie: (m) => !m.jerseyRight },
   cantdoit: { p: 3, chain: "offer2", gate: (m) => m.committed },
-  whichrwy: { p: 3, chain: "offer2" },
+  whichrwy: { p: 3, chain: "offer2", needs: "cantdoit" },
   hudson: { p: 3, gate: (m) => m.committed },
-  sayagain: { p: 3 },
+  sayagain: { p: 3, needs: "hudson" },
   jl1268: { p: 1, chain: "jl2" },
   jl1268rb: { p: 1, chain: "jl2" },
-  radarlost: { p: 3, gate: (m) => m.alt < 480 },
+  radarlost: { p: 3, gate: (m) => m.alt < 480, lie: (m) => !m.newarkRight },
   eg210: { p: 2, chain: "eg1" },
-  ithink: { p: 2, chain: "eg1" },
+  ithink: { p: 2, chain: "eg1", needs: "hudson" },
   stillon: { p: 3 },
-  newark29: { p: 2, skip: (m) => m.toWater < 8 },
+  newark29: { p: 2, skip: (m) => m.toWater < 8, lie: (m) => !m.newarkRight },
   eg12k: { p: 1, chain: "eg2", skip: (m) => m.toWater < 6 },
   eg12krb: { p: 1, chain: "eg2" },
   egmissed: { p: 1, chain: "eg2" },
@@ -137,6 +147,9 @@ export class Radio {
   private dropped = new Set<string>();
   private queue: { c: Call; wait: number }[] = [];
   private after = -1;
+  /** A line whose moment has not come. It steps aside after a while and is said when it does. */
+  private waiting: Call[] = [];
+  private held = 0;
   private T = 0;
   private ended = false;
   private readonly out: RadioEvents;
@@ -156,6 +169,8 @@ export class Radio {
     this.dropped.clear();
     this.queue = [];
     this.after = -1;
+    this.waiting = [];
+    this.held = 0;
     this.strikeIn = null;
     this.T = 0;
     this.ended = false;
@@ -228,17 +243,42 @@ export class Radio {
     // Creep toward the splash, never past it.
     this.clock = Math.min(this.clock + dt * this.rate, REAL.splash - 0.05);
     if (this.now || this.queue.length) return;
+    const w = this.waiting[0];
+    if (w && this.quiet > 0.4 && RULES[w.id].gate!(m)) {
+      this.waiting.shift();
+      this.say(w);
+      return;
+    }
 
+    // Off the real route there can be nothing true left to say. Then somebody fills the silence, as people do.
+    if (this.quiet > 14 && this.clock > REAL.mayday + 60) {
+      const c = ["whatneed", "stillon", "jl1268", "jl1268rb", "eg12k", "eg12krb"].map((k) => CALL[k]).find((c) => !this.played.has(c.id));
+      if (c) {
+        this.say(c);
+        const j = c.id === "jl1268" ? CALL.jl1268rb : c.id === "eg12k" ? CALL.eg12krb : null;
+        if (j) this.queue.push({ c: j, wait: gapBefore(j.id) });
+        return;
+      }
+    }
     const need = this.makeRoom(m);
     while (this.i < GLIDE.length) {
       const c = GLIDE[this.i];
       const r = RULES[c.id];
       const late = this.clock - c.t;
-      if (r.chain && this.dropped.has(r.chain)) {
+      if (this.played.has(c.id) || (r.chain && this.dropped.has(r.chain))) {
         this.i++;
         continue;
       }
       if (late < 0) return;
+      if (r.lie?.(m)) {
+        if (r.chain) this.dropped.add(r.chain);
+        this.i++;
+        continue;
+      }
+      if (r.needs && !this.played.has(r.needs)) {
+        this.i++;
+        continue;
+      }
       if (r.skip?.(m) || late > PATIENCE[r.p] || (r.p < 3 && need + chainTime(r.chain, c) > m.toWater)) {
         if (r.chain && !this.midChain(r.chain)) this.dropped.add(r.chain);
         if (!r.chain || this.dropped.has(r.chain)) {
@@ -248,7 +288,14 @@ export class Radio {
       }
       if (r.gate && !r.gate(m)) {
         // Only a call that must be heard may hold the frequency. The rest give up when they are late.
-        if (r.p === 3 || late <= PATIENCE[r.p]) return;
+        this.held += dt;
+        if (r.p === 3 ? this.held < 10 : late <= PATIENCE[r.p]) return;
+        this.held = 0;
+        if (r.p === 3) {
+          this.waiting.push(c);
+          this.i++;
+          continue;
+        }
         if (r.chain) this.dropped.add(r.chain);
         this.i++;
         continue;
@@ -257,6 +304,7 @@ export class Radio {
       const gap = late > 0.6 ? Math.min(0.3, gapBefore(c.id)) : 0;
       if (this.quiet < gap) return;
       this.i++;
+      this.held = 0;
       this.say(c);
       return;
     }
