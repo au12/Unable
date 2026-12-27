@@ -34,30 +34,28 @@ final class FlyTests: XCTestCase {
 
     /// One long walk, so that the app starts only once. On GitHub's machines that alone can take half a minute.
     func testTheWholeWayThrough() {
-        picture("01-ready")
+        picture("01-home")
         // The settings first: nothing is drawn behind them, and the machine can breathe.
-        XCTAssertTrue(tap("Settings and help") { says("Flying", $0) }, "the settings don't open")
+        XCTAssertTrue(tap("Settings and help") { web.buttons["Help"].firstMatch.waitForExistence(timeout: $0) }, "the settings don't open")
         picture("02-settings")
-        XCTAssertTrue(tap("Help and support") { says("All 196 pieces", $0) }, "the world did not load whole")
+        XCTAssertTrue(tap("Help") { says("All 196 pieces", $0) }, "the world did not load whole")
         picture("03-check")
-        XCTAssertTrue(tap("Done") { web.buttons["River"].waitForExistence(timeout: $0) }, "the settings don't close")
-
-        web.buttons["River"].firstMatch.tap()
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
-        picture("04-river")
+        XCTAssertTrue(tap("Done") { web.buttons["Fly"].waitForExistence(timeout: $0) }, "the settings don't close")
+        XCTAssertTrue(tap("Challenges") { says("Skim", $0) }, "the challenges don't open")
+        picture("04-challenges")
+        XCTAssertTrue(tap("Home") { web.buttons["Runway"].waitForExistence(timeout: $0) }, "the challenges don't close")
         web.buttons["Runway"].firstMatch.tap()
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
 
-        web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).tap()
-        XCTAssertTrue(says("cleared for takeoff", 60), "one tap didn't start the flight, or there is no clearance on the radio")
+        XCTAssertTrue(tap("Fly") { says("cleared for takeoff", $0) }, "Fly didn't start the flight, or there is no clearance on the radio")
         picture("05-cleared")
-        // Throttle up, by the lever's own length.
-        let throttle = web.sliders["Throttle"].exists ? web.sliders["Throttle"] : web.otherElements["Throttle"]
-        if throttle.exists {
-            throttle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)).press(forDuration: 0.05, thenDragTo: throttle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
+        // Thrust up, by the lever's own length.
+        let thrust = web.sliders["Thrust"].exists ? web.sliders["Thrust"] : web.otherElements["Thrust"]
+        if thrust.exists {
+            thrust.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)).press(forDuration: 0.05, thenDragTo: thrust.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
         }
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 4))
-        picture("06-throttle")
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 6))
+        picture("06-rolling")
         XCTAssertTrue(tap("Pause") { web.buttons["Go on"].waitForExistence(timeout: $0) }, "it doesn't pause")
         picture("07-paused")
     }

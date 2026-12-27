@@ -211,7 +211,7 @@ h1, h2, p { margin: 0; }
 /* No room for five on a small phone. Watch it leads there as well. */
 @media (max-width: 760px) { .loud ~ .around { display: none; } }
 /* A small phone is narrow as well: everything a little closer. */
-@media (max-width: 760px) { .rows { top: 11.6rem; } .rows .row { height: 3.2rem; } .rows .row:nth-child(n + 3) { height: 2.3rem; } .results .next { font-size: 1.45rem; max-width: 53vw; } .verdict { font-size: 1.4rem; } }
+@media (max-width: 760px) { .rows { top: 11.6rem; } .rows .row { height: 3.2rem; } .rows .row:nth-child(n + 3) { height: 2.3rem; } .results .next { font-size: 1.45rem; max-width: 53vw; } .mile { max-width: 36vw; } .verdict { font-size: 1.4rem; } }
 /* While she still slides only the headline is there. */
 .results.early::before { opacity: 0; }
 .results.early > :not(h2):not(.again) { opacity: 0; pointer-events: none; transform: translateX(-1.2rem); }
