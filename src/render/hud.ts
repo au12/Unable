@@ -78,6 +78,9 @@ const at = { x: 0, y: 0 };
 const gate = { x0: 0, y0: 0, x1: 0, y1: 0, on: false };
 const inGate = (x: number, y: number, r: number) => gate.on && x > gate.x0 - r && x < gate.x1 + r && y > gate.y0 - r && y < gate.y1 + r;
 
+/** How far the picture itself is rolled. In the seat that is the bank, from outside it is nothing. */
+let cb = 1;
+let sb = 0;
 /** Everything drawn now is dimmed by this. */
 let dim = 1;
 const ink = (L: Lines, c: Color, a = 1) => L.ink(c[0], c[1], c[2], clamp(a * dim, 0, 1));
@@ -101,6 +104,8 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   const cy = h / 2;
   L.reach = 1.7 * k;
   L.layer();
+  sb = clamp(-cam.r[2] / Math.sqrt(Math.max(1e-4, 1 - cam.f[2] * cam.f[2])), -1, 1);
+  cb = cam.u[2] < 0 ? -Math.sqrt(1 - sb * sb) : Math.sqrt(1 - sb * sb);
   dim = s.on;
   // The last feet belong to three numbers. The scales leave the glass to them, and to the river.
   const low = s.landing || s.touch ? clamp((150 - s.ra) / 40, 0, 1) : 0;
@@ -135,20 +140,25 @@ function horizon(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: nu
   if (!spot(cam, s.heading, 0, w, h)) return;
   const [x0, y0] = [at.x, at.y];
   if (Math.abs(y0 - h / 2) > h * 0.4) return;
-  const cb = Math.cos(s.bank);
-  const sb = Math.sin(s.bank);
   // Clear of the two readouts, and in a steep bank of the words above and below as well.
   const room = Math.min(half - (88 - 30 * low) * k, Math.abs(sb) > 0.05 ? (118 * k) / Math.abs(sb) : 1e9);
-  pen(L, 1.6, k);
-  ink(L, GREEN, 0.92);
-  for (const d of ENDS) L.line(x0 + d * 30 * k * cb, y0 - d * 30 * k * sb, x0 + d * room * cb, y0 - d * room * sb);
-  if (s.bare || s.chase) return;
+  // It opens where the nose is, and in the last feet where the circle is: the marks stand in the gap, alone.
+  const marks = s.bare ? 0 : low;
+  const mid = marks * ((px - x0) * cb - (py - y0) * sb);
+  const gap = (30 + 50 * marks) * k;
+  pen(L, 1.6 - 0.3 * marks, k);
+  ink(L, GREEN, 0.92 - 0.22 * marks);
+  for (const d of ENDS) {
+    const from = mid + d * gap;
+    if (d * from < room) L.line(x0 + from * cb, y0 - from * sb, x0 + d * room * cb, y0 - d * room * sb);
+  }
+  if (s.bare || s.chase || scales < 0.01) return;
   const first = Math.ceil((s.heading / DEG - 24) / 10);
   for (let i = first; i < first + 5; i++) {
     if (!spot(cam, i * 10 * DEG, 0, w, h)) continue;
     const u = Math.abs((at.x - x0) * cb - (at.y - y0) * sb);
     if (u > room - 3 * k || u < 30 * k) continue;
-    ink(L, GREEN, 0.92);
+    ink(L, GREEN, 0.92 * scales);
     pen(L, 1.3, k);
     L.line(at.x, at.y, at.x - sb * 5 * k, at.y - cb * 5 * k);
     // The figures stand above the line, where the sky is, and give way to the circle and the hoop.
@@ -164,7 +174,7 @@ function horizon(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: nu
     else L.num(n, tx, ty, 8.5 * k, 0, cb, -sb, 2);
   }
   // Where the next hoop is, as far along the line as there is line.
-  if (s.to === null || scales < 0.01) return;
+  if (s.to === null) return;
   const a = Math.atan2(Math.sin(s.to - s.heading), Math.cos(s.to - s.heading));
   if (Math.abs(a) > 1.2 || !spot(cam, s.heading + a, 0, w, h)) return;
   const u = clamp((at.x - x0) * cb - (at.y - y0) * sb, -room, room);
@@ -183,8 +193,6 @@ function horizon(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: nu
 
 /** Every five degrees, only the few around the nose: solid above the horizon, broken below, tips toward it. */
 function ladder(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: number, a: number) {
-  const cb = Math.cos(s.bank);
-  const sb = Math.sin(s.bank);
   const mid = Math.round(s.pitch / DEG / 5) * 5;
   for (let d = mid - 15; d <= mid + 10; d += 5) {
     if (!d || Math.abs(d) > 60 || !spot(cam, s.heading, d * DEG, w, h)) continue;
@@ -220,24 +228,24 @@ function nose(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: numbe
   if (near < 0.02 || !spot(cam, s.heading, 8 * DEG, w, h)) return;
   const x0 = at.x;
   const y0 = at.y;
-  if (!spot(cam, s.heading, 15.5 * DEG, w, h)) return;
+  if (y0 < h / 2 - 118 * k || !spot(cam, s.heading, 15.5 * DEG, w, h)) return;
   const x1 = at.x;
   const y1 = Math.max(at.y, h / 2 - 133 * k);
   pen(L, 1.5, k);
   ink(L, GREEN, 0.8 * near);
-  const cb = Math.cos(s.bank) * k;
-  const sb = Math.sin(s.bank) * k;
+  const ck = cb * k;
+  const sk = sb * k;
   for (const d of ENDS) {
-    L.line(x0 + d * 35 * cb, y0 - d * 35 * sb, x1 + d * 35 * cb, y1 - d * 35 * sb);
-    L.line(x0 + d * 35 * cb, y0 - d * 35 * sb, x0 + d * 29 * cb, y0 - d * 29 * sb);
-    L.line(x1 + d * 35 * cb, y1 - d * 35 * sb, x1 + d * 29 * cb, y1 - d * 29 * sb);
+    L.line(x0 + d * 35 * ck, y0 - d * 35 * sk, x1 + d * 35 * ck, y1 - d * 35 * sk);
+    L.line(x0 + d * 35 * ck, y0 - d * 35 * sk, x0 + d * 29 * ck, y0 - d * 29 * sk);
+    L.line(x1 + d * 35 * ck, y1 - d * 35 * sk, x1 + d * 29 * ck, y1 - d * 29 * sk);
   }
 }
 
 /** The circle everything turns around, and in the last 150 feet the marks to lay it between. */
 function circle(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: number, x: number, y: number, aside: number, time: number) {
-  const cb = Math.cos(s.bank) * k;
-  const sb = Math.sin(s.bank) * k;
+  const ck = cb * k;
+  const sk = sb * k;
   const stall = s.margin < 2.5 && s.ra > 8;
   const marks = s.landing && !s.bare ? clamp((170 - s.ra) / 20, 0, 1) : 0;
   let c = GREEN;
@@ -250,10 +258,10 @@ function circle(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: num
       pen(L, 2.2, k);
       ink(L, GREEN, 0.95 * line);
       for (const d of ENDS) {
-        const ex = mx + d * 72 * cb;
-        const ey = my - d * 72 * sb;
-        L.line(mx + d * 20 * cb, my - d * 20 * sb, ex, ey);
-        L.line(ex, ey, ex - sb * 6, ey - cb * 6);
+        const ex = mx + d * 72 * ck;
+        const ey = my - d * 72 * sk;
+        L.line(mx + d * 20 * ck, my - d * 20 * sk, ex, ey);
+        L.line(ex, ey, ex - sk * 6, ey - ck * 6);
       }
     }
     if (spot(cam, s.track, -slope(s.want, s.gsKt) * DEG, w, h)) {
@@ -261,7 +269,7 @@ function circle(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: num
       const my = at.y;
       pen(L, 3.2, k);
       ink(L, WHITE, marks);
-      for (const d of ENDS) L.line(mx + d * 28 * cb, my - d * 28 * sb, mx + d * 44 * cb, my - d * 44 * sb);
+      for (const d of ENDS) L.line(mx + d * 28 * ck, my - d * 28 * sk, mx + d * 44 * ck, my - d * 44 * sk);
     }
   }
   if (stall) c = s.margin < 0.8 ? RED : AMBER;
