@@ -53,6 +53,10 @@ export class Program {
   use() {
     this.gl.useProgram(this.id);
   }
+  drop() {
+    this.gl.useProgram(null);
+    this.gl.deleteProgram(this.id);
+  }
 }
 
 export interface Attr {

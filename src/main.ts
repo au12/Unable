@@ -143,6 +143,8 @@ class Game {
     this.view = new View(gl, this.scene);
     await Promise.all([l.pictures, sound]);
     this.scene.tilesDone();
+    const e = gl.getError();
+    if (e) record.warn("graphics", `error ${e} while loading, with ${format} pictures`);
     this.view.warm();
     if (host.native) {
       this.woken = true;
@@ -199,6 +201,8 @@ class Game {
   }
 
   private toReady(start: Start) {
+    // Left while she was still sliding: that one counts too.
+    this.count();
     this.settings.start = start;
     writeSettings(this.settings);
     this.fresh(start);

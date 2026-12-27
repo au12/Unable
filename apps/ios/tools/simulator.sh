@@ -19,8 +19,15 @@ for n in 1 2; do
   xcrun xcresulttool export attachments --path "$out/fly-$n.xcresult" --output-path "$out/fly-$n" > /dev/null 2>&1
   if [ -f "$out/fly-$n/manifest.json" ]; then
     jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$out/fly-$n/manifest.json" |
-      while IFS=$'\t' read -r file words; do mv "$out/fly-$n/$file" "$out/fly-$n/${words%%_*}.png" 2>/dev/null; done
+      while IFS=$'\t' read -r file words; do
+        # Xcode names its own pictures after what went wrong, quotes and all.
+        name=$(printf '%s' "${words%%_*}" | tr -c 'A-Za-z0-9 .-' '-' | cut -c1-60)
+        mv "$out/fly-$n/$file" "$out/fly-$n/$name.${file##*.}" 2>/dev/null
+      done
   fi
+  # What the app wrote down by itself, and what the system said about it and its page.
+  box=$(xcrun simctl get_app_container "$phone" com.au12.unable data 2>/dev/null) && cp "$box/Library/Application Support/record/trace.log" "$out/fly-$n/trace.txt" 2>/dev/null
+  xcrun simctl spawn "$phone" log show --style compact --last 12m --predicate 'process == "Unable" OR process BEGINSWITH "com.apple.WebKit"' 2>/dev/null | grep -vE "CFNetwork|boringssl|BackBoard|RunningBoard" | tail -1500 > "$out/fly-$n/system.txt"
   [ "$ok" = 0 ] && break
   [ "$n" = 1 ] && { echo "== once more"; xcrun simctl shutdown all || true; }
 done

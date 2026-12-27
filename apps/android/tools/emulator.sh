@@ -10,6 +10,8 @@ mkdir -p "$OUT"
 # An emulator can go down half-way, and adb then waits for it for ever.
 dev() { timeout "${T:-90}" adb "$@"; }
 dev shell settings put global hide_error_dialogs 1
+# The system tells people once how to leave the full screen. It lies over the game and takes the first Back.
+dev shell settings put secure immersive_mode_confirmations confirmed
 (cd apps/android && gradle --no-daemon -q :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease) || exit 1
 T=300 dev install -r apps/android/app/build/outputs/apk/debug/app-debug.apk && T=300 dev install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 dev shell am force-stop com.google.android.apps.nexuslauncher

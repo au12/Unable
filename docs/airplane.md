@@ -16,7 +16,7 @@ An A320 with no engines is a 75-ton glider, and this one is flown by the numbers
 
 `npm test` holds all of this, so a change that breaks it does not get in.
 
-Also modeled: thrust and fuel burn on the climb, the left engine that kept grinding after the strike and was shut down for a restart, flaps and slats moving at their own speed, gear, speedbrake, ground effect, the wind that day, wheels and brakes, the hull meeting water at eleven points, sliding, settling and floating.
+Also modeled: takeoff and climb thrust, the left engine that kept grinding after the strike and was shut down for a restart, flaps and slats moving at their own speed, gear, speedbrake, ground effect, the wind that day, wheels and brakes, the hull, engines and wings meeting the water at twelve points, sliding, settling and floating.
 
 ## Two sets of controls
 

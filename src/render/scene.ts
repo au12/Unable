@@ -3,7 +3,7 @@ import { bridgeChunk } from "../world/bridge.ts";
 import { BuildingsView, tileMap } from "./buildings.ts";
 import type { Camera } from "./camera.ts";
 import { SUN } from "./common.ts";
-import type { GL } from "./gl.ts";
+import { Program, type GL } from "./gl.ts";
 import { MeshView } from "./mesh.ts";
 import { RunwayView } from "./runway.ts";
 import { SkyView } from "./sky.ts";
@@ -12,9 +12,62 @@ import { TerrainView, type Wake } from "./terrain.ts";
 const BC1 = 0x8c4c; // sRGB flavors, so the chip blends light and not numbers
 const ETC2 = 0x9275;
 
+/** Two four-by-four blocks of plain red, to see whether a chip can read what it says it can. */
+const RED = { [BC1]: [0, 0xf8, 0, 0xf8, 0, 0, 0, 0], [ETC2]: [0xf8, 0, 0, 2, 0, 0, 0, 0] };
+
+/** Upload a red picture in every size, draw it, and look. Android's own emulator offers ETC2 and then shows black. */
+function reads(gl: GL, format: typeof BC1 | typeof ETC2): boolean {
+  while (gl.getError());
+  const t = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 4, format, 8, 8, 2);
+  for (let i = 0, w = 8; i < 4; i++, w >>= 1) {
+    const n = Math.max(1, w >> 2) ** 2;
+    gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, i, 0, 0, 1, w, w, 1, format, new Uint8Array(Array.from({ length: n }, () => RED[format]).flat()));
+  }
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
+  let red = !gl.getError();
+  if (red) {
+    const p = new Program(
+      gl,
+      "void main() { gl_Position = vec4(float(gl_VertexID & 1) * 4.0 - 1.0, float(gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }",
+      "precision highp float; precision mediump sampler2DArray; uniform sampler2DArray u_t; out vec4 c; void main() { c = textureLod(u_t, vec3(0.5, 0.5, 1.0), floor(gl_FragCoord.x) * 2.0); }",
+      "probe",
+    );
+    const f = gl.createFramebuffer();
+    const r = gl.createRenderbuffer();
+    const v = gl.createVertexArray();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, r);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 2, 1);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, r);
+    gl.viewport(0, 0, 2, 1);
+    gl.disable(gl.DEPTH_TEST);
+    p.use();
+    gl.uniform1i(p.u.u_t, 0);
+    gl.bindVertexArray(v);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const px = new Uint8Array(8);
+    gl.readPixels(0, 0, 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    red = px[0] > 200 && px[1] < 40 && px[2] < 40 && px[4] > 200 && px[5] < 40;
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(f);
+    gl.deleteRenderbuffer(r);
+    gl.deleteVertexArray(v);
+    p.drop();
+  }
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+  gl.deleteTexture(t);
+  while (gl.getError());
+  return red;
+}
+
+/** How the ground is kept on the chip: compressed if it can, plain and half as sharp if it can't. */
 export function pickFormat(gl: GL): Format {
-  if (gl.getExtension("WEBGL_compressed_texture_s3tc_srgb")) return "bc1";
-  if (gl.getExtension("WEBGL_compressed_texture_etc")) return "etc2";
+  if (gl.getExtension("WEBGL_compressed_texture_s3tc_srgb") && reads(gl, BC1)) return "bc1";
+  if (gl.getExtension("WEBGL_compressed_texture_etc") && reads(gl, ETC2)) return "etc2";
   return "rgba";
 }
 
