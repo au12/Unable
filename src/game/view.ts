@@ -88,10 +88,8 @@ export class View {
   private wasVs = 0;
   /** Where the camera outside thinks she is going. It follows a moment later. Null until it has seen her. */
   private follow: number | null = null;
-  private climb = 0;
   /** Which way she flies, not which way she points. */
   private track = 0;
-  private gamma = 0;
   /** The eye in the last frame, and where a move of it began. */
   private readonly eye: Eye = { a: 0, r: 0, z: 0, yaw: 0, pitch: 0, bank: 0, fov: 0.7, shift: 0 };
   private readonly from: Eye = { ...this.eye };
@@ -197,7 +195,7 @@ export class View {
     this.follow = null;
     this.idle = -1;
     this.moves = 0;
-    if (on) Object.assign(this.orbit, { a: Math.PI, e: 0.13, d: 58 });
+    if (on) Object.assign(this.orbit, { a: Math.PI, e: 0.137, d: 80 });
     else Object.assign(this.orbit, { a: 2.3, e: 0.13, d: 74 });
   }
   /** From wherever the camera is now to wherever it belongs next, in one move. */
@@ -320,7 +318,6 @@ export class View {
     this.low = f.struck && f.committed ? clamp((170 - f.a.ra / FT) / 60, 0, 1) : 0;
     const fast = a.gs > 25 && !a.inWater;
     this.track = fast ? a.track : a.psi;
-    this.gamma = fast ? a.gamma : 0;
     if (this.hard && a.inWater) {
       // Torn open behind, she takes on water: tail first, one wing low.
       const k = smooth(1.5, 20, f.after);
@@ -484,24 +481,22 @@ export class View {
       }
       // Flying from here it goes where she goes, not where she points. Otherwise it stays with her nose.
       const to = this.chasing ? this.track : p.psi;
-      if (this.follow === null) {
-        this.follow = to;
-        this.climb = this.gamma;
-      }
+      if (this.follow === null) this.follow = to;
       const quick = 1 - Math.exp(-dt * (this.chasing ? 3.2 : 2.4));
       this.follow += wrapPi(to - this.follow) * quick;
-      this.climb += (this.gamma - this.climb) * quick;
       this.sideNow += (this.side - this.sideNow) * (1 - Math.exp(-dt * 5));
       const h = this.follow + o.a;
-      const e = this.chasing ? o.e - this.climb * 0.8 : o.e;
+      const e = o.e;
       // It feels a hit too, but it is a long way off.
       const j = this.kick * 0.05;
       cam.x = p.x + Math.sin(h) * Math.cos(e) * o.d;
       cam.y = p.y + Math.cos(h) * Math.cos(e) * o.d;
-      cam.z = Math.max(1.6, p.z + 1 + Math.sin(e) * o.d) + Math.sin(this.time * 59) * j;
-      // In the chase she sits low in the picture, so that the river ahead and the circle are clear of her.
-      const on = this.chasing ? 90 * Math.max(0, -Math.cos(o.a)) : 0;
-      cam.lookAt(p.x + Math.sin(this.follow) * on, p.y + Math.cos(this.follow) * on, p.z + 2 + (on ? Math.tan(this.climb) * on + 5 : 0) + Math.sin(this.time * 47 + 1) * j);
+      cam.z = Math.max(1.6, p.z + (this.chasing ? 0 : 1) + Math.sin(e) * o.d) + Math.sin(this.time * 59) * j;
+      if (this.chasing) {
+        // The camera keeps still in pitch. The river ahead and the circle lie above her, the numbers below.
+        const down = Math.atan2(cam.z - p.z, Math.cos(e) * o.d);
+        cam.aim(h + Math.PI, 2.7 * DEG - down, 0);
+      } else cam.lookAt(p.x, p.y, p.z + 2 + Math.sin(this.time * 47 + 1) * j);
       cam.shift = this.sideNow * 2;
     }
     // Where that is, seen from her.
