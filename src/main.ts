@@ -496,6 +496,8 @@ class Game {
     subject: this.subject(),
     changed: () => this.settingsChanged(),
     closed: () => {
+      // What was changed in there shows on the pause screen, too.
+      if (this.state === "paused") this.ui.showPaused(true, this.input.way === "tilt" ? this.settings.tilt : null);
       if (this.state === "ready") this.toReady(this.settings.start);
     },
     stick: () => {
@@ -693,6 +695,8 @@ class Game {
     who.way = this.input.way;
     who.tookOff = settings.tookOff;
     this.ui.coach(this.flight.t < 3 && this.challenge ? this.rule() : hints.say(this.flight, who));
+    // One of them at a time says where to turn.
+    this.view.sided = this.ui.sided;
     if (!hints.tookOff || settings.tookOff) return;
     settings.tookOff = true;
     writeSettings(settings);
@@ -801,7 +805,9 @@ class Game {
       view.draw(f, 0, w, h);
       const blob = await made;
       if (!blob) return;
-      await host.sharePicture(`unable-${(own ? x.c.id : head).toLowerCase()}-${own ? amount(f.value ?? 0) : (s?.points ?? 0)}.jpg`, blob, `${head} ${value} ${own ? "in Unable" : "on the Hudson"}. Your turn. https://au12.github.io/Unable/`);
+      const kept = await host.sharePicture(`unable-${(own ? x.c.id : head).toLowerCase()}-${own ? amount(f.value ?? 0) : (s?.points ?? 0)}.jpg`, blob, `${head} ${value} ${own ? "in Unable" : "on the Hudson"}. Your turn. https://au12.github.io/Unable/`);
+      // Where nothing opens somebody has to say that it worked.
+      if (kept && !host.native && !("canShare" in navigator && coarse())) this.ui.toast("Picture saved");
     } catch (e) {
       record.warn("share", String(e));
     } finally {
@@ -809,21 +815,36 @@ class Game {
     }
   }
 
+  /** Where the replay begins: with the real one in sight, or half a minute before the end. */
+  private opening() {
+    const { flight: f, tape } = this;
+    const d = f.a.touchdown;
+    return Math.max(tape.start, d?.water && f.struck ? d.t - 14 : tape.end - Math.min(f.after, 14) - 38);
+  }
   private watch() {
     if (this.state !== "results") return;
     this.state = "watch";
     host.flying(true);
     this.ui.black(false);
-    this.replayT = Math.max(this.tape.start, this.tape.end - Math.min(this.flight.after, 14) - 38);
+    this.replayT = this.opening();
+    this.keep();
     this.view.rewind();
     this.view.side = 0;
     Object.assign(this.view.orbit, { a: 2.2, e: 0.1, d: 88 });
     this.ui.showLook(true, this.flight.a.touchdown?.water && this.flight.struck ? "You, and the real one beside you" : "Your flight");
   }
 
+  /** Where the camera stood beside the numbers, for when they come back. */
+  private readonly kept = { a: 0, e: 0, d: 0 };
+  private keep() {
+    const { a, e, d } = this.view.orbit;
+    Object.assign(this.kept, { a, e, d });
+  }
+
   private toggleLook() {
     if (this.state === "results") {
       if (this.wreck) return;
+      this.keep();
       this.view.side = 0;
       this.state = "look";
       host.flying(true);
@@ -832,6 +853,7 @@ class Game {
       this.state = "results";
       host.flying(false);
       this.view.look = "outside";
+      Object.assign(this.view.orbit, this.kept);
       this.view.side = BESIDE.side;
       if (this.wreck) this.ui.black(true);
       this.ui.backToResults();
@@ -912,7 +934,7 @@ class Game {
     } else if (this.state === "watch") {
       const end = this.wreck ? this.tape.end - f.after : this.tape.end;
       this.replayT += dt;
-      if (this.replayT > end + (this.wreck ? 1.2 : 0)) this.replayT = Math.max(this.tape.start, this.tape.end - Math.min(f.after, 14) - 38);
+      if (this.replayT > end + (this.wreck ? 1.2 : 0)) this.replayT = this.opening();
       const d = f.a.touchdown;
       view.replay(this.tape, Math.min(this.replayT, end), w, h, dt, d?.water && f.struck ? { t: d.t, x: d.x, y: d.y, track: d.track } : null);
     } else if (!(this.state === "results" && this.wreck)) {

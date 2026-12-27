@@ -141,8 +141,10 @@ function flying(cx: SettingsContext) {
   const dot = el("i", "at");
   const says = el("b");
   const more = el("small");
+  const middle = button("mid", "Make this the middle", () => (cx.center(), toast("Centered")));
   const live = () => {
     const q = cx.stick();
+    middle.classList.toggle("off", q.way !== "tilt");
     dot.style.transform = `translate(${q.x * 100}%, ${q.y * 100}%)`;
     const m = cx.subject.motion();
     const deaf = q.way === "tilt" && !m.heard;
@@ -155,7 +157,7 @@ function flying(cx: SettingsContext) {
   return [
     group(
       "Steering",
-      el("div", "row flat try", el("div", "stickbox", dot), el("span", "words", says, more), button("mid", "Make this the middle", () => (cx.center(), toast("Centered")))),
+      el("div", "row flat try", el("div", "stickbox", dot), el("span", "words", says, more), middle),
       pick("Steer with", "", s.steer, [["auto", "Auto"], ["tilt", "Tilt"], ["touch", "Thumb"], ["mouse", "Mouse"], ["keys", "Keys"]], (v) => ((s.steer = v), cx.changed(), again())),
       pick("Tilt", "How far for full stick: 36, 26 or 18 degrees", s.tilt, TILTS, (v) => ((s.tilt = v), cx.changed())),
       el("p", "hint", "Every flight starts from however you hold the phone at that moment. There is nothing to set up."),

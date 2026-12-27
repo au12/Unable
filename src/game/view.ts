@@ -105,6 +105,8 @@ export class View {
   private sideNow = 0;
   /** Neither numbers nor marks, for the challenge of that name. */
   bare = false;
+  /** STUB:kenji. The words name a side, so the arrow at the edge keeps quiet. */
+  sided = false;
   private time = 0;
   /** Seconds since the river came over the nose. */
   get washed() {

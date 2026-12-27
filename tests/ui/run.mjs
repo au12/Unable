@@ -153,7 +153,7 @@ test("a whole flight by thumb", async () => {
   ok((await p.evaluate("unable.flight.a.gs")) > 8, "it doesn't roll");
   await shot(p, "02-rolling");
   await p.evaluate(auto);
-  await p.evaluate("auto(true, (q) => { q.landFlaps = 4; q.level = 12; })");
+  await p.evaluate("auto(true, (q) => { q.hold = true; q.landFlaps = 4; q.level = 12; })");
   await skip(p, "unable.flight.a.z > 60");
   await shot(p, "03-climbing");
   await skip(p, "unable.flight.struck");
@@ -189,7 +189,7 @@ test("a thumb already resting on the glass is in nobody's way", async () => {
   /** One finger down and staying, and another that taps. */
   const beside = async (x, y) => {
     const c = await p.context().newCDPSession(p);
-    const one = { id: 0, x: width * 0.3, y: height * 0.85 };
+    const one = { id: 0, x: width * 0.3, y: height * 0.45 };
     await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one] });
     const two = { id: 1, x, y };
     await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one, two] });

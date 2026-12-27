@@ -435,6 +435,7 @@ export class Ui {
       show(this.tip, !!s.text);
       this.tip.classList.toggle("urgent", !!s.urgent);
       was.text = s.text;
+      this.sided = /\|(left|right)\|/i.test(s.text);
     }
     const lever = s.text ? s.lever : undefined;
     const notch = lever ? s.notch : undefined;
@@ -451,6 +452,15 @@ export class Ui {
     else if (Math.abs(fill - this.filled) < 0.004) return;
     if (fill >= 0) this.tipFill.style.transform = `scaleX(${fill.toFixed(3)})`;
     this.filled = fill;
+  }
+
+  /** The line names a side. */
+  sided = false;
+  toast(s: string) {
+    const t = el("div", "toast", s);
+    t.setAttribute("role", "status");
+    this.root.append(t);
+    setTimeout(() => t.remove(), 1800);
   }
 
   /** What a challenge has counted so far, and the next medal. */
