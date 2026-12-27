@@ -1,21 +1,21 @@
 import { clamp } from "../sim/math.ts";
 
 /** Feet to wait at, knots to stop waiting, and feet from which the marks are there. */
-export const LEVEL = 10;
-export const LET_GO = 122;
+export const LEVEL = 13;
+export const LET_GO = 123;
 export const CUE_FROM = 150;
 
 /**
  * How fast to come down at this height and speed, feet a minute: where the two marks go in the last 150 feet.
  *
- * Down now, level at ten feet, wait there until the speed is gone, then let go. Height alone doesn't do it: the rule
- * that is right from 135 knots meets the river ten knots too fast from 150. It asks for a little climb from somebody
- * who is under ten feet too early. A robot that obeys it passes from 140 to 170 knots, and never from 135: it shows
- * the way, it doesn't bring the speed back.
+ * Down now, level at thirteen feet, wait there until the speed is gone, then let go. Height alone doesn't do it: the
+ * rule that is right from 135 knots meets the river ten knots too fast from 150. It asks for a little climb from
+ * somebody who is that low too early. It shows the way. It doesn't bring lost speed back.
  */
 export function want(ft: number, kt: number): number {
-  const hold = clamp(8 * (ft - LEVEL), -60, 900);
-  const land = clamp(8 * ft, 120, 900);
+  const up = ft - LEVEL;
+  const hold = clamp(up < 20 ? 14 * up : 120 + 8 * up, -120, 900);
+  const land = clamp(14 * ft, 150, 900);
   return land + (hold - land) * clamp((kt - LET_GO + 1) / 2, 0, 1);
 }
 
