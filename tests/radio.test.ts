@@ -128,6 +128,14 @@ test("back at LaGuardia the crew does not refuse the runway it is landing on", (
   ok(starts.stillon === undefined || starts.stillon < 320, "asked a parked airplane if it was still on");
 });
 
+test("turning back in the middle of an offer takes the refusal back", () => {
+  // The runway was offered to an airplane still flying away. Now it points at LaGuardia, and nobody refuses it, or wants Teterboro.
+  for (const [from, silent] of [[CALL.rwy31.t + 1, "unable2"], [CALL.wannatry.t + 0.3, "yes"]] as const) {
+    const { starts } = fly(undefined, 212, (t) => (t > from ? { returning: true, committed: false } : null));
+    ok(starts[silent] === undefined, `${silent} was said to the runway ahead`);
+  }
+});
+
 test("nothing is said over the splash that did not belong there", () => {
   for (const secs of [120, 180, 212, 260]) {
     const { starts, end } = fly(undefined, secs);

@@ -291,7 +291,7 @@ function how(cx: SettingsContext) {
     cx,
     "How to fly it",
     () => main(cx),
-    step("Takeoff", `Flaps down one or two notches, throttle all the way up, brakes off. At 140 knots ${touch ? "pull the top of the phone toward you" : "pull back"} until the nose is about 12 degrees up. Gear up. Follow the hoops.`),
+    step("Takeoff", `Flaps down one or two notches, throttle all the way up, brakes off. At 140 knots ${touch ? "pull the top of the phone toward you" : "pull back"} until the nose is 10 to 12 degrees up. Gear up. Follow the hoops. Flaps to 1 at 165 knots, and up past 200.`),
     step("The birds", "They come after about six miles, wherever you are. Both engines quit. Lower the nose at once: speed is the only thing you have now. About 200 knots is right with no flaps."),
     step("The glide", "Turn left with the hoops, over the George Washington Bridge and down the river. Trade height for distance, never speed for height."),
     step("The last hundred feet", "The hoops end here, because the real one hit hard. Flaps 3 at about 300 feet. Stay up there until 150 knots, and then go down at once: most first tries end because they are too fast. Start to level off at 100 feet and be level by 15. Then hold it there: keep easing back while the speed runs down, and let it touch when it can no longer fly, nose about 13 degrees up. Wheels up."),

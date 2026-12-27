@@ -16,8 +16,10 @@ export class Quality {
   fps = 60;
   /** Five seconds a line while flying: frames a second, share of late frames, sharpness. For the report. */
   readonly history: { fps: number; late: number; scale: number }[] = [];
-  /** Asked when fewer pixels did not help: is there anything else to leave out? */
-  thinner: () => boolean = () => false;
+  /** When fewer pixels did not help: leave something else out, or put it back. False if there is nothing more to do. */
+  thinner: (out: boolean) => boolean = () => false;
+  /** How long frames took when something was last left out, to see whether that helped. */
+  private tried = 0;
   private hN = 0;
   private hT = 0;
   private hLate = 0;
@@ -99,7 +101,13 @@ export class Quality {
       this.scale = w.scale;
       this.ceiling = w.ceiling;
       this.was = null;
-      if (!this.thinner()) this.beat = mean;
+      if (this.tried && mean > this.tried * 0.96) {
+        // Nor did fewer shapes: a battery saver holds it to 30, or something else keeps the phone busy. They come back.
+        this.thinner(false);
+        this.tried = 0;
+        this.beat = mean;
+      } else if (this.thinner(true)) this.tried = mean;
+      else this.beat = mean;
       return;
     }
     if (w) w.tries++;

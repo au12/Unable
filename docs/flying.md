@@ -33,7 +33,7 @@ How to steer, and how far to tilt for a full stick, are under **Steering** in th
 
 ## The takeoff
 
-Flaps down one or two notches, throttle all the way up, brakes off. At 140 knots pull until the nose is 12 degrees up. Gear up, then follow the hoops. They are the real flight path.
+Flaps down one or two notches, throttle all the way up, brakes off. At 140 knots pull until the nose is 10 to 12 degrees up; more, and the tail touches the runway. Gear up, then follow the hoops. They are the real flight path. Flaps to 1 at about 165 knots and all the way up past 200. Too early and she stalls; left out, they cost you height that you will want back.
 
 The birds come after about six miles, high or low, on the route or off it.
 

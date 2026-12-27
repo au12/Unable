@@ -31,7 +31,7 @@ async function go() {
   scene = new Scene(gl, l, format);
   early.forEach(([k, d]) => scene.putTile(k, d));
   await l.pictures;
-  scene.tilesDone();
+
   return { format, unfold: Math.round(t1 - t0), all: Math.round(performance.now() - t0) };
 }
 

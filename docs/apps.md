@@ -15,7 +15,7 @@ Android 10 or later, with an up to date Android System WebView (Chrome 100 or la
 
 Download the APK from [Releases](https://github.com/au12/Unable/releases) on the phone and open it. Android asks once whether your browser may install apps.
 
-An APK signed with a throwaway key cannot update an installed copy. The release notes say when that is the case. Uninstall the old one first.
+An APK signed with a throwaway key cannot update an installed copy. The release notes say when that is the case. Uninstall the old one first; your scores go with it.
 
 ## iPhone and iPad
 

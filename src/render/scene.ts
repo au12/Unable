@@ -82,6 +82,7 @@ export class Scene {
   private readonly runway: RunwayView;
   readonly wake: Wake = { x: 0, y: 0, on: 0, r: 8, hx: 0, hy: 0, dx: 0, dy: 1, rear: 0, front: 0, half: 0 };
   private readonly tiles: WebGLTexture;
+  private readonly count: number;
   private readonly format: Format;
   get kind() {
     return this.format;
@@ -89,17 +90,22 @@ export class Scene {
   /** One over the distance at which two thirds of the light is haze, per meter. METAR: ten miles. */
   haze = 1 / 21_000;
 
-  constructor(gl: GL, l: Loaded, format: Format) {
+  /** Sizes of the ground's pictures left out at the sharp end. One less is a quarter of the memory: 9 MB instead of 34. */
+  private readonly skip: number;
+
+  constructor(gl: GL, l: Loaded, format: Format, simpler = false) {
     this.gl = gl;
+    this.skip = simpler && format !== "rgba" ? 1 : 0;
     this.format = format;
     const n = l.world.tiles.length;
+    this.count = n;
     const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
 
     this.tiles = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles);
     if (format === "rgba") gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 9, gl.SRGB8_ALPHA8, 256, 256, n);
-    else gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, format === "bc1" ? BC1 : ETC2, 512, 512, n);
+    else gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10 - this.skip, format === "bc1" ? BC1 : ETC2, 512 >> this.skip, 512 >> this.skip, n);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -111,8 +117,7 @@ export class Scene {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, shore);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 8, gl.R8, s, s, n);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, s, s, n, gl.RED, gl.UNSIGNED_BYTE, l.shore);
-    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    for (let i = 0, w = s, at = 0; w; i++, at += w * w * n, w >>= 1) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, i, 0, 0, 0, w, w, n, gl.RED, gl.UNSIGNED_BYTE, l.shore, at);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -146,7 +151,7 @@ export class Scene {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles);
     if (this.format === "rgba") {
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, 256, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      for (let i = 0, w = 256, at = 0; w; i++, at += w * w * 4, w >>= 1) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, i, 0, 0, layer, w, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, data, at);
       return;
     }
     const f = this.format === "bc1" ? BC1 : ETC2;
@@ -154,18 +159,49 @@ export class Scene {
     for (let i = 0, w = 512; i < 10; i++, w >>= 1) {
       const b = Math.max(1, w >> 2);
       const len = b * b * 8;
-      gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, i, 0, 0, layer, w, w, 1, f, data.subarray(at, at + len));
+      if (i >= this.skip) gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, i - this.skip, 0, 0, layer, w, w, 1, f, data.subarray(at, at + len));
       at += len;
     }
   }
 
-  /** After the last picture. */
-  tilesDone() {
-    if (this.format === "rgba") {
-      this.gl.activeTexture(this.gl.TEXTURE0);
-      this.gl.bindTexture(this.gl.TEXTURE_2D_ARRAY, this.tiles);
-      this.gl.generateMipmap(this.gl.TEXTURE_2D_ARRAY);
-    }
+  /**
+   * Look at the ground where it is now: how bright a few of its pictures are on the chip, from full size to small. All of
+   * them black means that they never arrived, whatever the chip says. Emulators do that, and nobody knows every phone.
+   */
+  look(): number[] {
+    const { gl } = this;
+    const p = new Program(
+      gl,
+      "void main() { gl_Position = vec4(float(gl_VertexID & 1) * 4.0 - 1.0, float(gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }",
+      "precision highp float; precision mediump sampler2DArray; uniform sampler2DArray u_t; uniform float u_n; out vec4 c; void main() { vec2 q = floor(gl_FragCoord.xy); c = vec4(textureLod(u_t, vec3(0.31 + 0.13 * q.x, 0.47, floor((u_n - 1.0) * q.x / 3.0)), q.y * 2.0).rgb, 1.0); }",
+      "look",
+    );
+    const f = gl.createFramebuffer();
+    const r = gl.createRenderbuffer();
+    const v = gl.createVertexArray();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, r);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 4, 3);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, r);
+    gl.viewport(0, 0, 4, 3);
+    gl.disable(gl.DEPTH_TEST);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles);
+    p.use();
+    gl.uniform1i(p.u.u_t, 0);
+    gl.uniform1f(p.u.u_n, this.count);
+    gl.bindVertexArray(v);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const px = new Uint8Array(48);
+    gl.readPixels(0, 0, 4, 3, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(f);
+    gl.deleteRenderbuffer(r);
+    gl.deleteVertexArray(v);
+    p.drop();
+    gl.enable(gl.DEPTH_TEST);
+    return Array.from({ length: 12 }, (_, i) => px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]);
   }
 
   begin(cam: Camera, time: number, w: number, h: number) {

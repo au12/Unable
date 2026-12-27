@@ -19,7 +19,7 @@ Node 22 or later. There is no framework and nothing to install for the game itse
 | `src/story` | The real route, the radio calls, the scheduler that keeps them in step, the words from the cockpit, an autopilot for tests |
 | `src/world` | Unpacks New York in a worker; the bridge, the runways, the airplane and the ferries |
 | `src/render` | WebGL 2: land, water, buildings, sky, spray, the head-up display |
-| `src/game` | One attempt, the score, settings, replay, cameras, the splash |
+| `src/game` | One attempt, the hints, the score, settings, replay, cameras, the splash |
 | `src/input` | Tilt, touch, mouse, keys and game controllers |
 | `src/audio` | The tape, and everything that is made up on the spot |
 | `src/ui` | Levers, first screen, results, settings |
@@ -51,7 +51,7 @@ The city takes public data of about 2 GB and an hour. In `tools/world`, in this 
 
 `node tools/listen.mjs flight.wav` lets the autopilot fly and writes down everything there is to hear, in ten seconds. Run it after any change to the sound: a wrong level or two voices at once show up there long before anybody plays.
 
-`node tools/people.ts` lets a crowd of modeled people land on the river: a third of a second from eye to hand, a tremor, one number read at a time, and nothing known but the hints on the screen. It says how many crash and how many pass, on the first try and with practice. Run it after any change to the airplane, the hints or the score. Compare before and after, and believe real flights over the model.
+`node tools/people.ts` lets a crowd of modeled people land on the river and fly whole first flights: a third of a second from eye to hand, a tremor, one number read at a time, and nothing known but the hints on the screen. It says how many crash and how many pass, on the first try and with practice. Run it after any change to the airplane, the hints or the score. Compare before and after, and believe real flights over the model.
 
 ## Releases
 

@@ -184,7 +184,8 @@ export class Input {
   private padR = 0;
   /** Hear the controller. Called with the stick in the air, and once a frame everywhere else. */
   pad() {
-    const g = navigator.getGamepads?.().find((x) => x?.connected);
+    // Only what a browser knows as a gamepad. Pedals and throttles rest at one end, and would hold the stick over.
+    const g = navigator.getGamepads?.().find((x) => x?.connected && x.mapping === "standard");
     if (!g) {
       if (!this.hasPad) return;
       this.hasPad = false;

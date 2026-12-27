@@ -252,6 +252,42 @@ test("pausing, and going on", async () => {
   await until(p, "being put away didn't pause it", "unable.state === 'paused'");
 });
 
+test("the phone takes the picture away in the middle of a flight and gives it back", async () => {
+  const p = await open(844, 390, true);
+  await start(p);
+  await until(p, "it doesn't fly", "unable.flight.t > 0.3");
+  await p.evaluate(() => {
+    window.here = true;
+    window.taken = window.unable.gl.getExtension("WEBGL_lose_context");
+    window.taken.loseContext();
+  });
+  await until(p, "it flew on with nothing to see", "unable.state === 'paused'");
+  const t = await p.evaluate("unable.flight.t");
+  await p.keyboard.press("Space");
+  ok((await p.evaluate("unable.state")) === "paused", "it went on with nothing to see");
+  await laidOut(p, "without a picture");
+  await shot(p, "14-dark");
+  await p.evaluate("taken.restoreContext()");
+  await until(p, "New York was not drawn again", "!unable.blind");
+  ok(await p.evaluate("window.here"), "the page started over, and the flight is gone");
+  ok((await p.evaluate("unable.flight.t")) === t, "time went on in the dark");
+  await p.locator("text=Go on").tap();
+  await until(p, "it didn't go on", `unable.flight.t > ${t}`);
+  const seen = await p.evaluate(() => {
+    const { gl, canvas } = window.unable;
+    window.unable.step(1 / 60);
+    const d = new Uint8Array(canvas.width * canvas.height * 4);
+    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, d);
+    const kinds = new Set();
+    for (let i = 0; i < d.length; i += 404) kinds.add((d[i] >> 3) * 1024 + (d[i + 1] >> 3) * 32 + (d[i + 2] >> 3));
+    return kinds.size;
+  });
+  ok(seen > 40, `only ${seen} colors on the screen`);
+  // On the first screen there is nothing to lose: the page starts again.
+  await p.evaluate("unable.toReady('runway'); taken.loseContext(); taken.restoreContext()");
+  await until(p, "the page didn't start again", "!window.here && window.unable && unable.state === 'ready'");
+});
+
 test("every settings page, on a small phone", async () => {
   const p = await open(667, 375, true);
   await p.locator("[aria-label='Settings and help']").first().tap();

@@ -22,26 +22,37 @@ final class FlyTests: XCTestCase {
         web.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch.waitForExistence(timeout: wait)
     }
 
-    func testAFlightStarts() {
+    /// One long walk, so that the app starts only once. On GitHub's machines that alone can take half a minute.
+    func testTheWholeWayThrough() {
         picture("01-ready")
+        // The settings first: nothing is drawn behind them, and the machine can breathe.
+        web.buttons["Settings and help"].firstMatch.tap()
+        XCTAssertTrue(says("Flying", 60), "the settings don't open")
+        picture("02-settings")
+        web.buttons["Help and support"].firstMatch.tap()
+        XCTAssertTrue(says("All 196 pieces", 60), "the world did not load whole")
+        picture("03-check")
+        web.buttons["Done"].firstMatch.tap()
+
+        XCTAssertTrue(web.buttons["River"].waitForExistence(timeout: 60), "the settings don't close")
+        web.buttons["River"].firstMatch.tap()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
+        picture("04-river")
+        web.buttons["Runway"].firstMatch.tap()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+
         web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).tap()
         XCTAssertTrue(says("cleared for takeoff", 60), "one tap didn't start the flight, or there is no clearance on the radio")
-        picture("02-cleared")
+        picture("05-cleared")
         // Throttle up, by the lever's own length.
         let throttle = web.sliders["Throttle"].exists ? web.sliders["Throttle"] : web.otherElements["Throttle"]
         if throttle.exists {
             throttle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)).press(forDuration: 0.05, thenDragTo: throttle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
         }
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 4))
-        picture("03-throttle")
-    }
-
-    func testSettingsAndTheCheck() {
-        web.buttons["Settings and help"].firstMatch.tap()
-        XCTAssertTrue(says("Flying", 20))
-        picture("04-settings")
-        web.buttons["Help and support"].firstMatch.tap()
-        XCTAssertTrue(says("All 196 pieces", 20), "the world did not load whole")
-        picture("05-check")
+        picture("06-throttle")
+        web.buttons["Pause"].firstMatch.tap()
+        XCTAssertTrue(web.buttons["Go on"].waitForExistence(timeout: 60), "it doesn't pause")
+        picture("07-paused")
     }
 }

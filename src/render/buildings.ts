@@ -184,10 +184,10 @@ export class BuildingsView {
     this.list.push({ ...c, vertices: new ArrayBuffer(0), indices: new Uint16Array(0), vao, type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, bytes: wide ? 4 : 2, d: 0, ball: Math.hypot(c.r, c.hi / 2) });
   }
 
-  /** Leave out half of what is far away and small. True if there was still something to leave out. */
-  thinner(): boolean {
-    if (this.detail > 0.0024 * 3) return false;
-    this.detail *= 2;
+  /** Leave out half of what is far away and small, or put the last half back. True if there was still something to do. */
+  thinner(out = true): boolean {
+    if (out ? this.detail > 0.0024 * 3 : this.detail < 0.0024 * 1.5) return false;
+    this.detail *= out ? 2 : 0.5;
     return true;
   }
 

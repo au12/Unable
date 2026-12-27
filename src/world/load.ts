@@ -12,6 +12,8 @@ export interface Loaded {
 export class WorldLoader {
   onProgress: (share: number) => void = () => {};
   onTile: (layer: number, data: Uint8Array) => void = () => {};
+  /** All the pictures' brightness together, as they came out of their files. */
+  bright = 0;
   private workers: Worker[] = [];
   private readonly base: string;
   private readonly make: () => Worker;
@@ -76,8 +78,9 @@ export class WorldLoader {
     const run = async (w: Worker) => {
       for (let t = queue.shift(); t; t = queue.shift()) {
         const data = tiles.slice(t.at, t.at + t.len);
-        const r = await this.ask<{ data: Uint8Array }>(w, { kind: "tile", layer: t.layer, data, format, codec }, [data]);
+        const r = await this.ask<{ data: Uint8Array; bright: number }>(w, { kind: "tile", layer: t.layer, data, format, codec }, [data]);
         this.onTile(t.layer, r.data);
+        this.bright += r.bright;
         done++;
         tick(0);
       }

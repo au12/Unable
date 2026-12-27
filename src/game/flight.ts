@@ -188,6 +188,8 @@ export class Flight {
     const { a } = this;
     const d = a.touchdown!;
     if (d.water) {
+      // A tail that brushed the runway five minutes ago has nothing to do with this.
+      a.scraped = false;
       const { rank } = grade(d);
       a.leak = { perfect: 0.4, good: 0.6, safe: 1, hard: 4, crash: 9 }[rank];
       this.ev.happen("touch", clamp(d.fpm / 1500, 0.08, 1));

@@ -44,6 +44,7 @@ export class View {
   readonly lines: Lines;
   readonly spray: Spray;
   private readonly splash: Splash;
+  private readonly theirs: Splash;
   private readonly glass: Glass;
   look: Look = "cockpit";
   hoops = true;
@@ -86,6 +87,8 @@ export class View {
     this.spray = new Spray(gl);
     this.glass = new Glass(gl);
     this.splash = new Splash(this.spray, scene.wake);
+    // The real one's, in the replay. It throws the same water, but only one trail of foam can be drawn.
+    this.theirs = new Splash(this.spray, { ...scene.wake });
     this.splash.onNose = (k, first) => {
       this.glass.hit(k);
       if (first) this.kick += 0.5 + k;
@@ -216,7 +219,10 @@ export class View {
     const p = tape.at(t, this.pose);
     this.time += dt;
     // Back at the beginning: dry again.
-    if (t < this.watched) this.splash.clear();
+    if (t < this.watched) {
+      this.splash.clear();
+      this.theirs.clear();
+    }
     this.watched = t;
     const { x, y, z } = tape.at(t - 0.06, this.pose2);
     this.splash.step(p, (p.x - x) / 0.06, (p.y - y) / 0.06, (p.z - z) / 0.06, dt);
@@ -243,8 +249,11 @@ export class View {
       const slid = 63 * on - 3.4 * on * on;
       const seen = clamp((4 + left) / 2, 0, 1);
       if (seen > 0) {
-        const q: Pose = { ...p, x: meet.x + dx * c + dy * s - rc * 45 + rs * slid, y: meet.y - dx * s + dy * c + rs * 45 + rc * slid, z: g.z + lerp(3, 1.6, clamp(on / 2, 0, 1)), psi: (Math.atan2(g.x - n.x, g.y - n.y) || real) + turn, theta: lerp(g.z < 40 ? 9.5 : 5, 0, clamp(on / 2, 0, 1)) * DEG, phi: 0, flap: g.t > REAL.flaps ? 2 : 0, gear: 0 };
+        const q: Pose = { ...p, x: meet.x + dx * c + dy * s - rc * 45 + rs * slid, y: meet.y - dx * s + dy * c + rs * 45 + rc * slid, z: g.z + lerp(3, 1.6, clamp(on / 2, 0, 1)), psi: (Math.atan2(g.x - n.x, g.y - n.y) || real) + turn, theta: lerp(g.z < 40 ? 9.5 : 5, 0, clamp(on / 2, 0, 1)) * DEG, phi: 0, flap: g.t > REAL.flaps ? 2 : 0, gear: 0, wet: on > 0 };
         this.airplane(q, 0.42 * seen);
+        // 750 feet a minute. That is what yours should not look like.
+        const v = 63 - 6.8 * on;
+        this.theirs.step(q, rs * v, rc * v, on > 0 ? -3.8 : 0, dt);
       }
     }
     this.scene.world(this.cam, this.time);

@@ -6,7 +6,7 @@ The first version: one flight from LaGuardia into the Hudson, with the real radi
 
 ### Added
 - **The flight.** Take off from runway 4, follow the captain's real route through the hoops, meet the geese at about 2,900 feet, and glide it into the river. Three places to start: the runway, twelve seconds before the birds, or over the river with a minute to go.
-- **The real recording.** 60 transmissions from the FAA's tapes of January 15, 2009, each waiting for its moment in your flight. As far as "We're gonna be in the Hudson" every one comes on the second it was made, counted from the birds. After that only the silences are longer or shorter than they were, and nothing said after the splash is heard before yours.
+- **The real recording.** 60 transmissions from the FAA's tapes of January 15, 2009, each waiting for its moment in your flight. On the real route every one as far as "We're gonna be in the Hudson" comes on the second it was made, counted from the birds. Only the silences are longer or shorter than they were, and nothing said after the splash is heard before yours.
 - **An airplane that behaves like the real one.** An A320 without engines, set to the accident report and checked against its recorder. Plain controls by default, or the real flight computers, which are harder.
 - **A landing worth trying again.** Under 120 knots and under 250 feet a minute is GOOD, the pass mark of the app from 2009. Four numbers are graded, the worst one counts, and one line says what to do next time.
 - **New York as it stood that winter.** 1.9 million triangles of buildings and 930 square miles of aerial photographs, with an inch of snow, long shadows and the sun down the river.

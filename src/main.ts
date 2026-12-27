@@ -2,6 +2,7 @@ import { Sound } from "./audio/engine.ts";
 import type { Subject } from "./debug/check.ts";
 import { record } from "./debug/record.ts";
 import { Flight, type Start } from "./game/flight.ts";
+import { Hints, type Learner } from "./game/hints.ts";
 import { grade, type Score } from "./game/score.ts";
 import { enter, page, readBook, readSettings, writeSettings } from "./game/settings.ts";
 import { Tape } from "./game/tape.ts";
@@ -13,7 +14,7 @@ import { lost } from "./render/lost.ts";
 import { Quality } from "./render/quality.ts";
 import { pickFormat, Scene } from "./render/scene.ts";
 import { clamp, FT, KT } from "./sim/math.ts";
-import { el } from "./ui/dom.ts";
+import { el, load, save } from "./ui/dom.ts";
 import { backInSettings, closeSettings, openSettings, settingsOpen, type SettingsContext } from "./ui/settings-page.ts";
 import { Ui } from "./ui/ui.ts";
 import { WorldLoader } from "./world/load.ts";
@@ -144,7 +145,7 @@ class Game {
   }
 
   async load() {
-    const { gl, ui } = this;
+    const { ui } = this;
     const beats: number[] = [];
     let was = 0;
     const beat = (t: number) => {
@@ -153,28 +154,10 @@ class Game {
       if (this.state === "loading") requestAnimationFrame(beat);
     };
     requestAnimationFrame(beat);
-    const loader = new WorldLoader("", () => new Worker("worker.js"));
-    loader.onProgress = (p) => ui.progress(p);
-    const format = pickFormat(gl, lost.simpler);
-    const early: [number, Uint8Array][] = [];
-    loader.onTile = (k, d) => (this.scene ? this.scene.putTile(k, d) : early.push([k, d]));
     const sound = this.sound.fetch("").catch((e) => host.log(`sound: ${e}`));
-    const l = await loader.start(format);
-    this.world = l.world;
-    this.scene = new Scene(gl, l, format);
-    for (const [k, d] of early) this.scene.putTile(k, d);
-    // The chip has its own copy of the shapes now: 37 MB the page can have back.
-    l.world.chunks.length = 0;
-    l.world.terrain.vertices = new ArrayBuffer(0);
-    l.world.terrain.indices = new Uint32Array(0);
-    this.view = new View(gl, this.scene);
-    this.quality.thinner = () => this.scene.buildings.thinner();
-    if (lost.simpler) this.scene.buildings.thinner();
-    await Promise.all([l.pictures, sound]);
-    this.scene.tilesDone();
-    const e = gl.getError();
-    if (e) record.warn("graphics", `error ${e} while loading, with ${format} pictures`);
-    this.view.warm();
+    await this.build((p) => ui.progress(p));
+    // New York is here. The recordings nearly always are too, but if they can't be opened the flight goes without.
+    await Promise.race([sound, new Promise((r) => setTimeout(r, 6000))]);
     if (host.native) {
       this.woken = true;
       this.levels();
@@ -192,6 +175,66 @@ class Game {
     });
   }
 
+  /** New York, onto the chip: at the start, and again when the phone took it away in the middle of a flight. */
+  private async build(progress: (share: number) => void): Promise<void> {
+    const { gl } = this;
+    const loader = new WorldLoader("", () => new Worker("worker.js"));
+    loader.onProgress = progress;
+    const format = pickFormat(gl, lost.plain || load("plain", "") === host.version);
+    let scene: Scene | null = null;
+    const early: [number, Uint8Array][] = [];
+    loader.onTile = (k, d) => (scene ? scene.putTile(k, d) : early.push([k, d]));
+    const l = await loader.start(format);
+    scene = new Scene(gl, l, format, lost.simpler);
+    for (const [k, d] of early) scene.putTile(k, d);
+    // The chip has its own copy of the shapes now: 37 MB the page can have back.
+    l.world.chunks.length = 0;
+    l.world.terrain.vertices = new ArrayBuffer(0);
+    l.world.terrain.indices = new Uint32Array(0);
+    if (this.scene) scene.buildings.detail = this.scene.buildings.detail;
+    else if (lost.simpler) scene.buildings.thinner();
+    const view = new View(gl, scene);
+    await l.pictures;
+    const seen = scene.look();
+    host.tell(`ground ${format}, brightness ${Math.round(loader.bright / 1000)} in the files, ${seen.join(" ")} on the chip`);
+    if (seen.every((x) => x === 0) && !gl.isContextLost()) {
+      record.warn("graphics", `the ground is black, with ${format} pictures`);
+      if (format !== "rgba") {
+        // The chip took them and shows nothing. Plain ones, then, now and at every start until the next version.
+        save("plain", host.version);
+        if (load("plain", "") === host.version) location.reload();
+        return new Promise(() => {});
+      }
+    }
+    const e = gl.getError();
+    if (e) record.warn("graphics", `error ${e} while loading, with ${format} pictures`);
+    view.warm();
+    this.world = l.world;
+    this.scene = scene;
+    this.view = view;
+    this.quality.thinner = (out) => this.scene.buildings.thinner(out);
+  }
+
+  /** The phone took the picture away: memory, a long call, a driver that tripped. Nobody can fly what they can't see. */
+  blind = false;
+  goneDark() {
+    this.blind = true;
+    this.pause(true);
+    if (this.state === "paused") this.ui.busy("One moment. The phone took the picture away.");
+  }
+  /** It gave it back, empty. The flight is still here, so New York is drawn again behind the pause screen. Anywhere else the page just starts again. */
+  async comeToLight() {
+    if (this.state !== "paused" || lost.simpler) return again();
+    await this.build(() => {});
+    if (this.gl.isContextLost()) return;
+    this.view.hoops = this.settings.hoops;
+    this.view.edge = this.ui.edge();
+    this.blind = false;
+    this.stillFor = 0;
+    this.ui.busy("");
+    record.add("graphics", "the picture is back, and so is the flight");
+  }
+
   /** Which way to steer, given the setting and the device. */
   private steerBy() {
     const s = this.settings.steer;
@@ -203,6 +246,8 @@ class Game {
     const { sound, view, ui } = this;
     this.tape.clear();
     this.score = null;
+    this.hints = new Hints();
+    this.who.passed = Object.values(this.book).some((r) => (r.counts.good ?? 0) + (r.counts.perfect ?? 0) > 0);
     this.said = 0;
     this.called.clear();
     this.dark = 0;
@@ -256,7 +301,7 @@ class Game {
       keys: "Arrow keys steer. Down is pull.\nPress space to fly.",
       pad: "The left stick is the stick. Pull back to climb.\nPress A to fly.",
     }[w];
-    const more = w === "mouse" || w === "keys" ? "F flaps   +/- throttle   G gear   B brakes   [ ] trim   / speedbrake   C outside   R again   P pause" : this.woken ? "" : "Best with the sound on. The radio is the real one.";
+    const more = w === "pad" ? "LB RB flaps   cross left/right throttle, up/down trim   X gear   B brakes   LT speedbrake   Y outside   View again   Menu pause" : w === "mouse" || w === "keys" ? "F flaps   +/- throttle   G gear   B brakes   [ ] trim   / speedbrake   C outside   R again   P pause" : this.woken ? "" : "Best with the sound on. The radio is the real one.";
     this.ui.showReady(this.settings, this.flight.start, how, more);
     this.ui.sync(this.flight);
     this.view.edge = this.ui.edge();
@@ -317,9 +362,15 @@ class Game {
     this.pause(true);
     void this.sound.pause(true);
   }
+  private backAt = -1e9;
+  /** Out of sight, or only just back. What the phone takes then is its right, and no sign of trouble. */
+  get away() {
+    return this.asleep || document.hidden || performance.now() - this.backAt < 3000;
+  }
   private comeBack() {
     if (!this.asleep || document.hidden) return;
     this.asleep = false;
+    this.backAt = performance.now();
     this.stillFor = 0;
     if (this.woken && this.state !== "paused") void this.sound.pause(false);
   }
@@ -332,7 +383,7 @@ class Game {
       void this.sound.pause(true);
       host.flying(false);
       this.ui.showPaused(true);
-    } else if (this.state === "paused") {
+    } else if (this.state === "paused" && !this.blind) {
       this.state = this.before;
       this.ui.showPaused(false);
       host.flying(true);
@@ -411,7 +462,7 @@ class Game {
       if (a === "pause") closeSettings(this.settingsContext);
       return;
     }
-    if (!c) return;
+    if (!c || this.blind) return;
     const flying = this.state === "flying";
     if (a === "go") {
       if (this.state === "ready") void this.begin();
@@ -519,47 +570,18 @@ class Game {
     }
   }
 
-  /** Somebody who has never done it gets one line at a time. Each goes when it is done, and all of them for good after the first GOOD. */
+  private hints = new Hints();
+  private readonly who: Learner = { touch: false, way: "tilt", tookOff: false, passed: false };
   private teach() {
-    const f = this.flight;
-    const c = f.c;
-    const a = f.a;
     if (this.breath > 0) return;
-    if (f.ending || a.touchdown) return this.ui.coachLine("");
-    const touch = coarse();
-    const w = this.input.way;
-    if (!f.struck) {
-      if (this.settings.tookOff || f.start !== "runway") return this.ui.coachLine("");
-      if (a.z > 230) {
-        if (!c.gearDown) {
-          this.settings.tookOff = true;
-          writeSettings(this.settings);
-        }
-        return this.ui.coachLine(c.gearDown ? (touch ? "Tap |GEAR|" : "|G| for gear up") : "");
-      }
-      let s = "";
-      if (a.gs < 2 && c.flaps === 0) s = touch ? "Slide |FLAP| down one or two notches" : "Press |F| for flaps, once or twice";
-      else if (c.throttle < 0.9 && a.gs < 45) s = touch ? "Slide |THROT| all the way up" : "Hold |+| for full throttle";
-      else if (c.brakes) s = touch ? "Tap |BRAKES| to let go" : "Press |B| to let go of the brakes";
-      else if (a.onGround && a.cas < 68) s = "Wait for |140| knots";
-      else if (a.onGround) s = w === "tilt" ? "Pull the top of the phone |toward you|" : w === "mouse" ? "|Pull back|, gently" : "|Pull|, gently";
-      else if (c.gearDown) s = touch ? "Tap |GEAR|, then follow the hoops" : "|G| for gear up, then follow the hoops";
-      else s = "Follow the hoops. They are the |real| flight path.";
-      return this.ui.coachLine(s);
-    }
-    if (Object.values(this.book).some((r) => (r.counts.good ?? 0) + (r.counts.perfect ?? 0) > 0)) return this.ui.coachLine("");
-    const ft = a.ra / FT;
-    if (f.start !== "river" && f.since > 1 && f.since < 9) return this.ui.coachLine("Both engines are out. Nose down, hold |200| knots");
-    if (f.start !== "river" && f.since >= 9 && f.since < 20) return this.ui.coachLine("Turn |left| with the hoops, to the river");
-    if (!f.committed) return this.ui.coachLine("");
-    if (f.start === "river" && f.t > 1.2 && f.t < 8 && ft > 340) return this.ui.coachLine("Keep the circle on the |river|");
-    // From here the nose comes up, and the numbers sink to where this line stands. They matter more.
-    if (ft < 25) return this.ui.coachLine(a.alpha > 0.17 ? "" : "Hold it here. Ease back until under |120|");
-    if (ft < 130) return this.ui.coachLine(a.cas / KT > 165 ? "Too fast. Hold this height until |150| knots" : "Level off. Be level by |15| feet");
-    if (ft < 340 && c.flaps < 2) return this.ui.coachLine(touch ? "Slide |FLAP| down to |3|" : "Press |F| until the flaps say |3|");
-    // Both halves, or it does harm: somebody who comes down flat and is told only to wait runs out of river.
-    if (ft < 340) return this.ui.coachLine(a.cas / KT > 152 ? "Stay up here until |150| knots" : "Now |down|, while you have the speed");
-    this.ui.coachLine("");
+    const { who, hints, settings } = this;
+    who.touch = coarse();
+    who.way = this.input.way;
+    who.tookOff = settings.tookOff;
+    this.ui.coachLine(hints.say(this.flight, who));
+    if (!hints.tookOff || settings.tookOff) return;
+    settings.tookOff = true;
+    writeSettings(settings);
   }
 
   /** The moment the flight is over: what it was worth, and what to show of it. */
@@ -652,7 +674,7 @@ class Game {
     this.stillFor = this.state === "paused" || settingsOpen() ? this.stillFor + 1 : 0;
     // In the air the stick is read with the controls. Everywhere else a controller's buttons still have to be heard.
     if (this.state !== "flying" && this.state !== "after") this.input.pad();
-    if (this.stillFor < 4) this.step(dt);
+    if (this.stillFor < 4 && !this.blind) this.step(dt);
   };
 
   /** One frame. Kept apart from the browser's clock so tests can drive it. */
@@ -676,6 +698,7 @@ class Game {
         f.c.pitch *= k;
         f.c.roll *= k;
         f.c.rudder *= k;
+        input.pad();
       }
       f.update(dt);
       this.tape.add(f.t, f.radio.clock, f.a);
@@ -687,7 +710,8 @@ class Game {
       if (view.chasing && f.radio.strikeIn !== null && !f.struck && f.radio.strikeIn < 3) view.chase(false);
       if (f.ending && this.state === "flying") this.ended();
       if (this.state === "after") this.after(dt);
-      else view.hud = f.a.touchdown && f.a.inWater ? 0.35 : 1;
+      // A hop of a hand's breadth is no flying: the instruments come back only if she really leaves the river.
+      else view.hud = f.a.touchdown && f.a.ra < 1.5 ? 0.35 : 1;
       this.sound.update(this.still());
       if (this.dark < 0.35) view.draw(f, dt, w, h);
     } else if (this.state === "watch") {
@@ -733,16 +757,30 @@ game.sound.onSilenced = () => game.pause(true);
 game.sound.onError = (e) => record.warn("sound", e);
 /** Start the page again, but not where nobody sees it. */
 const again = () => (document.hidden ? document.addEventListener("visibilitychange", again, { once: true }) : location.reload());
+/** The picture is not always given back. */
+let patience = 0;
+const wait = () => {
+  clearTimeout(patience);
+  patience = window.setTimeout(() => {
+    if (!game.gl.isContextLost()) return;
+    if (document.hidden) document.addEventListener("visibilitychange", wait, { once: true });
+    else location.reload();
+  }, 4000);
+};
 game.canvas.addEventListener("webglcontextlost", (e) => {
   e.preventDefault();
-  lost.again();
+  if (!game.away) lost.again();
   record.warn("graphics", `the picture was lost while ${game.state}, ${lost.times} times lately ${(e as WebGLContextEvent).statusMessage}`);
-  // Nobody can fly what they can't see.
-  game.pause(true);
-  // It is not always given back.
-  setTimeout(() => game.gl.isContextLost() && again(), 4000);
+  game.goneDark();
+  wait();
 });
-game.canvas.addEventListener("webglcontextrestored", again);
+game.canvas.addEventListener("webglcontextrestored", () => {
+  clearTimeout(patience);
+  game.comeToLight().catch((e) => {
+    record.warn("graphics", `not drawn again: ${e?.stack ?? e}`);
+    if (!game.gl.isContextLost()) again();
+  });
+});
 game.load().catch((e) => {
   record.warn("load", String(e?.stack ?? e));
   // Then it is not the page's fault, and it is about to start again.

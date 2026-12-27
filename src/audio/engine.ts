@@ -72,12 +72,16 @@ export class Sound {
       // Keep playing with the ring switch off: the radio is half the game.
       const nav = navigator as Navigator & { audioSession?: { type: string } };
       if (nav.audioSession) nav.audioSession.type = "playback";
+      let c: AudioContext | null = null;
       try {
-        const c = new AudioContext({ latencyHint: "interactive" });
+        c = new AudioContext({ latencyHint: "interactive" });
+        this.osc = [];
         this.build(c);
         // Only now. A phone without a working speaker gives out half a sound system, and the game flies silent.
         this.ctx = c;
       } catch (e) {
+        // Browsers count them, and give out only a few.
+        void c?.close().catch(() => {});
         return this.onError(`no sound: ${e}`);
       }
     }
@@ -216,7 +220,7 @@ export class Sound {
     this.set("lap", s.inWater && s.gs < 6 ? 0.10 * (0.55 + 0.45 * Math.sin(t * 1.9) * Math.sin(t * 0.83 + 1)) : 0, 0.3);
     // The tape comes first: everything else steps back while somebody is talking.
     // The river is loud, and what it would drown is somebody asking where the airplane went.
-    this.world.gain.setTargetAtTime(this.volume.world * (this.onAir ? (s.inWater ? 0.4 : 0.58) : t < this.saying ? 0.62 : 1), t, 0.12);
+    this.world.gain.setTargetAtTime(this.volume.world * (this.onAir ? (s.inWater ? 0.2 : 0.58) : t < this.saying ? 0.62 : 1), t, 0.12);
   }
 
   /** Put a real transmission on the air. */
@@ -330,7 +334,8 @@ export class Sound {
 
   /** Quiet and out of the way: a phone call, another app, the pause screen. */
   async pause(on: boolean) {
-    if (!this.ctx) return;
+    // It could not start before: during a call, or while the headphones were connecting. Every flight asks again.
+    if (!this.ctx) return on ? undefined : this.unlock();
     this.resting = on;
     try {
       // Asked for whatever it says it is: one that is still falling asleep calls itself running.

@@ -18,7 +18,7 @@ How long you have left comes from your height, your speed and your drag, not fro
 
 - **From the birds to "We may end up in the Hudson"** the clock runs in real time on all but the shortest flights.
 - **From there to "We're gonna be in the Hudson"** it still does, unless your glide is going to be more than a tenth longer or shorter than theirs. On the real route every call up to this one comes within a tenth of a second or two of when it was made, counted from the birds.
-- **After it** the difference is taken from the silences that are left, so that the tape and you arrive together. On the real route that is a second or two at "radar contact is lost", and three or four at "you still on?".
+- **After it** the difference is taken from the silences that are left, so that the tape and you arrive together. On the real route that is less than a second at "radar contact is lost", and about three at "you still on?".
 
 The tests fly it and hold it to that.
 
@@ -41,13 +41,13 @@ A line that would no longer be true is left out, and with it whatever only makes
 
 ## When there isn't time for everything
 
-Come down early and the real conversation does not fit. Then it goes in this order: other airplanes first, then the offers of runways, one whole exchange at a time. "Hit birds", "We may end up in the Hudson" and "We're gonna be in the Hudson" stay. A conversation that has begun is finished, and nobody is ever cut off except by the river.
+Come down early and the real conversation does not fit. Then it goes in this order: other airplanes first, then the offers of runways, one whole exchange at a time. "Hit birds", "We may end up in the Hudson" and "We're gonna be in the Hudson" stay. A conversation that has begun is finished, unless it stops being true, and nobody is cut off except by the end of the flight.
 
-Stay up longer than they did, and calls by other airplanes fill what would be a long silence.
+Stay up longer than they did, and the controller or other airplanes fill what would be a long silence.
 
 ## If it goes wrong
 
-Hit the city, the bridge, or the river too hard, and the radio breaks off. The screen is black. After three seconds comes a call that is on the real tape too: "Cactus 1529, uh, you still on?" If he has asked that already, somebody asks him instead: "You know about the Cactus?" He answered three minutes after the splash, not knowing: "Uh, I guess it was a double bird strike and he lost all thrust."
+Hit the city, the bridge, or the river too hard, and the radio breaks off. The screen is black. After three seconds comes a call that is on the real tape too: "Cactus 1529, uh, you still on?" If he has asked that already, you hear what his position told somebody three minutes after the splash, not knowing: "You know about the Cactus?" "Uh, I guess it was a double bird strike and he lost all thrust, so..."
 
 ## Words from the cockpit
 

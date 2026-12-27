@@ -45,7 +45,7 @@ test("tilt works from any way of holding the phone", () => {
 });
 
 test("a game controller announces itself, gives orders, and lets go of the stick when it is gone", () => {
-  const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+  const pad = { connected: true, mapping: "standard", axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
   const nav = navigator as unknown as { getGamepads?: () => unknown[] };
   nav.getGamepads = () => [null, pad];
   const i = new Input();

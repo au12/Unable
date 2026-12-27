@@ -50,6 +50,11 @@ class Host {
   note(text: string) {
     bridge?.post({ do: "note", text });
   }
+  /** A fact for both records. */
+  tell(line: string) {
+    this.log(line);
+    this.note(line);
+  }
   log(line: string) {
     this.onLog(line);
   }

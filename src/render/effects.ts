@@ -46,7 +46,7 @@ void main() {
   color = vec4(mix(v_lo, v_hi, clamp(0.55 - q.y * 0.7 + (0.5 - n) * 0.9, 0.0, 1.0)) * a, a);
 }`;
 
-const MAX = 1100;
+const MAX = 2000;
 const ROW = 12; // x, y, z, vx, vy, vz, age, life, size, seed, thickness, drag
 
 /** Water in the air: what the hull throws up when it meets the river. */

@@ -129,6 +129,7 @@ tr:first-child td.bar::after { display: none; }
 .coach small { display: block; color: var(--dim); font-weight: 500; font-size: 0.68em; }
 .results[data-rank="perfect"] .coach { color: var(--green); }
 @media (max-height: 380px) { .coach small { display: none; } }
+.paused.busy button { opacity: 0.35; pointer-events: none; }
 .results footer { grid-area: foot; display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
 .again { background: var(--ink); color: #10181f; border-radius: 9px; padding: 1.5vh 26px; line-height: 1.15; min-width: 190px; }
 .again b { display: block; font-size: 18px; }
@@ -157,6 +158,7 @@ tr:first-child td.bar::after { display: none; }
 .loading.gone { opacity: 0; pointer-events: none; }
 .loading p { color: var(--dim); }
 .loading.bad p { color: var(--red); max-width: 70vw; text-align: center; }
+.loading.bad .bar { display: none; }
 .loading .bar { width: 220px; height: 3px; background: rgba(233, 238, 242, 0.16); border-radius: 2px; overflow: hidden; }
 .loading .bar i { display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform 0.2s; }
 

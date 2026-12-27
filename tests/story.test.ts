@@ -197,3 +197,18 @@ test("the real airplane's numbers are in reach of the ghost", () => {
   near(g.z / FT, f.a.z / FT, 40, "ghost height");
   near(g.kt, f.a.cas / KT, 3, "ghost speed");
 });
+
+test("a tail that brushed the runway does not turn the river into land", () => {
+  // Pull to the twelve degrees flying.md asks for and the tail touches, twice in three beginners. Five minutes later the
+  // landing is what counts.
+  const f = new Flight("river", load(), { call() {}, cut() {}, word() {}, happen() {} });
+  f.a.scraped = true;
+  const p = new Pilot();
+  p.reset(f.route.s);
+  for (let t = 0; t < 200 && !f.ending; t += 1 / 60) {
+    p.fly(f.a, f.c, 1 / 60);
+    f.update(1 / 60);
+  }
+  ok(f.a.touchdown?.water, "never touched the river");
+  ok(f.ending === "water", `a landing on the river was called ${f.ending}`);
+});

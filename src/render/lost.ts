@@ -16,6 +16,10 @@ export const lost = {
   get simpler() {
     return this.times >= 2;
   },
+  /** Memory is the likeliest reason, so the ground first gets smaller and stays packed. Unpacked it takes twice the room, and is for a chip that can't bear the packed kind. */
+  get plain() {
+    return this.times >= 3;
+  },
   get enough() {
     return this.times >= 4;
   },

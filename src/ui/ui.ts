@@ -121,7 +121,7 @@ export class Ui {
     this.paused = el(
       "div",
       "paused off",
-      el("div", "sheet", el("h2", "", "Paused"), button("big", "Go on", () => h.pause(false)), button("mid", "Start over", () => h.retry()), button("mid", "Settings and help", () => h.settings()), button("mid", "Leave this flight", () => h.home())),
+      el("div", "sheet", this.why, button("big", "Go on", () => h.pause(false)), button("mid", "Start over", () => h.retry()), button("mid", "Settings and help", () => h.settings()), button("mid", "Leave this flight", () => h.home())),
     );
     this.pauseButton = button("pause off", "Pause", () => h.pause(true), el("i"), el("i"));
     this.viewButton = button("eye off", "Look from outside", () => h.view(), eyeIcon());
@@ -186,6 +186,12 @@ export class Ui {
     show(this.pauseButton, true);
   }
 
+  private readonly why = el("h2", "", "Paused");
+  /** Nothing to press while the picture is being made again. */
+  busy(why: string) {
+    put(this.why, why || "Paused");
+    this.paused.classList.toggle("busy", !!why);
+  }
   showPaused(on: boolean) {
     show(this.paused, on);
     this.root.classList.toggle("is-paused", on);

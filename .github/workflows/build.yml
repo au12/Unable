@@ -105,6 +105,10 @@ jobs:
           # Only a name nobody pulls. The release job gives it latest and the version, once it has started and both apps are there.
           tags: |
             type=sha,format=short
+          # These win over the Dockerfile's own, and without the two lines it would say version sha-1234567, license MIT.
+          labels: |
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.licenses=MIT AND ODbL-1.0
       - id: build
         uses: docker/build-push-action@v6
         with:
@@ -191,7 +195,7 @@ jobs:
           printf '\n**Docker:** `docker pull ghcr.io/au12/unable:%s`\n' "$V" >> notes.md
           signer=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "packages/Unable-$V.apk")
           if [[ "$signer" == *"CN=Android Debug"* ]]; then
-            printf '\n**Android:** this APK is signed with a throwaway key. It cannot update an installed copy, and the next one cannot update it: uninstall the old one first.\n' >> notes.md
+            printf '\n**Android:** this APK is signed with a throwaway key. It cannot update an installed copy, and the next one cannot update it: uninstall the old one first. Your scores go with it.\n' >> notes.md
           fi
           names=(-t "$IMAGE:$V" -t "$IMAGE:${V%.*}")
           # A fix for an older version, from its own branch, leaves latest where it is.

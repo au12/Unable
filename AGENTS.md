@@ -29,7 +29,7 @@ One goal: **the flight of January 15, 2009, as true and as smooth as it can be, 
 
 - `npm run check` before every push, and `npm run server:web && npm run test:ui` when a screen, a tap or a key changed.
 - After a change to sound: `node tools/listen.mjs flight.wav`, and look at the levels or run a speech recognizer over it. It found the voice reading heights talking over the tape.
-- After a change to the last 300 feet, the hints or the score: `node tools/people.ts`. It lands a crowd of modeled people with slow hands, and says how many crash, pass and learn. It is a model: believe real flights over it.
+- After a change to the airplane, the hints or the score: `node tools/people.ts`. A crowd of modeled people with slow hands lands on the river and flies whole first flights by nothing but the hints, and it says how many crash and how many pass. It is a model: believe real flights over it.
 - After a change to the radio's clock: the story tests hold it to the second. "In the Hudson" comes when it was said, counted from the birds, and a dive must not hurry it.
 - After a visible change: `node tools/screenshots.mjs`, and look at every picture.
 - The world, the audio and the icons are made by scripts in `tools`. Never edit `world.bin`, `tiles.bin`, `radio.mp3`, `calls-data.ts` or `track-data.ts` by hand.

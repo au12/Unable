@@ -7,7 +7,8 @@ function phone(hz: number, shapes: number, pixels: number, thinner = 0) {
   const canvas = { clientWidth: 844, clientHeight: 390, width: 0, height: 0 } as HTMLCanvasElement;
   const q = new Quality(canvas, 0);
   q.screen(1000 / hz);
-  q.thinner = () => (thinner-- > 0 ? ((shapes *= 0.55), true) : false);
+  let left = 0;
+  q.thinner = (out) => (out ? thinner > 0 && (thinner--, left++, (shapes *= 0.55), true) : left > 0 && (thinner++, left--, (shapes /= 0.55), true));
   let seed = 1;
   let drawn = 0;
   let late = 0;
@@ -26,7 +27,7 @@ function phone(hz: number, shapes: number, pixels: number, thinner = 0) {
     }
     q.tick(beats / hz, true, 500);
   }
-  return { fps: drawn / 60, late: late / drawn, scale: q.scale };
+  return { fps: drawn / 60, late: late / drawn, scale: q.scale, left };
 }
 
 test("a phone that is too slow for full sharpness gets less of it, and every picture in time", () => {
@@ -43,8 +44,9 @@ test("a phone that is fast enough keeps full sharpness", () => {
 });
 
 test("a battery saver at 30 pictures a second is not mistaken for a slow phone", () => {
-  const r = phone(30, 0.004, 0.008);
+  const r = phone(30, 0.004, 0.008, 2);
   ok(r.scale > 1.95 && r.fps > 29.5, `sharpness ${r.scale.toFixed(2)}, ${r.fps.toFixed(0)} a second`);
+  ok(r.left === 0, `the city is ${r.left} steps thinner, and it did not help`);
 });
 
 test("a phone that chokes on shapes gets fewer of them, not a blur", () => {
