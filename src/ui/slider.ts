@@ -84,6 +84,12 @@ export class Slider {
     this.paint();
   }
 
+  // STUB:slider, Kenji's lights it properly
+  call(on: boolean, notch?: number) {
+    this.root.classList.toggle("called", on);
+    if (this.o.stops) this.root.querySelectorAll<HTMLElement>(".stop").forEach((e, i) => e.classList.toggle("target", on && i === notch));
+  }
+
   /** Follow the airplane when something else moved the lever. */
   set(v: number) {
     if (this.held !== null) return;

@@ -154,6 +154,36 @@ export class View {
     this.frozen = 1.6;
   }
 
+  // STUB:view, Sam's take their place
+  side = 0;
+  bare = false;
+  entering = false;
+  private went = 0;
+  private wide = 0;
+  private from = { x: 0, y: 0, z: 0, h: 0, p: 0, fov: 0 };
+  private left = 0;
+  enter(seconds: number) {
+    const c = this.cam;
+    this.from = { x: c.x, y: c.y, z: c.z, h: Math.atan2(c.f[0], c.f[1]), p: Math.asin(c.f[2]), fov: c.fov };
+    this.went = Math.max(seconds, 1e-3);
+    this.left = seconds;
+    this.entering = seconds > 0;
+    this.look = "cockpit";
+    this.side = this.wide = 0;
+  }
+  splashShot() {
+    this.look = "outside";
+    Object.assign(this.orbit, { a: 0.95, e: 0.09, d: 62 });
+  }
+  home(start: Flight["start"], dt: number, w: number, h: number, f: Flight) {
+    this.look = "outside";
+    this.side = this.wide = 0.18;
+    Object.assign(this.orbit, start === "runway" ? { a: 0.62, e: 0.045, d: 50 } : start === "birds" ? { a: 2.2, e: 0.06, d: 58 } : { a: 0.75, e: 0.09, d: 54 });
+    this.orbit.a += Math.sin(this.time * 0.05) * 0.12;
+    this.hud = 0;
+    this.draw(f, dt, w, h);
+  }
+
   /** Seconds the numbers of the touch stay where the eyes are. */
   private frozen = 0;
 
@@ -178,6 +208,7 @@ export class View {
     p.gear = a.gear;
     p.wet = a.inWater;
     this.time += dt;
+    if (this.entering && (this.left -= dt) <= 0) this.entering = false;
     const { cam } = this;
     this.kick *= Math.exp(-dt * 5);
     // The recorder has a rumble for a minute after the birds. It is strongest while the fans are still running down.
@@ -280,6 +311,16 @@ export class View {
       // Eyes rest six degrees below the nose, which keeps the water in sight in the flare.
       cam.aim(p.psi + jx * 0.05, p.theta, p.phi + jx * 0.12);
       tip(cam, -6 * DEG + jz * 0.06);
+      if (this.entering) {
+        const k = 1 - this.left / this.went;
+        const e = k * k * (3 - 2 * k);
+        const o = this.from;
+        cam.x = lerp(o.x, cam.x, e);
+        cam.y = lerp(o.y, cam.y, e);
+        cam.z = lerp(o.z, cam.z, e);
+        cam.fov = lerp(o.fov, cam.fov, e);
+        cam.aim(o.h + wrapPi(p.psi - o.h) * e, lerp(o.p, p.theta - 6 * DEG, e), p.phi * e);
+      }
     } else {
       cam.fov = 38 * DEG;
       cam.near = 4;
@@ -289,6 +330,8 @@ export class View {
       cam.y = p.y + Math.cos(h) * Math.cos(e) * d;
       cam.z = Math.max(1.6, p.z + 1 + Math.sin(e) * d);
       cam.lookAt(p.x, p.y, p.z + 2);
+      this.wide += (this.side - this.wide) * 0.06;
+      if (this.wide) cam.aim(h + Math.PI - Math.atan(this.wide * 2 * Math.tan(cam.fov / 2) * aspect), Math.asin(cam.f[2]), 0);
     }
     cam.update();
   }

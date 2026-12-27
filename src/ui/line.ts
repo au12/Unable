@@ -1,0 +1,84 @@
+import { FT } from "../sim/math.ts";
+import { FIXES, STRIKE_S, TOTAL_S } from "../story/track.ts";
+import type { Medal } from "../game/challenges.ts";
+import { el } from "./dom.ts";
+
+/** The real flight as one line, height over the way flown. The home screen picks a start on it, a crash ends on it. */
+export const TOP_FT = 3100;
+export type Track = readonly (readonly [s: number, ft: number])[];
+const REAL: Track = FIXES.map((q) => [q.s, q.z / FT] as const);
+/** Where the shorter starts sit on it, meters. */
+export const AT = { runway: 0, birds: STRIKE_S, river: 24_900 } as const;
+export const height = (s: number) => {
+  let i = 1;
+  while (i < REAL.length - 1 && REAL[i][0] < s) i++;
+  const [a, b] = [REAL[i - 1], REAL[i]];
+  return a[1] + ((b[1] - a[1]) * Math.min(Math.max((s - a[0]) / Math.max(b[0] - a[0], 1), 0), 1));
+};
+
+export const svg = (w: number, h: number, cls: string, inner: string) => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  s.setAttribute("class", cls);
+  s.setAttribute("aria-hidden", "true");
+  s.innerHTML = inner;
+  return s;
+};
+const path = (t: Track, X: (s: number) => number, Y: (ft: number) => number) => t.map(([s, ft], i) => `${i ? "L" : "M"}${X(s).toFixed(1)} ${Y(ft).toFixed(1)}`).join("");
+
+/** The whole flight in a box that stretches sideways. Strokes keep their width. */
+export function realLine(w: number, h: number): string {
+  return path(REAL, (s) => (s / TOTAL_S) * w, (ft) => h - (ft / TOP_FT) * h);
+}
+export function homeLine() {
+  const s = svg(1000, 100, "flightline", `<path class="water" d="M0 100H1000"/><path class="real" d="${realLine(1000, 100)}"/>`);
+  s.setAttribute("preserveAspectRatio", "none");
+  return s;
+}
+/** How far this one got, on the same line. */
+export function crashLine(t: Track, ended: string) {
+  const [w, h] = [780, 128];
+  const X = (s: number) => 8 + Math.min(s / TOTAL_S, 1.04) * (w - 48);
+  const Y = (ft: number) => h - 16 - (Math.min(ft, TOP_FT * 1.15) / TOP_FT) * (h - 44);
+  const z = t[t.length - 1] ?? [0, 0];
+  const [x, y] = [X(z[0]), Y(z[1])];
+  const right = x > w - 170;
+  return svg(w, h, "crashline", `<path class="water" d="M8 ${h - 15}H${w}"/><path class="theirs" d="${path(REAL, X, Y)}"/><path class="mine" d="${path(t, X, Y)}"/><circle cx="${x}" cy="${y}" r="7"/><text x="${right ? x - 14 : x + 14}" y="${Math.min(y - 8, h - 24)}" text-anchor="${right ? "end" : "start"}">${ended}</text>`);
+}
+
+/** The last mile and a half from the side: this landing and the real one. */
+const SPAN = 2600;
+const HIGH = 400;
+export function lastMile(tail: readonly (readonly number[])[]): { mine: Track; real: Track } {
+  const end = tail.length ? tail[tail.length - 1][0] : 0;
+  const last = REAL[REAL.length - 1][0];
+  return {
+    mine: tail.filter((q) => q[0] > end - SPAN && q[1] < HIGH * 1.08).map((q) => [q[0] - end, q[1]] as const),
+    real: REAL.filter((q) => q[0] > last - SPAN).map((q) => [q[0] - last, q[1]] as const),
+  };
+}
+export function milePaths(tail: readonly (readonly number[])[], w: number, h: number) {
+  const { mine, real } = lastMile(tail);
+  const X = (s: number) => w + (s / SPAN) * w;
+  const Y = (ft: number) => h - (Math.max(ft, 0) / HIGH) * h;
+  return { mine: path(mine, X, Y), real: path(real, X, Y), above: (mine[0]?.[1] ?? 0) > (real.find((q) => q[0] >= (mine[0]?.[0] ?? 0))?.[1] ?? 0), from: mine.length ? X(mine[0][0]) : w, at: mine.length ? Y(mine[0][1]) : h };
+}
+export function mileView(tail: readonly (readonly number[])[]) {
+  const [w, h] = [330, 58];
+  const m = milePaths(tail, w - 4, h - 8);
+  const s = svg(w, h + 14, "mileview", `<g transform="translate(2 13)"><path class="water" d="M0 ${h - 7}H${w - 4}"/><path class="theirs" d="${m.real}"/><path class="mine" d="${m.mine}"/><text x="${Math.min(m.from + 4, w * 0.6)}" y="${m.above ? Math.max(m.at - 5, 0) : Math.min(m.at + 17, h - 12)}" class="you">you</text><text x="${w * 0.36}" y="${m.above ? h - 16 : -2}">the real one</text></g>`);
+  s.setAttribute("aria-hidden", "false");
+  s.setAttribute("role", "img");
+  s.setAttribute("aria-label", "Height over the last mile and a half: this landing and the real one");
+  return s;
+}
+
+/** Gold is 1, as on a podium, so nobody has to tell the colors apart. */
+export const PLACE = { gold: 1, silver: 2, bronze: 3 } as const;
+export function disc(m: Medal, big = false) {
+  const e = el("i", `medal ${m ?? "none"}${big ? " big" : ""}`, m ? String(PLACE[m]) : "");
+  e.setAttribute("role", "img");
+  e.setAttribute("aria-label", m ?? "no medal yet");
+  return e;
+}
+export const medalOf = (points: number): Medal => (points >= 95 ? "gold" : points >= 70 ? "silver" : points >= 40 ? "bronze" : null);
