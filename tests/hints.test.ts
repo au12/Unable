@@ -160,6 +160,9 @@ test("below 150 feet no word ever fights the marks", () => {
             }
             const s = hints.say(f, somebody()).text;
             heard.add(s);
+            ok(!/FLAPS|flaps/.test(s), `${s} at ${ft} ft: too late for that`);
+            // Hanging there while the speed runs out is what loses most landings. Never in silence.
+            if (!bank && ft < 100 && ft > 8 && kt < 135 && Math.abs(fpm) < 100) ok(s !== "", `nothing said at ${ft} ft, ${kt} kt, sinking ${fpm}`);
             const l = lies(ft, kt, fpm);
             const at = `"${s}" at ${ft} ft, ${kt} kt, sinking ${fpm}, and the marks ask for ${want(ft, kt).toFixed(0)}`;
             if (/Pull|[Bb]ack|Hold it/.test(s)) ok(l >= 0, at);

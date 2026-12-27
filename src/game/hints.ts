@@ -170,7 +170,7 @@ export class Hints {
     // Low down the sink kills first, then the wings.
     if (ft < CUE_FROM && this.sinking(f, ft, fpm)) return true;
     // Still clean this low: nothing else will slow her down in time.
-    if (f.struck && f.committed && !f.challenge && !who.passed && f.c.flaps < 2 && ft > 40 && ft < 450 && a.cas < 210 * KT) return this.askFlaps(who);
+    if (f.struck && f.committed && !f.challenge && !who.passed && f.c.flaps < 2 && ft > CUE_FROM && ft < 450 && a.cas < 210 * KT) return this.askFlaps(who);
     const deg = a.phi / DEG;
     this.bank = ft < 200 && Math.abs(deg) > (this.bank ? 4 : 10) ? Math.sign(deg) : 0;
     // Somebody who is rolling out of it already needs no word.
@@ -272,7 +272,7 @@ export class Hints {
     // Without them there is no landing under 160 knots, so this comes before everything else, however late.
     if (c.flaps >= 3 || f.challenge?.lock?.flaps || (c.flaps === 2 && ft < 110)) this.flapped = true;
     if (ft > 650) return;
-    if (!this.flapped && kt < 210 && ft > 15) return this.askFlaps(who);
+    if (!this.flapped && kt < 210 && ft > CUE_FROM) return this.askFlaps(who);
 
     if (ft > CUE_FROM) {
       if (kt > (this.fast ? DOWN_AT : FAST)) {
@@ -293,8 +293,8 @@ export class Hints {
     if (side < 0) return;
     this.nose = ft < 30 && a.theta > (this.nose ? 15 : 15.5) * DEG && kt > 118;
     if (this.nose) return this.put("Nose too |high|. Hold it");
-    if (ft > 15) return;
+    if (ft > 25 && kt > 135) return;
     if (kt > 120) return this.put("Hold it off until |120|", (140 - kt) / 20);
-    if (ft < 8 && fpm > 0) this.put("Keep |easing| back until she touches");
+    if (ft <= 15 && fpm > 0) this.put("Keep |easing| back until she touches");
   }
 }
