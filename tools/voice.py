@@ -28,6 +28,7 @@ LINES = [
     ("caution", "Caution! Terrain.", 1.1),
     ("terrain", "Terrain! Terrain!", 1.15),
     ("pullup", "Pull up!", 1.1),
+    ("sinkrate", "Sink rate!", 1.15),
     ("speed", "Speed. Speed. Speed.", 1.2),
     ("stall", "Stall. Stall.", 1.15),
     ("retard", "Retard.", 1.1),
