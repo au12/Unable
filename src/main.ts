@@ -887,7 +887,8 @@ class Game {
   step(dt: number) {
     const { flight: f, view, ui, input } = this;
     ui.tick(dt);
-    this.quality.tick(dt, this.state === "flying" || this.state === "after", f.a.ra);
+    // The first screen and the results move, too. A slow phone has found its sharpness there before anybody flies.
+    this.quality.tick(dt, this.state !== "paused", f.a.ra);
     const { width: w, height: h } = this.quality.fit();
     if (this.state === "flying" && (this.breath > 0 || this.moving > 0)) {
       // On the way into the seat, or just back: the airplane waits, and the hands find their middle.
