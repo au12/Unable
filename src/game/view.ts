@@ -511,9 +511,9 @@ export class View {
         eye.a = from.a + wrapPi(eye.a - from.a) * k;
         eye.r = lerp(from.r, eye.r, k);
         eye.z = lerp(from.z, eye.z, k);
-        // On the way she stays in the picture: outside, the eye turns to her before it has got where it is going.
+        // On the way she stays in the picture: once outside, the eye turns to her before it has got where it is going.
         const yaw = from.yaw + wrapPi(eye.yaw - from.yaw) * k;
-        const her = this.look === "cockpit" ? 1 - smooth(0.35, 0.8, u) : smooth(0.08, 0.42, u) * (1 - smooth(0.7, 1, u));
+        const her = smooth(20, 28, eye.r) * (this.look === "cockpit" ? smooth(0, 0.2, u) : 1 - smooth(0.7, 1, u));
         eye.yaw = yaw + wrapPi(eye.a + Math.PI - yaw) * her;
         eye.pitch = lerp(from.pitch, eye.pitch, k);
         eye.bank = lerp(from.bank, eye.bank, k);
