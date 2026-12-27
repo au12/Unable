@@ -31,7 +31,7 @@ void main() {
     // High above it a veil of ice, drawn out by the wind.
     vec2 e = (d.xy / (d.z + 0.12)) * mat2(0.8, 0.6, -0.6, 0.8);
     float ice = texture(u_waves, e * vec2(0.035, 0.17) + 0.1).a * 0.6 + texture(u_waves, e * vec2(0.11, 0.71)).a * 0.4;
-    c += (vec3(0.20, 0.195, 0.20) + vec3(0.42, 0.27, 0.12) * g8) * smoothstep(0.42, 0.85, ice) * smoothstep(0.02, 0.25, d.z);
+    c += (vec3(0.20, 0.195, 0.20) + vec3(0.42, 0.27, 0.12) * g8) * smoothstep(0.42, 0.85, ice) * smoothstep(0.02, 0.25, d.z) * 0.33;
     c = mix(c, mix(far(g), cl, smoothstep(0.0, 0.16, d.z) * 0.75 + 0.25), k * 0.9);
   }
   // The disc itself, half drowned in its own light.
@@ -54,13 +54,13 @@ export class SkyView {
     gl.uniform1i(this.p.u.u_waves, 2);
   }
 
-  draw(cam: { r: Float64Array; u: Float64Array; f: Float64Array; fov: number; aspect: number }) {
+  draw(cam: { r: Float64Array; u: Float64Array; f: Float64Array; fov: number; aspect: number; shift: number }) {
     const gl = this.gl;
     const t = Math.tan(cam.fov / 2);
     for (let i = 0; i < 3; i++) {
       this.m[i] = cam.r[i] * t * cam.aspect;
       this.m[3 + i] = cam.u[i] * t;
-      this.m[6 + i] = cam.f[i];
+      this.m[6 + i] = cam.f[i] - cam.shift * this.m[i];
     }
     this.p.use();
     gl.uniformMatrix3fv(this.p.u.u_ray, false, this.m);

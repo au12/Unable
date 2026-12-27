@@ -1,5 +1,6 @@
 import { Camera } from "../render/camera.ts";
 import { Cracks, Glass, Spray } from "../render/effects.ts";
+import { Lamps } from "../render/lamps.ts";
 import type { GL } from "../render/gl.ts";
 import { drawHoops, drawHud, drawWay, HOOP_H, type Hoop, type HudState } from "../render/hud.ts";
 import { Lines } from "../render/lines.ts";
@@ -7,8 +8,11 @@ import { bodyMatrix } from "../render/mesh.ts";
 import type { Scene } from "../render/scene.ts";
 import { clamp, DEG, FT, KT, lerp, smooth, wrapPi } from "../sim/math.ts";
 import { atDistance, atTime, REAL, STRIKE_S, TOTAL_S } from "../story/track.ts";
+import { ferryAt, FERRIES } from "../world/ferries.ts";
 import { airliner, ferry, flapAngle, legOut, rescue, skein } from "../world/models.ts";
-import type { Flight } from "./flight.ts";
+import { RUNWAY_Z, RUNWAYS } from "../world/airport.ts";
+import { want } from "./cue.ts";
+import type { Flight, Start } from "./flight.ts";
 import { Splash } from "./splash.ts";
 import { newPose, type Pose, type Tape } from "./tape.ts";
 
@@ -24,15 +28,18 @@ export const HOOPS: readonly Hoop[] = (() => {
   return o;
 })();
 
-/** Ferries on their usual crossings: from New Jersey to midtown, more or less where they were that afternoon. */
-const FERRIES = [
-  { ax: -5230, ay: -5010, bx: -3990, by: -5560, t: 460, p: 0.35 },
-  { ax: -5230, ay: -5010, bx: -3990, by: -5560, t: 460, p: 0.86 },
-  { ax: -5700, ay: -6700, bx: -4040, by: -5700, t: 610, p: 0.55 },
-  { ax: -6100, ay: -8200, bx: -4430, by: -7050, t: 640, p: 0.2 },
-];
-
 export type Look = "cockpit" | "outside";
+/** Where an eye is and looks, seen from the airplane: around her, out and up, then the way it looks. */
+interface Eye {
+  a: number;
+  r: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  bank: number;
+  fov: number;
+  shift: number;
+}
 interface Shape {
   vao: WebGLVertexArrayObject;
   count: number;
@@ -60,6 +67,7 @@ export class View {
   /** The slides and the people, and how much of the shape each of them takes. */
   private readonly out: Shape & { first: number; each: number };
   private readonly cracks: Cracks;
+  private readonly lamps: Lamps;
   /** How far in the levers reach, as a share of the width. */
   edge = 0.106;
   private readonly m = new Float32Array(9);
@@ -70,14 +78,42 @@ export class View {
   /** Cockpit shake, meters and radians, and its speed. */
   private shake = 0;
   private kick = 0;
-  private blend = 0;
+  /** The pilot's head on its neck: up and down, and nodding, with their speeds. Meters, radians, a second. */
+  private bob = 0;
+  private bobV = 0;
+  private nod = 0;
+  private nodV = 0;
+  /** The last frame's speeds, to feel the change of them. */
+  private wasGs = -1;
+  private wasVs = 0;
+  /** Where the camera outside thinks she is going. It follows a moment later. Null until it has seen her. */
+  private follow: number | null = null;
+  private climb = 0;
+  /** Which way she flies, not which way she points. */
+  private track = 0;
+  private gamma = 0;
+  /** The eye in the last frame, and where a move of it began. */
+  private readonly eye: Eye = { a: 0, r: 0, z: 0, yaw: 0, pitch: 0, bank: 0, fov: 0.7, shift: 0 };
+  private readonly from: Eye = { ...this.eye };
+  /** A move under way: seconds gone, and how many it takes. 0 for none. */
+  private moved = 0;
+  private moves = 0;
+  /** Where the orbit is while nobody has touched it, so that it may drift. Below zero if somebody has. */
+  private idle = -1;
+  /** Seconds on the home screen. */
+  private homeT = 0;
+  /** How far to the right of the middle she stands from outside, as a share of the width, for words on the left. Eased. */
+  side = 0;
+  private sideNow = 0;
+  /** Neither numbers nor marks, for the challenge of that name. */
+  bare = false;
   private time = 0;
   /** Seconds since the river came over the nose. */
   get washed() {
     return this.splash.washed;
   }
   private readonly rescue = FERRIES.map(() => ({ x: 0, y: 0, h: 0, on: false }));
-  private readonly hudState: HudState = { kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, landing: false, vls: 0, on: 1, edge: 0, touch: null };
+  private readonly hudState: HudState & { gsKt: number; want: number; stallKt: number; bare: boolean; chase: boolean } = { gsKt: 0, want: 0, stallKt: 0, bare: false, chase: false, kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, landing: false, vls: 0, on: 1, edge: 0, touch: null };
   private fpm = 0;
 
   constructor(gl: GL, scene: Scene) {
@@ -98,6 +134,7 @@ export class View {
     this.geese = scene.mesh.load(skein());
     const r = rescue();
     this.out = { ...scene.mesh.load(r.model), first: r.first, each: r.each };
+    this.lamps = new Lamps(gl);
     this.cracks = new Cracks(new Lines(gl, 900));
   }
 
@@ -117,6 +154,7 @@ export class View {
     this.spray.draw(cam, 32);
     this.glass.hit(1);
     this.glass.draw(2, 0.01);
+    this.lamps.draw(cam, this.m, 0, 60, 0, 0, 32);
     this.lines.begin();
     this.lines.line(0, 0, 9, 9);
     this.lines.flush(64, 32);
@@ -127,7 +165,13 @@ export class View {
   reset() {
     this.look = "cockpit";
     this.chasing = false;
-    this.blend = 0;
+    this.bob = this.bobV = this.nod = this.nodV = 0;
+    this.wasGs = -1;
+    this.follow = null;
+    this.idle = -1;
+    this.moves = 0;
+    this.side = this.sideNow = 0;
+    this.hard = false;
     this.shake = this.kick = 0;
     this.splash.clear();
     this.glass.clear();
@@ -145,9 +189,96 @@ export class View {
   chase(on: boolean) {
     this.chasing = on;
     this.look = on ? "outside" : "cockpit";
-    if (on) Object.assign(this.orbit, { a: Math.PI - 0.12, e: 0.14, d: 78 });
+    this.follow = null;
+    this.idle = -1;
+    this.moves = 0;
+    if (on) Object.assign(this.orbit, { a: Math.PI, e: 0.13, d: 58 });
     else Object.assign(this.orbit, { a: 2.3, e: 0.13, d: 74 });
   }
+  /** From wherever the camera is now to wherever it belongs next, in one move. */
+  private move(seconds: number) {
+    Object.assign(this.from, this.eye);
+    this.moved = 0;
+    this.moves = seconds;
+  }
+
+  /** From outside into the seat, in one move. */
+  enter(seconds = 0.9) {
+    this.look = "cockpit";
+    this.chasing = false;
+    this.side = this.sideNow = 0;
+    this.move(seconds);
+  }
+  get entering() {
+    return this.moves > 0 && this.look === "cockpit";
+  }
+
+  /** From the seat out over the nose and round to beside her, low over the water, without a cut. It stays there and drifts. */
+  splashShot(seconds = 2.2) {
+    if (this.look === "outside" && !this.chasing) return;
+    this.chasing = false;
+    this.look = "outside";
+    Object.assign(this.orbit, { a: 1.92, e: 0.05, d: 47 });
+    this.idle = this.orbit.a;
+    this.follow = null;
+    this.move(seconds);
+  }
+
+  /** The picture behind the first screen: the airplane big, the low sun behind her, the world going by. */
+  home(start: Start, dt: number, w: number, h: number, _f?: Flight) {
+    // The first of it is there at once, not eased in.
+    if (!this.homeT || this.look !== "outside") this.sideNow = this.side;
+    this.time += dt;
+    this.homeT += dt;
+    const p = this.pose;
+    const t = this.homeT;
+    const o = this.orbit;
+    p.phi = p.gear = p.flap = 0;
+    p.wet = false;
+    let from = 60 * DEG;
+    if (start === "runway") {
+      const r = RUNWAYS[0];
+      p.x = r.x + Math.sin(r.heading) * 118;
+      p.y = r.y + Math.cos(r.heading) * 118;
+      p.z = RUNWAY_Z + 3.52;
+      p.psi = r.heading;
+      p.theta = 0;
+      p.gear = 1;
+      p.flap = 1;
+      o.d = 41;
+      o.e = -0.018;
+    } else {
+      // Along the real route, over and over: a few miles of it, then the same again.
+      const birds = start === "birds";
+      const s = birds ? STRIKE_S - 5200 + ((t * 95) % 5000) : TOTAL_S - 8200 + ((t * 72) % 7000);
+      const f = atDistance(s);
+      const b = atDistance(s - 260);
+      const n = atDistance(s + 260);
+      p.x = f.x;
+      p.y = f.y;
+      p.z = birds ? Math.max(f.z, 620) : 62;
+      p.psi = Math.atan2(n.x - b.x, n.y - b.y);
+      p.theta = (birds ? 9 : 5) * DEG;
+      p.phi = Math.sin(t * 0.31) * 1.6 * DEG;
+      p.flap = birds ? 0 : 2;
+      from = (birds ? 63 : 58) * DEG;
+      o.d = birds ? 46 : 52;
+      o.e = birds ? 0.045 : 0.06;
+    }
+    o.a = from + Math.sin(t * 0.09) * 5 * DEG - p.psi;
+    this.follow = null;
+    this.idle = -1;
+    this.look = "outside";
+    this.chasing = false;
+    this.moves = 0;
+    this.camera(p, w / h, dt);
+    this.scene.begin(this.cam, this.time, w, h);
+    this.airplane(p, 0);
+    this.traffic();
+    this.scene.world(this.cam, this.time);
+    this.shine(p, h);
+  }
+
   /** The first touch of the river: drops on the glass at once, whatever comes after. */
   touched(force: number) {
     this.glass.hit(0.34 + 0.4 * force);
@@ -180,26 +311,36 @@ export class View {
     this.time += dt;
     const { cam } = this;
     this.kick *= Math.exp(-dt * 5);
+    this.feel(a.gs, a.vs, dt);
+    const fast = a.gs > 25 && !a.inWater;
+    this.track = fast ? a.track : a.psi;
+    this.gamma = fast ? a.gamma : 0;
+    if (this.hard && a.inWater) {
+      // Torn open behind, she takes on water: tail first, one wing low.
+      const k = smooth(1.5, 20, f.after);
+      p.theta += 5.5 * DEG * k;
+      p.phi += 3 * DEG * k;
+      p.z -= 0.9 * k;
+    }
     // The recorder has a rumble for a minute after the birds. It is strongest while the fans are still running down.
     const hurt = f.struck && !a.inWater && f.start !== "river" ? 0.05 + 0.55 * Math.exp(-f.since / 4) + 0.14 * clamp((57 - f.since) / 20, 0, 1) : 0.02;
-    const rough = clamp((3 - a.margin) / 3, 0, 1) * (a.tas > 25 && !a.inWater ? 1 : 0) * 0.35 + (a.onGround ? clamp(a.gs / 70, 0, 1) * 0.12 : 0) + (a.inWater ? clamp(a.gs / 60, 0, 1) * 0.9 : 0) + hurt;
+    const rough = clamp((3.5 - a.margin) / 3.5, 0, 1) * (a.tas > 25 && !a.inWater ? 1 : 0) * 0.6 + (a.onGround ? clamp(a.gs / 70, 0, 1) * 0.12 : 0) + (a.inWater ? clamp(a.gs / 60, 0, 1) * 0.9 : 0) + hurt;
     this.shake = lerp(this.shake, rough, Math.min(1, dt * 6));
-    const out = this.look === "outside" ? 1 : 0;
-    this.blend = clamp(this.blend + (out - this.blend) * Math.min(1, dt * 1.6), 0, 1);
-    if (out && this.blend > 0.995) this.blend = 1;
     this.splash.step(p, a.ve, a.vn, a.vs, dt);
-    this.camera(p, w / h);
+    this.camera(p, w / h, dt);
     this.scene.begin(cam, this.time, w, h);
-    if (this.look === "outside") {
+    const out = this.outside();
+    if (out) {
       this.airplane(p, 0);
       this.people(f, p);
     }
     this.ferries(f, dt);
     this.birds(f, p);
     this.scene.world(cam, this.time);
+    if (out) this.shine(p, h);
     this.spray.step(dt);
     this.spray.draw(cam, h);
-    if (this.look === "cockpit") {
+    if (!out) {
       this.glass.draw(w / h, dt);
       if (f.struck) this.cracks.draw(w, h, f.start === "river" ? 99 : f.since);
     }
@@ -220,15 +361,16 @@ export class View {
     this.time += dt;
     // Back at the beginning: dry again.
     if (t < this.watched) {
+      this.follow = null;
       this.splash.clear();
       this.theirs.clear();
     }
     this.watched = t;
     const { x, y, z } = tape.at(t - 0.06, this.pose2);
     this.splash.step(p, (p.x - x) / 0.06, (p.y - y) / 0.06, (p.z - z) / 0.06, dt);
-    this.blend = 1;
     this.look = "outside";
-    this.camera(p, w / h);
+    this.moves = 0;
+    this.camera(p, w / h, dt);
     this.scene.begin(this.cam, this.time, w, h);
     this.airplane(p, 0);
     if (meet) {
@@ -257,38 +399,134 @@ export class View {
       }
     }
     this.scene.world(this.cam, this.time);
+    this.shine(tape.at(t, this.pose), h);
     this.spray.step(dt);
     this.spray.draw(this.cam, h);
   }
 
-  private camera(p: Pose, aspect: number) {
+  /** The airplane's own lights. */
+  private shine(p: Pose, h: number) {
     const { cam } = this;
+    this.lamps.draw(cam, bodyMatrix(p.psi, p.theta, p.phi, this.m), p.x - cam.x, p.y - cam.y, p.z - cam.z, this.time, h);
+  }
+
+  /** Is the eye outside the hull? On a move it passes through the nose, and that is not to be seen from inside. */
+  private outside() {
+    return this.moves ? this.eye.r > 21 : this.look === "outside";
+  }
+
+  /**
+   * What the body feels of a change of speed. The head sinks when she pulls and lifts when she drops, and is thrown
+   * forward when the river stops her. Two springs, stiff enough that nothing sways for longer than a second.
+   */
+  private feel(gs: number, vs: number, dt: number) {
+    if (dt <= 0) return;
+    if (this.wasGs < 0) {
+      this.wasGs = gs;
+      this.wasVs = vs;
+    }
+    const ahead = clamp((gs - this.wasGs) / dt, -20, 20);
+    const up = clamp((vs - this.wasVs) / dt, -20, 40);
+    this.wasGs = gs;
+    this.wasVs = vs;
+    // In small steps, so that a late frame can't make a spring fly apart.
+    const n = Math.ceil(Math.min(dt, 0.1) * 240);
+    const h = Math.min(dt, 0.1) / n;
+    for (let i = 0; i < n; i++) {
+      this.bobV += (-190 * this.bob - 13 * this.bobV - up * 0.55) * h;
+      this.bob += this.bobV * h;
+      this.nodV += (-120 * this.nod - 13 * this.nodV + ahead * 0.22) * h;
+      this.nod += this.nodV * h;
+    }
+    this.bob = clamp(this.bob, -0.16, 0.12);
+    this.nod = clamp(this.nod, -0.045, 0.03);
+  }
+
+  private camera(p: Pose, aspect: number, dt: number) {
+    const { cam, eye, from } = this;
     cam.aspect = aspect;
+    cam.shift = 0;
     if (this.look === "cockpit") {
-      cam.fov = 42 * DEG;
+      // A little wider when the ground goes by fast and close: speed is what moves at the edges.
+      const V = Math.max(0, this.wasGs);
+      cam.fov = (42 + 3.5 * smooth(35, 75, V) * (1 - smooth(8, 70, p.z))) * DEG;
       cam.near = 2.2;
       // The captain's eyes: well ahead of the balance point, and a little above it.
       const m = bodyMatrix(p.psi, p.theta, p.phi, this.m);
-      const [ex, ez] = [14.6, -1.25];
+      const ex = 14.6;
+      const ez = -1.25;
       const s = this.shake;
       const t = this.time;
       const jx = (Math.sin(t * 63) + Math.sin(t * 41 + 2)) * 0.012 * s + Math.sin(t * 97) * 0.03 * this.kick;
       const jz = (Math.sin(t * 71 + 1) + Math.sin(t * 37)) * 0.018 * s + Math.sin(t * 83) * 0.05 * this.kick;
       cam.x = p.x + m[0] * ex + m[6] * ez;
       cam.y = p.y + m[1] * ex + m[7] * ez;
-      cam.z = p.z + m[2] * ex + m[8] * ez + jz;
+      cam.z = p.z + m[2] * ex + m[8] * ez + jz + this.bob;
       // Eyes rest six degrees below the nose, which keeps the water in sight in the flare.
       cam.aim(p.psi + jx * 0.05, p.theta, p.phi + jx * 0.12);
-      tip(cam, -6 * DEG + jz * 0.06);
+      tip(cam, -6 * DEG + jz * 0.06 + this.nod);
     } else {
       cam.fov = 38 * DEG;
       cam.near = 4;
-      const { a, e, d } = this.orbit;
-      const h = p.psi + a;
-      cam.x = p.x + Math.sin(h) * Math.cos(e) * d;
-      cam.y = p.y + Math.cos(h) * Math.cos(e) * d;
-      cam.z = Math.max(1.6, p.z + 1 + Math.sin(e) * d);
-      cam.lookAt(p.x, p.y, p.z + 2);
+      const o = this.orbit;
+      if (this.idle >= 0) {
+        // Nobody has taken hold of it: it drifts round her, slowly.
+        if (o.a !== this.idle) this.idle = -1;
+        else this.idle = o.a += dt * 0.014;
+      }
+      // Flying from here it goes where she goes, not where she points. Otherwise it stays with her nose.
+      const to = this.chasing ? this.track : p.psi;
+      if (this.follow === null) {
+        this.follow = to;
+        this.climb = this.gamma;
+      }
+      const quick = 1 - Math.exp(-dt * (this.chasing ? 3.2 : 2.4));
+      this.follow += wrapPi(to - this.follow) * quick;
+      this.climb += (this.gamma - this.climb) * quick;
+      this.sideNow += (this.side - this.sideNow) * (1 - Math.exp(-dt * 5));
+      const h = this.follow + o.a;
+      const e = this.chasing ? o.e - this.climb * 0.8 : o.e;
+      // It feels a hit too, but it is a long way off.
+      const j = this.kick * 0.05;
+      cam.x = p.x + Math.sin(h) * Math.cos(e) * o.d;
+      cam.y = p.y + Math.cos(h) * Math.cos(e) * o.d;
+      cam.z = Math.max(1.6, p.z + 1 + Math.sin(e) * o.d) + Math.sin(this.time * 59) * j;
+      // In the chase she sits low in the picture, so that the river ahead and the circle are clear of her.
+      const on = this.chasing ? 90 * Math.max(0, -Math.cos(o.a)) : 0;
+      cam.lookAt(p.x + Math.sin(this.follow) * on, p.y + Math.cos(this.follow) * on, p.z + 2 + (on ? Math.tan(this.climb) * on + 5 : 0) + Math.sin(this.time * 47 + 1) * j);
+      cam.shift = this.sideNow * 2;
+    }
+    // Where that is, seen from her.
+    const dx = cam.x - p.x;
+    const dy = cam.y - p.y;
+    eye.a = Math.atan2(dx, dy) - p.psi;
+    eye.r = Math.sqrt(dx * dx + dy * dy);
+    eye.z = cam.z - p.z;
+    eye.yaw = Math.atan2(cam.f[0], cam.f[1]) - p.psi;
+    eye.pitch = Math.asin(clamp(cam.f[2], -1, 1));
+    eye.bank = Math.asin(clamp(-cam.r[2] / Math.max(0.05, Math.cos(eye.pitch)), -1, 1));
+    eye.fov = cam.fov;
+    eye.shift = cam.shift;
+    if (this.moves) {
+      this.moved += dt;
+      const u = this.moved / this.moves;
+      if (u >= 1) this.moves = 0;
+      else {
+        const k = u * u * u * (u * (u * 6 - 15) + 10);
+        eye.a = from.a + wrapPi(eye.a - from.a) * k;
+        eye.r = lerp(from.r, eye.r, k);
+        eye.z = lerp(from.z, eye.z, k);
+        eye.yaw = from.yaw + wrapPi(eye.yaw - from.yaw) * k;
+        eye.pitch = lerp(from.pitch, eye.pitch, k);
+        eye.bank = lerp(from.bank, eye.bank, k);
+        cam.fov = eye.fov = lerp(from.fov, eye.fov, k);
+        cam.shift = eye.shift = lerp(from.shift, eye.shift, k);
+        cam.near = 2.2;
+        cam.x = p.x + Math.sin(p.psi + eye.a) * eye.r;
+        cam.y = p.y + Math.cos(p.psi + eye.a) * eye.r;
+        cam.z = Math.max(1.4, p.z + eye.z);
+        cam.aim(p.psi + eye.yaw, eye.pitch, eye.bank);
+      }
     }
     cam.update();
   }
@@ -322,47 +560,65 @@ export class View {
 
   /** Once she has stopped, and only where everyone gets out: the slides first, then people, one after another. */
   private people(f: Flight, p: Pose) {
-    if (f.ending !== "water" || !this.saved || f.after < 16) return;
+    if (f.ending !== "water" || !this.saved || f.after < 7) return;
     const o = this.out;
-    const n = Math.floor((f.after - 24) / 0.55);
+    const n = Math.floor((f.after - 9) / 0.3);
     const count = Math.min(o.count, o.first + Math.max(0, n) * o.each);
     this.scene.mesh.draw({ vao: o.vao, count }, bodyMatrix(p.psi, p.theta, p.phi, this.m), p.x - this.cam.x, p.y - this.cam.y, p.z - this.cam.z);
   }
   /** Set with the score: whether this was a landing people walk away from. */
   saved = false;
+  /** Set with the score: she broke, and settles by the tail. */
+  hard = false;
+
+  /** Ferries on their crossings, for the home picture. */
+  private traffic() {
+    const { cam, m } = this;
+    const r = this.boatAt;
+    for (let i = 0; i < FERRIES.length; i++) {
+      ferryAt(i, this.time, r);
+      if (!cam.sees(r.x, r.y, 2, 16) || Math.abs(r.x - cam.x) + Math.abs(r.y - cam.y) > 7000) continue;
+      bodyMatrix(r.h, 0, 0, m);
+      this.scene.mesh.draw(this.boat, m, r.x - cam.x, r.y - cam.y, 0.3 - cam.z);
+    }
+  }
+  private readonly boatAt = { x: 0, y: 0, h: 0 };
 
   private ferries(f: Flight, dt: number) {
     const { cam, m } = this;
     if (Math.hypot(cam.x + 4600, cam.y + 5700) > 9000) return;
-    FERRIES.forEach((q, i) => {
+    for (let i = 0; i < FERRIES.length; i++) {
       const r = this.rescue[i];
-      const L = Math.hypot(q.bx - q.ax, q.by - q.ay);
       if (!r.on) {
-        // There and back, all afternoon.
-        const u = (this.time / q.t + q.p) % 1;
-        const k = u < 0.5 ? u * 2 : 2 - u * 2;
-        r.x = lerp(q.ax, q.bx, k);
-        r.y = lerp(q.ay, q.by, k);
-        r.h = Math.atan2(q.bx - q.ax, q.by - q.ay) + (u < 0.5 ? 0 : Math.PI);
+        // Where the flight itself counts them, so that a near miss is one.
+        ferryAt(i, f.t, r);
         // Down in the river and still there: everyone who can turns toward it.
-        if (f.ending === "water" && f.after > 7 + i * 2 && Math.hypot(r.x - f.a.x, r.y - f.a.y) < 5000) r.on = true;
+        if (f.ending === "water" && f.after > 3 + i && Math.hypot(r.x - f.a.x, r.y - f.a.y) < 5000) {
+          r.on = true;
+          // Two of them were already on their way. Only where nobody can see them jump.
+          const b = Math.atan2(r.x - f.a.x, r.y - f.a.y);
+          const x = f.a.x + Math.sin(b) * 420;
+          const y = f.a.y + Math.cos(b) * 420;
+          if (i < 2 && Math.hypot(r.x - f.a.x, r.y - f.a.y) > 520 && !cam.sees(r.x, r.y, 2, 30) && !cam.sees(x, y, 2, 30)) {
+            r.x = x;
+            r.y = y;
+          }
+        }
       } else {
         const dx = f.a.x - r.x;
         const dy = f.a.y - r.y;
         const d = Math.hypot(dx, dy);
-        const want = Math.atan2(dx, dy);
-        r.h += clamp(wrapPi(want - r.h), -0.22 * dt, 0.22 * dt);
+        r.h += clamp(wrapPi(Math.atan2(dx, dy) - r.h), -0.22 * dt, 0.22 * dt);
         const stop = 62 + i * 13;
         const v = 14.5 * clamp((d - stop) / 90, 0, 1);
         r.x += Math.sin(r.h) * v * dt;
         r.y += Math.cos(r.h) * v * dt;
       }
-      void L;
       const bob = Math.sin(this.time * 1.1 + i * 2) * 0.12;
-      if (!cam.sees(r.x, r.y, 2, 16) || Math.hypot(r.x - cam.x, r.y - cam.y) > 7000) return;
+      if (!cam.sees(r.x, r.y, 2, 16) || Math.hypot(r.x - cam.x, r.y - cam.y) > 7000) continue;
       bodyMatrix(r.h, bob * 0.03, bob * 0.12, m);
       this.scene.mesh.draw(this.boat, m, r.x - cam.x, r.y - cam.y, 0.3 + bob - cam.z);
-    });
+    }
   }
 
   private instruments(f: Flight, dt: number, w: number, h: number) {
@@ -370,8 +626,9 @@ export class View {
     const { a } = f;
     const s = this.hudState;
     L.begin();
-    const on = this.hud * (this.look === "cockpit" ? 1 : 0);
-    if (on > 0.01 || (this.frozen > 0 && this.look === "cockpit")) {
+    const seat = this.look === "cockpit";
+    const on = this.hud * (seat || this.chasing ? 1 : 0) * (this.moves ? smooth(0.6, 1, this.moved / this.moves) : 1);
+    if (on > 0.01 || (this.frozen > 0 && (seat || this.chasing))) {
       // Sink is what a landing is made of. Smooth it just enough to read.
       this.fpm += ((a.vs / FT) * 60 - this.fpm) * Math.min(1, dt / 0.16);
       // Standing still in a headwind reads zero, as it does on the real instrument.
@@ -389,6 +646,11 @@ export class View {
       s.airborne = a.airborne && !a.onGround;
       s.landing = s.airborne && f.struck;
       s.vls = a.vls;
+      s.stallKt = a.vls / 1.23;
+      s.gsKt = a.gs / KT;
+      s.want = want(Math.max(0, s.ra), s.gsKt);
+      s.bare = this.bare;
+      s.chase = !seat;
       s.on = on;
       s.edge = this.edge * w;
       let i = 0;

@@ -19,7 +19,9 @@ const vec3 SKYC = vec3(0.60, 0.74, 1.0);
 // What the distance fades into: cold blue with the sun behind you, gold toward it.
 vec3 far(float mu) {
   float m2 = mu * mu, m4 = m2 * m2;
-  return mix(vec3(0.335, 0.45, 0.62), vec3(0.88, 0.57, 0.27), m4 * (0.35 + 0.65 * m4));
+  // Straight from blue to gold leads through pink. A little green on the way keeps it air.
+  float k = m4 * (0.35 + 0.65 * m4), g = m2 * (1.0 - k);
+  return mix(vec3(0.335, 0.45, 0.62), vec3(0.88, 0.57, 0.27), k) + vec3(-0.03, 0.055, -0.03) * g;
 }
 // Clear and cold, a pale band at the horizon, and a low sun in the haze to the southwest.
 vec3 sky(vec3 d) {
@@ -28,7 +30,8 @@ vec3 sky(vec3 d) {
   float low = exp(-h * 4.6);
   vec3 c = mix(vec3(0.050, 0.125, 0.335), far(mu), low);
   float m2 = mu * mu, m4 = m2 * m2, m8 = m4 * m4, m16 = m8 * m8, m32 = m16 * m16;
-  c += vec3(0.20, 0.125, 0.04) * m8 * (1.0 - low) + vec3(0.90, 0.48, 0.18) * m32 * (0.22 + 0.5 * m32 * m32);
+  c += vec3(-0.035, 0.030, -0.02) * m4 * (1.0 - low) * (1.0 - m8);
+  c += vec3(0.16, 0.125, 0.035) * m8 * (1.0 - low) + vec3(0.90, 0.48, 0.18) * m32 * (0.22 + 0.5 * m32 * m32);
   return c;
 }
 // Haze: thickest low down, and it takes the blue first, so near things keep their colors and far ones turn blue.

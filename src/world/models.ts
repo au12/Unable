@@ -16,6 +16,10 @@ export const LEG = 3;
 export const DARK = 4;
 export const FERRY = 5;
 export const GOOSE = 6;
+/** Polished: engine lips and the hot end. */
+export const CHROME = 7;
+/** The wing, whose slats and panels the shader draws. */
+export const SPAR = 8;
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -192,12 +196,12 @@ export function airliner(): Model {
     const t = 1.45 * (0.2969 * Math.sqrt(c) - 0.126 * c - 0.3516 * c * c + 0.2843 * c ** 3 - 0.1015 * c ** 4) * 5 * 0.69;
     prof.push([c, a < Math.PI ? t : -t * 0.78]);
   }
-  const foil = (sec: readonly (readonly number[])[], col: RGB, vertical = false) => {
+  const foil = (sec: readonly (readonly number[])[], col: RGB, vertical = false, m = PAINT) => {
     // [span, leading edge x, chord, z, thickness share]
     for (const side of vertical ? [1] : [1, -1]) {
       const rr = sec.map(([y, le, ch, z, t]) => prof.map(([c, h]): V3 => (vertical ? [le - c * ch, h * t * ch, z] : [le - c * ch, side * y, z - h * t * ch])));
       if ((side < 0) !== vertical) for (const r of rr) r.reverse();
-      b.skin(rr, () => col, PAINT);
+      b.skin(rr, () => col, m);
     }
   };
   foil(
@@ -214,6 +218,8 @@ export function airliner(): Model {
       [17.05, -4.5, 0.9, -0.28, 0.005],
     ],
     WING,
+    false,
+    SPAR,
   );
   foil(
     [
@@ -250,9 +256,21 @@ export function airliner(): Model {
         [x1 - c, s * y1, z1 + 0.04],
         [x0 - c, s * y0, z0 + 0.04],
       ];
-      const o = s > 0 ? q : [q[1], q[0], q[3], q[2]];
-      b.quad(o[0], o[1], o[2], o[3], [0.62, 0.64, 0.66], FLAP);
-      b.quad(o[3], o[2], o[1], o[0], [0.5, 0.52, 0.54], FLAP);
+      // A thin wedge: a rounded front, thickest there, sharp behind. Both sides in one skin.
+      const at = (e: number, t: number, h: number): V3 => {
+        const [p, r] = e ? [q[1], q[2]] : [q[0], q[3]];
+        return [lerp(p[0], r[0], t), p[1], lerp(p[2], r[2], t) - h * c];
+      };
+      const shape: [number, number][] = [[0, 0], [0.03, 0.045], [0.14, 0.075], [0.45, 0.055], [1, 0.004], [1, -0.004], [0.45, -0.03], [0.1, -0.05]];
+      const [r0, r1] = [0, 1].map((e) => shape.map(([t, h]) => at(e, t, h)));
+      const rr = s > 0 ? [r0, r1] : [[...r0].reverse(), [...r1].reverse()];
+      b.skin(rr, () => [0.6, 0.62, 0.64], FLAP);
+      for (const [r, out] of [[r0, false], [r1, true]] as const)
+        for (let k = 1; k < 4; k++) {
+          const f: V3[] = [r[k], r[k + 1], r[7 - k], r[(8 - k) % 8]];
+          if (out === s > 0) f.reverse();
+          b.quad(f[0], f[1], f[2], f[3], [0.5, 0.52, 0.54], FLAP);
+        }
     }
   for (const s of [1, -1]) {
     // The fairings over the flap tracks.
@@ -277,11 +295,12 @@ export function airliner(): Model {
 
     // Engines: lip, cowl and nozzle, the dark duct, the fan and its spinner, the hot end.
     const [y, z] = [s * 5.75, 1.72];
-    tube(b, [[4.42, 0.9], [4.52, 0.95], [4.5, 1.02], [4.34, 1.08], [3.8, 1.16], [2.8, 1.21], [1.6, 1.19], [0.5, 1.08], [-0.3, 0.92], [-0.62, 0.84]], y, z, 28, (r) => (r < 4 ? METAL : WHITE), PAINT);
+    tube(b, [[4.42, 0.9], [4.52, 0.95], [4.5, 1.02], [4.34, 1.08], [3.8, 1.16], [2.8, 1.21], [1.6, 1.19], [0.5, 1.08], [-0.3, 0.92], [-0.62, 0.84]], y, z, 28, () => WHITE, PAINT);
+    tube(b, [[4.41, 0.895], [4.525, 0.95], [4.505, 1.025], [4.33, 1.085]], y, z, 28, () => [0.80, 0.81, 0.83], CHROME);
     tube(b, [[4.42, 0.9], [4.1, 0.87], [3.6, 0.87]], y, z, 28, () => [0.09, 0.09, 0.1], DARK, true);
     tube(b, [[3.62, 0.88], [3.6, 0.3]], y, z, 28, (r) => (r ? [0.16, 0.16, 0.17] : [0.06, 0.06, 0.065]), DARK);
     tube(b, [[3.62, 0.3], [3.8, 0.24], [3.96, 0.13], [4.03, 0.01]].reverse() as [number, number][], y, z, 14, () => [0.2, 0.2, 0.21], DARK);
-    tube(b, [[-0.3, 0.66], [-1.0, 0.58], [-1.7, 0.42], [-1.72, 0.3], [-2.4, 0.02]], y, z, 18, () => [0.33, 0.31, 0.3], PAINT);
+    tube(b, [[-0.3, 0.66], [-1.0, 0.58], [-1.7, 0.42], [-1.72, 0.3], [-2.4, 0.02]], y, z, 18, () => [0.42, 0.39, 0.36], CHROME);
     const pylon: V3[] = [
       [3.1, 0, 0.62],
       [0.9, 0, 0.42],
