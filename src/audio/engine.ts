@@ -42,6 +42,9 @@ export class Sound {
   private raw: Record<string, ArrayBuffer> = {};
   private saying = 0;
   onError: (what: string) => void = () => {};
+  /** Something else took the sound away: a phone call, an alarm, a voice assistant. */
+  onSilenced: () => void = () => {};
+  private resting = false;
 
   /**
    * Fetch the recordings and unpack them, both while the city is still loading, so the first tap has
@@ -97,6 +100,9 @@ export class Sound {
 
   private build() {
     const c = this.ctx!;
+    c.onstatechange = () => {
+      if (c.state !== "running" && !this.resting) this.onSilenced();
+    };
     this.master = c.createGain();
     const lim = c.createDynamicsCompressor();
     lim.threshold.value = -10;
@@ -296,6 +302,7 @@ export class Sound {
   /** Quiet and out of the way: a phone call, another app, the pause screen. */
   async pause(on: boolean) {
     if (!this.ctx) return;
+    this.resting = on;
     try {
       if (on && this.ctx.state === "running") await this.ctx.suspend();
       else if (!on && this.ctx.state !== "running") await this.ctx.resume();

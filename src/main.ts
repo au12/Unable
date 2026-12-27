@@ -43,6 +43,9 @@ class Game {
   private asleep = false;
   /** Frames drawn since the picture stopped moving. */
   private stillFor = 0;
+  /** Milliseconds between the screen's own beats, and when the last one was. */
+  private pace = 16;
+  private seen = 0;
   private last = 0;
   private replayT = 0;
   private score: Score | null = null;
@@ -92,7 +95,8 @@ class Game {
     host.onBack = () => this.back();
     // Both thumbs down is the way to start on a phone: hands are then where they will be flying.
     window.addEventListener("pointerdown", (e) => {
-      if (e.pointerType !== "touch") return;
+      // A finger on a button means the button.
+      if (e.pointerType !== "touch" || (e.target as Element).closest?.("button")) return;
       this.thumbs.add(e.pointerId);
       if (this.woken && this.thumbs.size >= 2 && this.state === "ready") void this.begin();
       else if (this.woken && this.thumbs.size >= 2 && this.state === "results") this.retry();
@@ -117,9 +121,14 @@ class Game {
     this.world = l.world;
     this.scene = new Scene(gl, l, format);
     for (const [k, d] of early) this.scene.putTile(k, d);
+    // The chip has its own copy of the shapes now: 37 MB the page can have back.
+    l.world.chunks.length = 0;
+    l.world.terrain.vertices = new ArrayBuffer(0);
+    l.world.terrain.indices = new Uint32Array(0);
     this.view = new View(gl, this.scene);
     await Promise.all([l.pictures, sound]);
     this.scene.tilesDone();
+    this.view.warm();
     if (host.native) {
       this.woken = true;
       void this.sound.unlock().then(() => this.levels());
@@ -519,6 +528,10 @@ class Game {
 
   private frame = (now: number) => {
     requestAnimationFrame(this.frame);
+    // A 120 Hz screen gets every other beat: an even 60 looks better than an uneven 80, and stays cooler.
+    this.pace += (Math.min(now - this.seen, 17) - this.pace) * 0.05;
+    this.seen = now;
+    if (this.pace < 9.6 && now - this.last < 12) return;
     const dt = clamp((now - this.last) / 1000, 0, 0.1);
     this.last = now;
     // Behind the pause screen and the settings nothing moves: the last picture stays, and the chip rests.
@@ -529,7 +542,7 @@ class Game {
   /** One frame. Kept apart from the browser's clock so tests can drive it. */
   step(dt: number, now = performance.now()) {
     const { flight: f, view, ui, input } = this;
-    this.quality.tick(dt, this.state === "flying");
+    this.quality.tick(dt, this.state === "flying", f.a.ra);
     const { width: w, height: h } = this.quality.fit();
     if (this.state === "flying" || this.state === "after") {
       if (!f.ending) input.sample(f.c, dt);
@@ -573,6 +586,7 @@ class Game {
 const game = new Game();
 (window as unknown as { unable: Game }).unable = game;
 record.doing("loading");
+game.sound.onSilenced = () => game.pause(true);
 game.sound.onError = (e) => record.warn("sound", e);
 game.canvas.addEventListener("webglcontextlost", (e) => {
   e.preventDefault();

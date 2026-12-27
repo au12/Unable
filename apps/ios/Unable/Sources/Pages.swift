@@ -3,7 +3,8 @@ import WebKit
 /// The game's files, from the app itself. Nothing here ever goes to a network.
 final class Pages: NSObject, WKURLSchemeHandler {
     static let scheme = "unable"
-    static let home = URL(string: "unable://app/")!
+    /// "localhost" makes it a secure page, which the clipboard and others ask for. Scores belong to this address: never change it.
+    static let home = URL(string: "unable://localhost/")!
     private let web = Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true).standardizedFileURL
     private let io = DispatchQueue(label: "pages", qos: .userInitiated, attributes: .concurrent)
     private var live = Set<ObjectIdentifier>() // asked for and not answered or called off yet; main thread only

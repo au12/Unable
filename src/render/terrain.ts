@@ -70,7 +70,7 @@ void main() {
   float wet = smoothstep(-0.5, 0.5, d / max(px, 0.06));
   // Close up the photograph runs out of pixels. A little grain keeps the ground from going to fog.
   float near = clamp(1.0 - px * 2.2, 0.0, 1.0);
-  if (near > 0.0) {
+  if (near > 0.0 && wet < 1.0) {
     vec2 g = (v_rel.xy + cam.xy);
     float grain = texture(u_waves, g * 0.043).a * 0.5 + texture(u_waves, g * 0.31).a * 0.5 - 0.5;
     land *= 1.0 + grain * 0.75 * near;

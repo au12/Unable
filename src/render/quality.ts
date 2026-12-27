@@ -1,8 +1,9 @@
 import { clamp } from "../sim/math.ts";
 
 /**
- * Keeps the picture smooth by choosing how sharp to draw it. It starts where the screen suggests,
- * steps down as soon as frames run late, and tries one step up again after a long good stretch.
+ * Keeps frames on time by choosing how sharp to draw. The screen's own beat is measured, so a phone
+ * that holds everything to 30 to save its battery is not mistaken for a slow one. It gives way within
+ * half a second, by as much as the lateness asks for, and it never tries for more near the water.
  */
 export class Quality {
   /** Share of full sharpness to hold, or 0 to decide by itself. */
@@ -14,50 +15,76 @@ export class Quality {
   drops = 0;
   fps = 60;
   private readonly canvas: HTMLCanvasElement;
-  private late = 0;
-  private n = 0;
-  private good = 0;
+  /** Seconds a frame takes here when nothing is late. */
+  private beat = 1 / 60;
   private ceiling: number;
+  private n = 0;
+  private sum = 0;
+  private late = 0;
+  private good = 0;
+  /** Seconds of clean running before trying a sharper picture. Doubles each time that was a mistake. */
+  private patience = 10;
+  /** Where the picture stood before a run of drops, and how long frames took there. */
+  private was: { scale: number; mean: number; ceiling: number; tries: number } | null = null;
+  private near = 1;
   private readonly out = { width: 0, height: 0 };
-  private worst = 0;
 
-  constructor(canvas: HTMLCanvasElement, fixed: number) {
+  constructor(canvas: HTMLCanvasElement, fixed: number, start = 0) {
     this.canvas = canvas;
     this.fixed = fixed;
     const d = globalThis.devicePixelRatio || 1;
     this.best = Math.min(d, 3);
-    // Two pixels per point is past what eyes ask of a moving river; start there on dense screens.
-    this.scale = Math.min(d, 2);
-    this.ceiling = this.best;
+    // Two pixels per point is past what eyes ask of a moving river. More only makes heat.
+    this.ceiling = Math.min(d, 2);
+    this.scale = clamp(start || this.ceiling, 0.7, this.ceiling);
   }
 
-  tick(dt: number, live: boolean) {
+  /** `height`: meters above the river. Low down the water fills the picture and costs twice as much. */
+  tick(dt: number, live: boolean, height = 1e3) {
     if (dt <= 0) return;
     this.fps += (1 / dt - this.fps) * 0.03;
-    if (!live || this.fixed) return;
+    if (!live || this.fixed) return void (this.n = this.sum = this.late = 0);
+    // Only for a phone that has already had to give way once.
+    this.near = !this.drops || height > 130 ? 1 : height < 45 ? 0.78 : 0.88;
     this.n++;
-    if (dt > 0.0215) this.late++;
-    this.worst = Math.max(this.worst, dt);
-    if (this.n < 50) return;
+    this.sum += dt;
+    if (dt > this.beat * 1.4) this.late++;
+    if (this.sum < 0.75 && !(this.late > 7 && this.late > this.n * 0.5)) return;
+    const mean = this.sum / this.n;
     const share = this.late / this.n;
-    if (share > 0.22) {
-      this.drops++;
-      this.ceiling = this.scale;
-      this.scale = Math.max(0.6, this.scale * (share > 0.7 ? 0.75 : 0.86));
-      this.good = 0;
-    } else if (share < 0.02) {
-      if (++this.good > 9 && this.scale < this.ceiling * 0.99) {
-        this.scale = Math.min(this.ceiling * 0.97, this.scale * 1.12);
+    this.sum = this.late = this.n = 0;
+    // Faster than we thought it could be: the battery saver went off.
+    if (mean < this.beat * 0.7) this.beat = Math.max(mean, 1 / 60);
+    if (share <= 0.05) {
+      this.was = null;
+      this.good += 0.75;
+      if (this.good > this.patience && height > 200 && this.scale < this.ceiling * 0.99) {
+        this.scale = Math.min(this.ceiling, this.scale * 1.08);
         this.good = 0;
       }
-    } else this.good = 0;
-    this.n = this.late = 0;
-    this.worst = 0;
+      return;
+    }
+    this.good = 0;
+    const w = this.was;
+    if (w && w.tries >= 2 && mean > w.mean * 0.96) {
+      // A quarter of the pixels and not a bit faster: it is not the picture that is slow.
+      this.scale = w.scale;
+      this.ceiling = w.ceiling;
+      this.beat = mean;
+      this.was = null;
+      return;
+    }
+    if (w) w.tries++;
+    else this.was = { scale: this.scale, mean, ceiling: this.ceiling, tries: 1 };
+    this.drops++;
+    if (this.scale > this.ceiling * 0.9) this.ceiling = this.scale * 0.95;
+    this.patience = Math.min(80, this.patience * 1.6);
+    this.scale = Math.max(0.7, this.scale * clamp(Math.sqrt((0.86 * this.beat) / mean), 0.72, 0.93));
   }
 
   /** Size the canvas for this frame. */
   fit() {
-    const k = this.fixed ? clamp(this.fixed, 0.3, 1) * this.best : this.scale;
+    const k = this.fixed ? clamp(this.fixed, 0.3, 1) * this.best : this.scale * this.near;
     const c = this.canvas;
     const w = Math.max(2, Math.round(c.clientWidth * k));
     const h = Math.max(2, Math.round(c.clientHeight * k));

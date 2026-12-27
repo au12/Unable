@@ -36,7 +36,8 @@ class Motion(context: Context, private val rotation: () -> Int, private val onUp
 
     fun start() {
         if (on || sensor == null) return
-        on = sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
+        // A hundred times a second, so that no frame repeats an old reading.
+        on = sensors.registerListener(this, sensor, 10_000)
     }
 
     fun stop() {

@@ -72,6 +72,19 @@ const drag = async (p, sel, from, to) => {
   const b = await box(p, sel);
   await fingers(p, [[b.x + b.width / 2, b.y + b.height * from, b.x + b.width / 2, b.y + b.height * to]]);
 };
+/** One thumb stays where it is while another finger taps. */
+async function tapBeside(p, hold, sel) {
+  const a = await box(p, hold);
+  const b = await box(p, sel);
+  const c = await p.context().newCDPSession(p);
+  const one = { id: 0, x: a.x + a.width / 2, y: a.y + a.height * 0.1 };
+  const two = { id: 1, x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one] });
+  await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one, two] });
+  await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [one] });
+  await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await c.detach();
+}
 const thumbs = (p) => {
   const { width, height } = p.viewportSize();
   return fingers(p, [[width * 0.36, height * 0.6], [width * 0.64, height * 0.6]], 1);
@@ -128,10 +141,10 @@ test("a whole flight by thumb", async () => {
   ok((await p.evaluate("unable.flight.c.flaps")) >= 1, "the flap lever didn't move");
   await drag(p, "[aria-label=Throttle]", 0.88, 0.02);
   ok((await p.evaluate("unable.flight.c.throttle")) > 0.95, "the throttle didn't move");
-  if (await p.evaluate("unable.flight.c.brakes")) {
-    const b = await box(p, "[aria-label=Brakes]");
-    await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
-  }
+  // The first takeoff as it is taught: one thumb on the throttle, the other lets the brakes go.
+  ok(await p.evaluate("unable.flight.c.brakes"), "the brakes were off already");
+  await tapBeside(p, "[aria-label=Throttle]", "[aria-label=Brakes]");
+  ok(!(await p.evaluate("unable.flight.c.brakes")), "a second finger can't work the brakes");
   await skip(p, "unable.flight.a.gs > 8", 1200);
   ok((await p.evaluate("unable.flight.a.gs")) > 8, "it doesn't roll");
   await shot(p, "02-rolling");
@@ -154,6 +167,24 @@ test("a whole flight by thumb", async () => {
   await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
   await until(p, "Again didn't start again", "unable.state === 'flying'", 5000);
   ok((await p.evaluate("unable.flight.t")) < 3, "it didn't start from the beginning");
+});
+
+test("a finger on a button is not a thumb that starts a flight", async () => {
+  const p = await open(844, 390, true);
+  await thumbs(p);
+  await new Promise((r) => setTimeout(r, 600));
+  // A thumb is resting on the glass, and the other picks where to start.
+  const { width, height } = p.viewportSize();
+  const c = await p.context().newCDPSession(p);
+  const b = await box(p, ".tab:nth-child(3)");
+  const one = { id: 0, x: width * 0.3, y: height * 0.8 };
+  await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one] });
+  await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [one, { id: 1, x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+  await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [one] });
+  await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await new Promise((r) => setTimeout(r, 300));
+  ok((await p.evaluate("unable.flight.start")) === "river", "the start wasn't chosen");
+  ok((await p.evaluate("unable.state")) === "ready", "it started by itself");
 });
 
 test("pausing, and going on", async () => {

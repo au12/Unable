@@ -61,12 +61,14 @@ class MainActivity : ComponentActivity() {
         trace.catchCrashes(BuildConfig.VERSION_NAME)
         trace.line("start ${BuildConfig.VERSION_NAME}")
         volumeControlStream = AudioManager.STREAM_MUSIC
+        // An even 60 on every screen. Left alone, a 120 Hz one runs somewhere between 60 and 80, and hotter.
+        window.attributes = window.attributes.apply { preferredRefreshRate = 60f }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         root = FrameLayout(this)
         root.setBackgroundColor(SPLASH)
         setContentView(root)
         motion = Motion(this, { turned() }) { u ->
-            if (up) web?.evaluateJavascript(String.format(Locale.US, "unableTilt(%.4f,%.4f,%.4f)", u[0], u[1], u[2]), null)
+            if (up) web?.evaluateJavascript(String.format(Locale.US, "window.unableTilt&&unableTilt(%.4f,%.4f,%.4f)", u[0], u[1], u[2]), null)
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             // Back closes what is open, or pauses the flight. Only then is the app put away.
@@ -228,6 +230,8 @@ class MainActivity : ComponentActivity() {
     private fun on(m: JSONObject) {
         when (val what = m.optString("do")) {
             "ready" -> {
+                // A page that started itself again has no flight going.
+                awake(false)
                 up = true
                 trace.line("the game is up")
             }

@@ -52,8 +52,8 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
     private let trace = AppDelegate.trace
 
     override var prefersStatusBarHidden: Bool { true }
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
-    // Thumbs live at the edges here. The first swipe belongs to the game.
+    // Thumbs live at the edges here, so the first swipe belongs to the game. That only works while the home
+    // indicator may be seen: hiding it switches the protection off again.
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
     /// Whichever side is up when a flight starts stays up: a steep bank must not flip the screen.
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
@@ -109,7 +109,7 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
         let right = view.window?.windowScene?.interfaceOrientation == .landscapeLeft
         let sx = right ? y : -y
         let sy = right ? -x : x
-        web.evaluateJavaScript(String(format: "unableTilt(%.4f,%.4f,%.4f)", sx, sy, z), completionHandler: nil)
+        web.evaluateJavaScript(String(format: "window.unableTilt&&unableTilt(%.4f,%.4f,%.4f)", sx, sy, z), completionHandler: nil)
     }
 
     func putAway() {
@@ -154,18 +154,24 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
         guard let d = m.body as? [String: Any], let what = d["do"] as? String else { return }
         switch what {
         case "ready":
+            // A page that started itself again has no flight going.
+            hold(false)
             up = true
             motion.start()
             trace.line("the game is up")
         case "haptic": feel.play(d["k"] as? String ?? "")
-        case "awake":
-            flying = d["on"] as? Bool ?? false
-            UIApplication.shared.isIdleTimerDisabled = flying
-            setNeedsUpdateOfSupportedInterfaceOrientations()
-            if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
+        case "awake": hold(d["on"] as? Bool ?? false)
         case "share": share(d["name"] as? String ?? "unable.md", d["text"] as? String ?? "")
         default: trace.line("asked for \(what)")
         }
+    }
+
+    /// While somebody flies the screen stays on, and stays the way up it is.
+    private func hold(_ on: Bool) {
+        flying = on
+        UIApplication.shared.isIdleTimerDisabled = on
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+        if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
     }
 
     /// The page's report, with the app's own record added under it.

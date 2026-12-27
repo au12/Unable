@@ -73,6 +73,28 @@ export class View {
     this.boat = scene.mesh.load(ferry());
   }
 
+  /** The chip finishes a program the first time it draws with it. Better while loading than at the splash. */
+  warm() {
+    const { cam } = this;
+    cam.x = cam.y = 0;
+    cam.z = 5;
+    cam.aim(0, 0, 0);
+    cam.update();
+    this.scene.begin(cam, 0, 64, 32);
+    this.scene.world(cam, 0);
+    bodyMatrix(0, 0, 0, this.m);
+    this.scene.mesh.draw(this.plane, this.m, 0, 60, 0, 0, 0);
+    this.spray.throw(4, 0, 30, 5, 0, 0, 1, 1, 1, 1);
+    this.spray.step(0.01);
+    this.spray.draw(cam, 32);
+    this.glass.hit(1);
+    this.glass.draw(2, 0.01);
+    this.lines.begin();
+    this.lines.line(0, 0, 9, 9);
+    this.lines.flush(64, 32);
+    this.reset();
+  }
+
   reset() {
     this.look = "cockpit";
     this.blend = 0;

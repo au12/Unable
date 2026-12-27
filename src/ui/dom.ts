@@ -10,9 +10,16 @@ export const button = (cls: string, label: string, act: () => void, ...kids: Kid
   const b = el("button", cls, ...(kids.length ? kids : [label]));
   b.type = "button";
   b.setAttribute("aria-label", label);
+  // Browsers make a click for the first finger only, and while somebody flies one thumb is often down already.
+  let acted = -1e9;
+  b.addEventListener("pointerup", (e) => {
+    if (e.pointerType !== "touch" || e.isPrimary || !b.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
+    acted = performance.now();
+    act();
+  });
   b.addEventListener("click", (e) => {
     e.stopPropagation();
-    act();
+    if (performance.now() - acted > 500) act();
   });
   return b;
 };

@@ -75,7 +75,7 @@ export class Scene {
       w >>= 1;
     });
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
 
     this.frame = gl.createBuffer()!;
