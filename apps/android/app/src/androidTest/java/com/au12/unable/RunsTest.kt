@@ -65,6 +65,7 @@ class RunsTest {
 
     private fun picture(name: String) {
         clear()
+        SystemClock.sleep(2500) // an emulator has the words a moment before it has drawn them
         val f = File(app.getExternalFilesDir(null), "$name.png")
         ui.takeScreenshot()?.let { b -> f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }

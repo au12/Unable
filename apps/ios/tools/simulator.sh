@@ -31,7 +31,10 @@ for n in 1 2; do
   fi
   # What the app wrote down by itself, and what the system said about it and its page.
   box=$(xcrun simctl get_app_container "$phone" com.au12.unable data 2>/dev/null) && cp "$box/Library/Application Support/record/trace.log" "$out/fly-$n/trace.txt" 2>/dev/null
-  xcrun simctl spawn "$phone" log show --style compact --last 15m --predicate 'process == "Unable" OR process BEGINSWITH "com.apple.WebKit"' 2>&1 | grep -vE "CFNetwork|boringssl|BackBoard|RunningBoard" | grep -iE "webgl|angle|metal|mtl|gpu|error|fault|fail|crash|terminat|memory|audio|unable" | tail -2500 > "$out/fly-$n/system.txt"
+  xcrun simctl spawn "$phone" log show --style compact --last 15m --predicate 'process == "Unable" OR process BEGINSWITH "com.apple.WebKit"' 2>&1 | grep -vE "CFNetwork|boringssl|BackBoard|RunningBoard" | grep -iE "webgl|angle|metal|mtl|gpu|error|fault|fail|crash|terminat|memory|audio|unable" > "$out/.log"
+  # The end of it, and from all of it what speaks of the graphics chip refusing something.
+  { grep -iE "command.?buffer|insufficient|not permitted|out of memory|(gpu|mtl|metal|angle|webgl).*(error|fault|fail|lost|reject)" "$out/.log" | head -500; echo "== the end"; tail -2500 "$out/.log"; } > "$out/fly-$n/system.txt"
+  rm -f "$out/.log"
   grep -hE "page|start|up$" "$out/fly-$n/trace.txt" 2>/dev/null | tail -12
   # Everything can work and the ground still be black.
   read -r on all <<< "$(sed -nE 's/.* ([0-9]+) of ([0-9]+) pieces on the chip.*/\1 \2/p' "$out/fly-$n/trace.txt" 2>/dev/null | tail -1)"

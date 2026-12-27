@@ -34,7 +34,7 @@ One goal: **the flight of January 15, 2009, as true and as smooth as it can be, 
 - After a visible change: `node tools/screenshots.mjs`, and look at every picture.
 - The world, the audio and the icons are made by scripts in `tools`. Never edit `world.bin`, `tiles.bin`, `radio.mp3`, `calls-data.ts` or `track-data.ts` by hand.
 - `tests/docs.test.ts` fails on British spelling, dead links and a version without a changelog entry.
-- The web view on a phone is not Chrome on a desk. No uniform blocks: Safari fills a table for them at every draw, and in the simulator that ended the graphics process. No `generateMipmap` on a stack of pictures. Say in the changelog when something was only tested in a simulator.
+- The web view on a phone is not Chrome on a desk. No uniform blocks: Safari fills a table for them at every draw, and in the simulator that ended the graphics process. No `generateMipmap` on a stack of pictures. A chip can say yes and show black: the simulator loses the first pieces of ground it is sent, 1 one time and 33 the next, whatever is done before. So `Scene.missing()` looks at every piece afterwards and the lost ones are sent again. Say in the changelog when something was only tested in a simulator.
 
 ## Releases
 

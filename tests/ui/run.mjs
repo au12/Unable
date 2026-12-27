@@ -303,6 +303,27 @@ test("ground that gets lost on its way to the chip is sent again", async () => {
   ok((await p.evaluate("lost")) === 20, "nothing was lost, so nothing was tested");
   ok((await p.evaluate("unable.scene.kind")) !== "rgba", "it gave up on the sharp ground");
   ok((await p.evaluate("unable.scene.missing().length")) === 0, "black pieces were left");
+  // Somebody looks at another app while it loads, and the phone throws away what it is asked to draw meanwhile.
+  const a = await open(844, 390, true, {}, () => {
+    const real = WebGL2RenderingContext.prototype.compressedTexSubImage3D;
+    let hidden = false;
+    window.lost = 0;
+    Object.defineProperty(document, "hidden", { get: () => hidden });
+    WebGL2RenderingContext.prototype.compressedTexSubImage3D = function (...a) {
+      if (a[4] === 60 && !window.lost) {
+        hidden = true;
+        setTimeout(() => {
+          hidden = false;
+          document.dispatchEvent(new Event("visibilitychange"));
+        }, 6000);
+      }
+      if (hidden) window.lost++;
+      else real.apply(this, a);
+    };
+  });
+  ok((await a.evaluate("unable.scene.kind")) !== "rgba", "it gave up on the sharp ground because somebody looked away");
+  ok((await a.evaluate("lost")) > 100, "nothing was thrown away, so nothing was tested");
+  ok((await a.evaluate("unable.scene.missing().length")) === 0, "black pieces were left");
   // And a chip that takes them all and shows none, as Android's emulator does: plain ones, for good.
   const q = await open(844, 390, true, {}, () => {
     const real = WebGL2RenderingContext.prototype.compressedTexSubImage3D;

@@ -185,6 +185,7 @@ class Game {
     const early: [number, Uint8Array][] = [];
     loader.onTile = (k, d) => (scene ? scene.putTile(k, d) : early.push([k, d]));
     const l = await loader.start(format);
+    await front();
     scene = new Scene(gl, l, format, lost.simpler);
     for (const [k, d] of early) scene.putTile(k, d);
     // The chip has its own copy of the shapes now: 37 MB the page can have back.
@@ -197,10 +198,12 @@ class Game {
     await l.pictures;
     // Look whether it all arrived, and send again what didn't.
     const all = l.world.tiles.length;
+    await front();
     let gone = scene.missing();
-    for (let i = 0; i < 3 && gone.length && (gone.length < all || format === "rgba") && !gl.isContextLost(); i++) {
+    for (let i = 0; i < 2 && gone.length && !gl.isContextLost(); i++) {
       host.tell(`ground ${format}, ${gone.length} of ${all} pieces lost on the way to the chip, sent again: ${gone.join(" ")}`);
       await l.again(gone);
+      await front();
       gone = scene.missing();
     }
     host.tell(`ground ${format}, ${all - gone.length} of ${all} pieces on the chip`);
@@ -763,6 +766,14 @@ record.doing("loading");
 game.sound.onSilenced = () => game.pause(true);
 game.sound.onError = (e) => record.warn("sound", e);
 /** Start the page again, but not where nobody sees it. */
+/** Once the game is in front, or after a while anyway. A phone may refuse to draw for an app that isn't. */
+function front(): Promise<void> {
+  return new Promise((go) => {
+    if (!document.hidden) return go();
+    document.addEventListener("visibilitychange", () => go(), { once: true });
+    setTimeout(go, 60_000);
+  });
+}
 const again = () => (document.hidden ? document.addEventListener("visibilitychange", again, { once: true }) : location.reload());
 /** The picture is not always given back. */
 let patience = 0;

@@ -15,6 +15,7 @@ The whole of it, 1.9 million triangles of buildings and 930 square miles of grou
 
 - `world.bin` holds shapes as small whole numbers: a building corner takes about 30 bits, not the 96 a program would normally use. A background thread unfolds it in a fraction of a second.
 - `tiles.bin` holds the photographs as WebP, a tenth of the size a graphics chip can use. The same background threads turn them into the chip's own compressed format (BC1 or ETC2) with a 7 KB WebAssembly program, so the pictures take 34 MB of graphics memory instead of 270.
+- Some chips accept a picture and show black. So once the ground is there, the game looks at every piece of it, in every size, and sends again what is missing. That takes a few thousandths of a second.
 - Buildings are sorted by size in each block. Far away only the big ones are drawn, so a view of the whole city costs no more than a street.
 - Windows are not in the data. They are worked out for each pixel while the building is close enough to see them.
 

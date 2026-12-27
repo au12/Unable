@@ -10,6 +10,7 @@ Open **Settings and help** (top right), then **Help and support**. It checks the
 | It stutters | Settings, **Sharpness**, choose Light. If the notice at the top of Settings says it draws without the graphics chip, turn on hardware acceleration in the browser. |
 | The screen flips in a steep bank | That is Safari, which gives a page no way to stop it. Turn on the iPhone's rotation lock while holding it sideways, or use the app. |
 | "Unable needs a newer Android System WebView" | Update Android System WebView (or Chrome) in the Play Store. |
+| Part of the ground is black | The game looks for that whenever it loads, and sends the missing pieces again. If you still see it, the check page counts them and has a button. A report would help. |
 | It stopped in the middle | It starts again by itself. If it keeps happening, make a report. |
 
 ## The report

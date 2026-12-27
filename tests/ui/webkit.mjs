@@ -3,7 +3,7 @@
 // Needs Go, and from Ubuntu's own packages: webkit2gtk-driver xvfb gstreamer1.0-plugins-good gstreamer1.0-libav.
 // Pictures end up in shots/webkit.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
 const driver = "/usr/bin/WebKitWebDriver";
@@ -117,11 +117,33 @@ try {
     const wrong = await js("return wrong.join('; ')");
     ok(!wrong, `errors on the page: ${wrong}`);
   });
-  await step("the plain ground, for a chip that can't read the sharp one", async () => {
-    await js(`localStorage.setItem("unable.plain", ${JSON.stringify(JSON.stringify(JSON.parse(readFileSync("package.json", "utf8")).version))}); window.old = 1; location.reload()`);
-    await until("the page didn't start again", "!window.old && window.unable && unable.state === 'ready'");
-    ok((await js("return unable.scene.kind")) === "rgba", "it isn't the plain one");
-    ok((await js("return unable.scene.missing().length")) === 0, "part of the plain ground is black");
+  await step("the ground looks the same in every format a phone may take", async () => {
+    // Phones read ETC2, desktops BC1, and what reads neither gets it plain and half as sharp.
+    await js(`
+      const real = WebGL2RenderingContext.prototype.getExtension;
+      window.hidden = /none/;
+      WebGL2RenderingContext.prototype.getExtension = function (n) { return hidden.test(n) ? null : real.call(this, n); };
+      unable.toReady("river");
+      window.view = () => {
+        const { gl, canvas: { width: w, height: h } } = unable;
+        unable.step(1e-4);
+        const d = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+        return d;
+      };
+      window.formats = {};`);
+    for (const [kind, hidden] of [
+      ["bc1", "none"],
+      ["etc2", "s3tc"],
+      ["rgba", "s3tc|_etc"],
+    ]) {
+      await js(`hidden = /${hidden}/; window.built = false; unable.build(() => {}).then(() => (built = true))`);
+      await until(`the ground never came as ${kind}`, "built");
+      ok((await js("return unable.scene.kind")) === kind, `it isn't ${kind}`);
+      ok((await js("return unable.scene.missing().length")) === 0, `part of the ${kind} ground is black`);
+      const off = await js(`formats.${kind} = view(); const a = formats.bc1, b = formats.${kind}; let n = 0; for (let i = 0; i < a.length; i++) n += Math.abs(a[i] - b[i]); return n / a.length`);
+      ok(off < 2, `${kind} looks ${off.toFixed(1)} of 255 different`);
+    }
     await shot("9-plain");
   });
   console.log("\nall passed");

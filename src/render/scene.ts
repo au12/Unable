@@ -147,9 +147,6 @@ export class Scene {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     gl.clearColor(0.6, 0.65, 0.7, 1);
-    // A browser wipes new memory before it is first used, and a simulated iPhone wiped the first pieces with it. Looking now
-    // has it done, and finished, before anything arrives.
-    this.missing();
   }
 
   putTile(layer: number, data: Uint8Array) {
@@ -172,7 +169,8 @@ export class Scene {
 
   /**
    * The pieces of the ground that aren't on the chip, whatever it says: black in one of their sizes. A simulated iPhone
-   * lost some of the first, Android's emulator all of one kind, and nobody knows every phone. One draw of a few pixels.
+   * loses the first few, one time 1 and the next 33, Android's emulator loses all of one kind, and a phone may throw away
+   * what it is sent while another app is in front. One draw of a few pixels.
    */
   missing(): number[] {
     const { gl, count: n, sizes: m } = this;

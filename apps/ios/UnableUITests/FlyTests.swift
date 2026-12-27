@@ -22,19 +22,26 @@ final class FlyTests: XCTestCase {
         web.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch.waitForExistence(timeout: wait)
     }
 
+    /// Tap until it does something. GitHub's machines are at times too busy with the first frames to notice one.
+    private func tap(_ button: String, _ worked: (TimeInterval) -> Bool) -> Bool {
+        for _ in 0..<5 {
+            let b = web.buttons[button].firstMatch
+            if b.exists { b.tap() }
+            if worked(15) { return true }
+        }
+        return false
+    }
+
     /// One long walk, so that the app starts only once. On GitHub's machines that alone can take half a minute.
     func testTheWholeWayThrough() {
         picture("01-ready")
         // The settings first: nothing is drawn behind them, and the machine can breathe.
-        web.buttons["Settings and help"].firstMatch.tap()
-        XCTAssertTrue(says("Flying", 60), "the settings don't open")
+        XCTAssertTrue(tap("Settings and help") { says("Flying", $0) }, "the settings don't open")
         picture("02-settings")
-        web.buttons["Help and support"].firstMatch.tap()
-        XCTAssertTrue(says("All 196 pieces", 60), "the world did not load whole")
+        XCTAssertTrue(tap("Help and support") { says("All 196 pieces", $0) }, "the world did not load whole")
         picture("03-check")
-        web.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(tap("Done") { web.buttons["River"].waitForExistence(timeout: $0) }, "the settings don't close")
 
-        XCTAssertTrue(web.buttons["River"].waitForExistence(timeout: 60), "the settings don't close")
         web.buttons["River"].firstMatch.tap()
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
         picture("04-river")
@@ -51,8 +58,7 @@ final class FlyTests: XCTestCase {
         }
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 4))
         picture("06-throttle")
-        web.buttons["Pause"].firstMatch.tap()
-        XCTAssertTrue(web.buttons["Go on"].waitForExistence(timeout: 60), "it doesn't pause")
+        XCTAssertTrue(tap("Pause") { web.buttons["Go on"].waitForExistence(timeout: $0) }, "it doesn't pause")
         picture("07-paused")
     }
 }
