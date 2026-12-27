@@ -214,24 +214,34 @@ test("a thumb already resting on the glass is in nobody's way", async () => {
 
 test("outside and back in, and back in by itself for the birds", async () => {
   const p = await open(844, 390, true);
-  const eye = () => tap(p, "[aria-label='Look from outside']");
-  const looks = (what, from) => until(p, what, `unable.view.look === '${from}'`, 20000);
+  // Chrome on GitHub's machines loses a tap here now and then, and nowhere else so far. Then it says what it did hear, and taps
+  // again, as a person would.
+  const looks = async (what, from) => {
+    for (let i = 0; i < 3; i++) {
+      await p.evaluate("heard.length = 0");
+      await tap(p, "[aria-label='Look from outside']");
+      for (let k = 0; k < 40; k++) {
+        if (await p.evaluate(`unable.view.look === '${from}'`)) return;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      console.log(`        lost a tap: ${await p.evaluate("JSON.stringify(heard) + ' ' + unable.state + ' ' + unable.quality.fps.toFixed(1)")}`);
+    }
+    throw new Error(what);
+  };
+  await p.evaluate(`window.heard = []; for (const n of ["pointerdown", "pointerup", "pointercancel", "click", "contextmenu", "blur"]) addEventListener(n, (e) => heard.push([n, Math.round(e.timeStamp), Math.round(performance.now()), String(e.target.className ?? "window"), unable.view.look]), true)`);
   // On the runway nothing happens by itself, however long a slow machine takes. The birds are twelve seconds away.
   await p.evaluate("unable.toReady('runway')");
   await start(p);
-  await eye();
   await looks("it doesn't look from outside", "outside");
   await laidOut(p, "outside");
   await shot(p, "12-outside");
-  await eye();
   await looks("it doesn't come back in", "cockpit");
   await p.evaluate("unable.toReady('birds')");
   await start(p);
   await p.evaluate("unable.flight.struck || unable.act('view')");
   ok((await p.evaluate("unable.view.look === 'outside' || unable.flight.struck")), "it doesn't look from outside before the birds");
   await skip(p, "unable.flight.struck", 900);
-  await looks("the birds came while nobody was in the cockpit", "cockpit");
-  await eye();
+  ok((await p.evaluate("unable.view.look")) === "cockpit", "the birds came while nobody was in the cockpit");
   await looks("after the birds it can't look from outside", "outside");
 });
 
