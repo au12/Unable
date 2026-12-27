@@ -9,21 +9,23 @@ export function makeWaves(n = 256): { levels: Uint8Array[]; size: number } {
   const rand = rng(1549);
   const sx = new Float32Array(n * n);
   const sy = new Float32Array(n * n);
-  const count = 54;
+  const up = new Float32Array(n * n);
+  const count = 60;
   for (let k = 0; k < count; k++) {
     // Whole numbers of waves across the tile, mostly running down the wind (southeast).
-    const m = 2.4 * Math.pow(15, k / count);
-    const dir = -0.72 + (rand() + rand() + rand() - 1.5) * 1.3;
+    const m = 2.6 * Math.pow(13, k / count);
+    const dir = -0.72 + (rand() + rand() + rand() - 1.5) * (0.7 + (0.9 * k) / count);
     const kx = Math.round(Math.cos(dir) * m);
     const ky = Math.round(Math.sin(dir) * m);
     const q = Math.hypot(kx, ky);
     if (!q) continue;
-    const amp = 1 / Math.pow(q, 0.42);
+    const amp = 1 / Math.pow(q, 0.62);
     const ph = rand() * 6.2832;
     const fx = (kx * 6.2832) / n;
     const fy = (ky * 6.2832) / n;
     const ax = (amp * kx) / q;
     const ay = (amp * ky) / q;
+    const h = (amp / q) * 9;
     for (let y = 0; y < n; y++) {
       let a = ph + fy * y;
       const row = y * n;
@@ -31,11 +33,21 @@ export function makeWaves(n = 256): { levels: Uint8Array[]; size: number } {
         const c = Math.cos(a);
         sx[row + x] += ax * c;
         sy[row + x] += ay * c;
+        up[row + x] += h * Math.sin(a);
       }
     }
   }
+  // Real waves have sharp crests and long flat troughs.
+  let hh = 0;
+  for (let i = 0; i < n * n; i++) hh += up[i] * up[i];
+  hh = 0.62 / Math.sqrt(hh / (n * n));
   let sum = 0;
-  for (let i = 0; i < n * n; i++) sum += sx[i] * sx[i] + sy[i] * sy[i];
+  for (let i = 0; i < n * n; i++) {
+    const e = Math.exp(Math.min(2.2, up[i] * hh));
+    sx[i] *= e;
+    sy[i] *= e;
+    sum += sx[i] * sx[i] + sy[i] * sy[i];
+  }
   const k = 0.16 / Math.sqrt(sum / (n * n));
   // Fractal noise for foam and gusts, tileable.
   const foam = new Float32Array(n * n);

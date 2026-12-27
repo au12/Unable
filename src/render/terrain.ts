@@ -33,11 +33,12 @@ vec3 sea(vec2 p, vec3 body, float open) {
   float cv = max(V.z, 0.004);
   vec4 g = texture(u_waves, p * 0.00171 + u_sea.xy * 0.02);
   float gust = 0.62 + 0.9 * smoothstep(0.35, 0.68, g.a);
-  vec4 a = texture(u_waves, p * 0.0137 + u_sea.xy);
-  vec4 b = texture(u_waves, mat2(0.8, 0.6, -0.6, 0.8) * p * 0.0461 + u_sea.zw);
-  vec4 c = texture(u_waves, mat2(0.6, -0.8, 0.8, 0.6) * p * 0.171 - u_sea.wz * 1.7);
-  vec2 s = ((a.xy - 0.5) * 0.30 + (b.xy - 0.5) * 0.42 + (c.xy - 0.5) * 0.40) * gust;
-  float var = 0.0016 + (a.z * 0.0225 + b.z * 0.044 + c.z * 0.040) * gust * gust * 0.62;
+  // Two long swells at odds with each other, so the pattern never lines up with itself.
+  vec4 a = 0.5 * (texture(u_waves, p * 0.0137 + u_sea.xy) + texture(u_waves, mat2(0.883, 0.469, -0.469, 0.883) * p * 0.0091 + u_sea.yx * 0.7));
+  vec4 b = texture(u_waves, mat2(0.94, 0.342, -0.342, 0.94) * p * 0.0461 + u_sea.zw);
+  vec4 c = texture(u_waves, mat2(0.966, -0.259, 0.259, 0.966) * p * 0.171 + u_sea.zw * 1.9);
+  vec2 s = ((a.xy - 0.5) * 0.44 + mat2(0.94, -0.342, 0.342, 0.94) * (b.xy - 0.5) * 0.46 + mat2(0.966, 0.259, -0.259, 0.966) * (c.xy - 0.5) * 0.36) * gust;
+  float var = 0.0016 + (a.z * 0.0289 + b.z * 0.053 + c.z * 0.033) * gust * gust * 0.62;
   float sg = sqrt(var);
   // Mean reflection of a rough sea, after Bruneton, Neyret and Holzschuch (2010).
   float F = 0.02 + 0.98 * pow(1.0 - cv, 5.0 * exp(-2.69 * sg)) / (1.0 + 22.7 * pow(sg, 1.5));
@@ -54,8 +55,10 @@ vec3 sea(vec2 p, vec3 body, float open) {
   float gl = 3.6 * 3.1416 * pr * Fh / (4.0 * H.z * H.z * H.z * H.z * max(cv, 0.06));
   col += vec3(1.0, 0.76, 0.47) * (6.0 * (1.0 - exp(-gl * 0.11))) * open;
   // A few whitecaps in the gusts, only where there is room to see them.
-  float cap = smoothstep(0.86, 0.95, b.a * 0.45 + c.a * 0.55 + gust * 0.10) * smoothstep(700.0, 40.0, D);
-  col = mix(col, vec3(0.50, 0.55, 0.60) * (0.55 + 0.45 * open), cap * 0.55);
+  vec2 dw = mat2(0.75, 0.66, -0.66, 0.75) * p; // along the crests, and down the wind
+  float cap = texture(u_waves, dw * vec2(0.021, 0.085) + u_sea.zw * 0.6).a * 0.6 + texture(u_waves, dw * vec2(0.11, 0.31) + u_sea.zw).a * 0.4;
+  cap = smoothstep(0.80, 0.90, cap + gust * 0.06) * smoothstep(800.0, 40.0, D);
+  col = mix(col, vec3(0.50, 0.55, 0.60) * (0.55 + 0.45 * open), cap * 0.6);
   return col;
 }
 

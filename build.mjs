@@ -13,8 +13,9 @@ mkdirSync(out, { recursive: true });
 cpSync("public", out, { recursive: true });
 
 const entries = { worker: "src/world/worker.ts" };
-if (existsSync("src/main.ts")) entries.app = "src/main.ts";
-if (dev) entries.still = "src/dev/still.ts";
+entries.app = "src/main.ts";
+entries["app-style"] = "src/style.css";
+if (dev) Object.assign(entries, { still: "src/dev/still.ts", auto: "src/dev/auto.ts" });
 const options = {
   entryPoints: entries,
   outdir: out,
@@ -29,13 +30,15 @@ const options = {
 };
 if (dev) writeFileSync(join(out, "still.html"), "<!doctype html><style>body{margin:0;background:#111}</style><canvas width=1280 height=590></canvas><script src=still.js></script>");
 
+const css = { ...options, entryPoints: { app: "src/style.css" } };
+delete entries["app-style"];
 if (!serve) {
   await build(options);
+  await build(css);
   const size = (f) => (existsSync(join(out, f)) ? Math.round(statSync(join(out, f)).size / 1024) + " KB" : "-");
   console.log(`built ${version}: app ${size("app.js")}, worker ${size("worker.js")}`);
 } else {
-  const ctx = await context(options);
-  await ctx.watch();
+  for (const o of [options, css]) await (await context(o)).watch();
   const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".json": "application/json", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".mp3": "audio/mpeg", ".webp": "image/webp" };
   const port = Number(process.argv[process.argv.indexOf("--serve") + 1]) || 5173;
   createServer((q, r) => {

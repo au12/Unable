@@ -1,0 +1,44 @@
+/** What the phone apps add to the page: haptics, staying awake, a place for the record. In a browser it does what it can. */
+interface Bridge {
+  post(m: object): void;
+}
+declare const __VERSION__: string;
+const w = globalThis as unknown as {
+  webkit?: { messageHandlers?: { unable?: { postMessage(m: object): void } } };
+  UnableHost?: { post(json: string): void };
+  __UNABLE_HOST__?: { platform: string; version: string; device: string; system: string };
+};
+const bridge: Bridge | null = w.webkit?.messageHandlers?.unable ? { post: (m) => w.webkit!.messageHandlers!.unable!.postMessage(m) } : w.UnableHost ? { post: (m) => w.UnableHost!.post(JSON.stringify(m)) } : null;
+
+class Host {
+  readonly info = w.__UNABLE_HOST__ ?? null;
+  readonly native = !!bridge;
+  readonly version = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
+  onPause: () => void = () => {};
+  /** Newest lines of the record; the debug page takes over from here. */
+  onLog: (line: string) => void = () => {};
+  private lock: { release(): Promise<void> } | null = null;
+
+  ready() {
+    bridge?.post({ do: "ready" });
+  }
+  haptic(k: "tick" | "light" | "heavy") {
+    if (bridge) bridge.post({ do: "haptic", k });
+    else navigator.vibrate?.(k === "tick" ? 8 : k === "light" ? 20 : 45);
+  }
+  /** Keep the screen on while somebody is flying. */
+  flying(on: boolean) {
+    if (bridge) return bridge.post({ do: "awake", on });
+    const wl = (navigator as unknown as { wakeLock?: { request(k: string): Promise<{ release(): Promise<void> }> } }).wakeLock;
+    if (on && !this.lock) wl?.request("screen").then((l) => (this.lock = l), () => {});
+    else if (!on) {
+      this.lock?.release().catch(() => {});
+      this.lock = null;
+    }
+  }
+  log(line: string) {
+    this.onLog(line);
+  }
+}
+export const host = new Host();
+(globalThis as unknown as { unablePause: () => void }).unablePause = () => host.onPause();

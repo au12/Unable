@@ -52,8 +52,8 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   const cy = h / 2;
   const on = s.on;
   if (on <= 0.01) return;
-  const thin = Math.max(0.62, 0.62 * k);
-  const bold = thin * 1.45;
+  const thin = Math.max(0.55, 0.52 * k);
+  const bold = thin * 1.35;
   const ink = (c: [number, number, number], a = 0.92) => L.ink(c[0], c[1], c[2], a * on);
 
   // The world-fixed part: horizon and pitch ladder, drawn where they really are.
@@ -85,8 +85,8 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
         L.line(a[0], a[1], b[0], b[1]);
       }
       if (label) {
-        const t = p(side * (half + 12 * k));
-        L.text(label, t[0], t[1], 8.5 * k, 0, cb, -sb);
+        const t = p(side * (half + 13 * k));
+        L.text(label, t[0], t[1], 9 * k, 0, cb, -sb);
       }
     }
   };
@@ -161,13 +161,13 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   const readout = (x: number, dir: number, text: string, wide: number) => {
     L.w = thin;
     const bw = wide * k;
-    const bh = 17 * k;
+    const bh = 19 * k;
     L.box(dir > 0 ? x + 2 * k : x - 2 * k - bw, ty - bh / 2, bw, bh);
     L.w = bold;
-    L.text(text, dir > 0 ? x + 2 * k + bw / 2 : x - 2 * k - bw / 2, ty, 10.5 * k, 0);
+    L.text(text, dir > 0 ? x + 2 * k + bw / 2 : x - 2 * k - bw / 2, ty, 12 * k, 0);
   };
-  tape(lx, -1, s.kt, 3.3, 5, 20, 9);
-  tape(rx, 1, s.ft, 0.33, 50, 200, 9);
+  tape(lx, -1, s.kt, 3.3, 5, 20, 10);
+  tape(rx, 1, s.ft, 0.33, 50, 200, 10);
   // Speeds that matter: too slow for these flaps, and the 120 the river asks for.
   const mark = (kt: number, c: [number, number, number]) => {
     const y = ty - (kt - s.kt) * 3.3 * k;
@@ -179,8 +179,8 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
     ink(GREEN);
   };
   if (s.ra < 600 && s.airborne) mark(120, [1, 1, 1]);
-  readout(lx, 1, String(Math.round(s.kt)), 32);
-  readout(rx, -1, String(Math.round(s.ft / (s.ft > 1000 ? 10 : 1)) * (s.ft > 1000 ? 10 : 1)), 38);
+  readout(lx, 1, String(Math.round(s.kt)), 38);
+  readout(rx, -1, String(Math.round(s.ft / (s.ft > 1000 ? 10 : 1)) * (s.ft > 1000 ? 10 : 1)), 47);
   L.w = thin;
   L.text(s.mach.toFixed(2), lx - 12 * k, ty + reach + 11 * k, 9 * k, 0);
   const f = Math.round(s.fpm / 10) * 10;

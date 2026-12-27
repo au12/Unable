@@ -20,14 +20,16 @@ precision mediump float;
 in highp vec3 v_e;
 in highp float v_w;
 in mediump vec4 v_c;
+uniform float u_glow;
 out vec4 color;
 void main() {
   // A lit stroke with rounded ends, and a soft dark edge that keeps it readable over snow and glare.
   highp float d = length(vec2(max(abs(v_e.x) - v_e.z, 0.0), v_e.y));
   float ink = clamp(v_w - d + 0.5, 0.0, 1.0);
-  float edge = clamp(1.0 - (d - v_w) / 2.2, 0.0, 1.0);
-  float a = v_c.a * max(ink, edge * edge * 0.42);
-  color = vec4(v_c.rgb * ink * v_c.a, a);
+  if (u_glow > 0.5) {
+    float edge = clamp(1.0 - (d - v_w) / 2.4, 0.0, 1.0);
+    color = vec4(0.0, 0.0, 0.0, v_c.a * edge * edge * 0.40);
+  } else color = vec4(v_c.rgb, 1.0) * ink * v_c.a;
 }`;
 
 /** Letters as pen strokes on a 4 by 6 grid. Points are "xy" with y down, and a bar lifts the pen. */
@@ -84,7 +86,7 @@ for (const [k, v] of Object.entries(G)) STROKES[k] = v.split("|").map((s) => s.t
 
 const STRIDE = 28;
 
-/** Collects thin strokes and letters for one frame and draws them in a single call. */
+/** Collects thin strokes and letters for one frame and draws them together. */
 export class Lines {
   private readonly gl: GL;
   private readonly p: Program;
@@ -192,8 +194,8 @@ export class Lines {
   /** Letters `size` pixels tall. Align -1 starts at x, 0 centers, 1 ends at x. y is the middle. Optional turn in radians. */
   text(s: string, x: number, y: number, size: number, align = -1, cos = 1, sin = 0) {
     const k = size / 6;
-    const step = 5.6 * k;
-    const total = s.length * step - 1.6 * k;
+    const step = 6 * k;
+    const total = s.length * step - 2 * k;
     let at = align < 0 ? 0 : align === 0 ? -total / 2 : -total;
     for (const ch of s) {
       const st = STROKES[ch];
@@ -222,7 +224,11 @@ export class Lines {
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawElements(gl.TRIANGLES, this.n * 6, gl.UNSIGNED_SHORT, 0);
+    // The dark edge of every stroke first, then the light, or neighbors dim each other.
+    for (const glow of [1, 0]) {
+      gl.uniform1f(this.p.u.u_glow, glow);
+      gl.drawElements(gl.TRIANGLES, this.n * 6, gl.UNSIGNED_SHORT, 0);
+    }
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.bindVertexArray(null);

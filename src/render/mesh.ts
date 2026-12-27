@@ -27,7 +27,7 @@ void main() {
     vec2 d = vec2(p.x - hx, p.z - hz);
     p.x = hx + d.x * c - d.y * s - u_move.x * 0.9;
     p.z = hz - d.x * s + d.y * c + u_move.x * 0.25;
-  } else if (m == 3.0) p.z -= (1.0 - u_move.y) * 2.4;
+  } else if (m == 3.0) p = u_move.y < 0.02 ? vec3(0.0) : p - vec3(0.0, 0.0, (1.0 - u_move.y) * 2.4);
   v_body = p;
   v_m = m;
   v_c = a_c.rgb;
