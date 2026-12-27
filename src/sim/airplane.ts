@@ -193,6 +193,7 @@ export class Airplane {
     this.t = 0;
     this.attitude();
     this.derive();
+    this.ra = Math.max(0, this.z - this.ground(this.x, this.y).h - 2.5);
     this.alphaPrev = this.alpha;
     this.law.reset(this);
   }

@@ -76,7 +76,7 @@ export class View {
     return this.splash.washed;
   }
   private readonly rescue = FERRIES.map(() => ({ x: 0, y: 0, h: 0, on: false }));
-  private readonly hudState: HudState = { kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, vls: 0, on: 1, edge: 0 };
+  private readonly hudState: HudState = { kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, landing: false, vls: 0, on: 1, edge: 0 };
   private fpm = 0;
 
   constructor(gl: GL, scene: Scene) {
@@ -352,6 +352,7 @@ export class View {
       s.gamma = a.gamma;
       s.margin = a.margin;
       s.airborne = a.airborne && !a.onGround;
+      s.landing = s.airborne && f.struck;
       s.vls = a.vls;
       s.on = on;
       s.edge = this.edge * w;

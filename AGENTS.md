@@ -1,0 +1,44 @@
+# Unable: rules for this repo
+
+One goal: **the flight of January 15, 2009, as true and as smooth as it can be, on a phone.** It remembers *Sully's Flight* (Laminar Research, 2009), which is lost. When in doubt, the question is what somebody who loved that app would want, and then what is true.
+
+## Settled. Don't reopen without Adam
+
+- **The recording is the real one and is never changed.** Cut, leveled, and spaced; never stretched, never re-voiced. No line may be heard before the thing it is about. Nothing said after the splash is heard before the splash. `tests/radio.test.ts` and `tests/story.test.ts` hold this. A change that weakens them is wrong.
+- **The pass mark is 120 knots and 250 feet a minute.** It is hard on purpose. Don't make it easier; make it clearer.
+- **Birds can't be dodged.** They come after the same distance on any route.
+- **Nothing from the 2009 app**: no code, picture, sound or text. Its name and the captain's name stay out of ours. No airline name, colors or logo on the airplane.
+- **No blood, no bodies, no jokes about it.** 155 people were aboard and lived. A crash is a black screen and the controller's question.
+- **What the crew said is shown as words, never spoken.** That recording was never released, and faking a voice for it would be a lie.
+- **One tap starts.** No countdown, no calibration screen, no two-thumb gesture (tried, dropped). Again is one tap and about a second.
+- **No Liquid Glass, no glassy 3D buttons.** Flat, translucent gray levers like the original's.
+- **It knows nobody.** No accounts, analytics, crash service, ads or network calls of any kind after loading. The apps have no network permission.
+
+## How it is built, and why
+
+- TypeScript without a framework or an engine, hand-written WebGL 2. Everything else was bigger than the whole game. A dependency needs a measured reason.
+- The two apps are thin shells around the web build in the system's web view. The page is the product; a shell adds the motion sensor, vibration, a locked screen, sound with the ring switch off, and sharing a file.
+- `src/sim` and `src/story` never touch the screen, the sound or the clock on the wall, so whole flights run in tests in milliseconds. Keep it so.
+- 240 physics steps a second whatever the frame rate. The frame loop makes no garbage.
+- Budgets: 13 MB to download, 110 draw calls, 400,000 triangles, 60 frames a second on a five-year-old phone. The game lowers its sharpness before it drops frames.
+- iOS serves the page from `unable://localhost/`, Android from `https://appassets.androidplatform.net/`. Scores belong to those addresses, so **never change them**.
+- The container only hands out files: no data folder, no `PUID`, `PGID` or `TZ`, one port, 1549. It runs read-only without capabilities. Framing the page is allowed, so a homepage can embed it.
+- `public/world/world.bin` is under the ODbL (Overture, OpenStreetMap). The rest is MIT. Keep `docs/sources.md` true when data changes.
+
+## Working on it
+
+- `npm run check` before every push, and `npm run server:web && npm run test:ui` when a screen, a tap or a key changed.
+- After a change to sound: `node tools/listen.mjs flight.wav`, and look at the levels or run a speech recognizer over it. It found the voice reading heights talking over the tape.
+- After a visible change: `node tools/screenshots.mjs`, and look at every picture.
+- The world, the audio and the icons are made by scripts in `tools`. Never edit `world.bin`, `tiles.bin`, `radio.mp3`, `calls-data.ts` or `track-data.ts` by hand.
+- `tests/docs.test.ts` fails on British spelling, dead links and a version without a changelog entry.
+- The web view on a phone is not Chrome on a desk. Say in the changelog when something was only tested in a simulator.
+
+## Releases
+
+Bump `version` in `package.json` and add `## vX.Y.Z — YYYY-MM-DD` to the top of `CHANGELOG.md` in one commit on `main`. The workflow tests, builds the image and both apps, tags the commit and publishes. If it fails, run it again by hand on `main`; a version without its tag is still unreleased. Push nothing under `.github/workflows` while one runs.
+
+## Open, and Adam's to decide
+
+- Whether it goes to the App Store and Google Play. Apple took the original down over the captain's name; ours doesn't use it, but a review may still ask.
+- What the original's end screen showed. No source has it. If he remembers, the results page can bow to it.

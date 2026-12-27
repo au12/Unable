@@ -3,7 +3,7 @@
 The city is not a drawing. It is built from surveys and photographs taken within about a year and a half of the flight.
 
 - **The ground** is 196 aerial photographs in tiles, the finest along the route and coarser toward the edges, over a surface with real heights. The pictures were taken in the winters of 2007 and 2008, without leaves.
-- **The buildings** are the city's own 3D model for New York and measured footprints with heights for New Jersey. Anything finished after that winter was taken out, so the World Trade Center site is a hole in the ground and the towers on 57th Street are not there yet.
+- **The buildings** are the city's own 3D model for New York and measured footprints with heights for New Jersey. Anything finished after that winter was taken out, so the World Trade Center site is a hole in the ground and the towers on 57th Street are not there yet. 8 Spruce Street stands half way up, as it did.
 - **The snow.** An inch fell on Central Park that day, and a little more at LaGuardia. Roofs and parks are white, streets are not.
 - **The light.** The sun stood twelve degrees up in the southwest, almost straight down the river. Long shadows from every building and hill are baked into the ground.
 - **The river** has the wind of that afternoon on it, eight to ten knots from the northwest, and the ferries cross where they do.

@@ -21,6 +21,8 @@ export interface HudState {
   /** Degrees of angle of attack left before the stall. */
   margin: number;
   airborne: boolean;
+  /** In the air with the birds behind it: what counts now is the river. */
+  landing: boolean;
   /** Lowest safe speed for this flap setting, knots, 0 to hide. */
   vls: number;
   /** 0 to 1: how much of the picture to show (blinks and fades). */
@@ -98,7 +100,7 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   bar(0, 150 * k, 26 * k, false, "");
   const mid = Math.round(s.pitch / DEG / 5) * 5;
   // Close to the water the space under the horizon belongs to the two numbers that decide the landing.
-  const low = s.airborne && s.ra < 240;
+  const low = s.landing && s.ra < 240;
   for (let d = mid - 15; d <= mid + 15; d += 5) if (d && Math.abs(d) <= 60 && !(low && d < 0)) bar(d, 62 * k, 28 * k, true, String(d));
 
   // Where the nose points: the gull-wing.
@@ -128,7 +130,7 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
       L.line(x, y - r, x, y - r * 1.8);
       if (stall) L.text("STALL", x, y - 26 * k, 11 * k, 0);
       // Low over the water the two numbers that decide everything sit beside the path marker.
-      if (s.ra < 220) {
+      if (s.landing && s.ra < 220) {
         // Speed, sink and height in one row. Each is green only when it would pass as it stands.
         const fade = 0.95 * clamp((220 - s.ra) / 40, 0, 1);
         const f = Math.round(Math.max(0, -s.fpm) / 10) * 10;
@@ -192,10 +194,10 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
     L.line(lx + 1 * k, y, lx + 7 * k, y + 4 * k);
     ink(GREEN);
   };
-  if (s.ra < 600 && s.airborne) mark(120, [1, 1, 1]);
+  if (s.landing && s.ra < 600) mark(120, [1, 1, 1]);
   readout(lx, 1, String(Math.round(s.kt)), 38);
   // Low over the river both heights are the same height.
-  const shown = s.airborne && s.ra < 220 ? s.ra : s.ft;
+  const shown = s.landing && s.ra < 220 ? s.ra : s.ft;
   readout(rx, -1, String(Math.round(shown / (shown > 1000 ? 10 : 1)) * (shown > 1000 ? 10 : 1)), 47);
   L.w = thin;
   L.text(s.mach.toFixed(2), lx - 12 * k, ty + reach + 11 * k, 9 * k, 0);

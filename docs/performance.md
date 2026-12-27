@@ -4,8 +4,8 @@ The goal is a picture that never stutters, on a phone that is a few years old an
 
 ## What is done about it
 
-- **No engine and no libraries.** The game's own code is about 55 KB to download. Everything else is New York and the radio.
-- **Little to draw at a time.** 10 to 100 draw calls and 60,000 to 390,000 triangles a frame, near things first, so what they hide costs nothing.
+- **No engine and no libraries.** The game's own code is about 75 KB to download. Everything else is New York and the radio.
+- **Little to draw at a time.** 40 to 110 draw calls and 60,000 to 320,000 triangles a frame over a whole flight, near things first, so what they hide costs nothing.
 - **One texture for the ground, one for the shore, one for the waves.** They are bound once.
 - **Sharpness gives way before smoothness does.** The game watches how long frames take and draws fewer pixels when they come late. Settings, **Sharpness**, can hold it at one level.
 - **The physics doesn't care about the frame rate.** It always runs 240 steps a second, so a slow phone flies the same airplane as a fast one.
@@ -22,4 +22,4 @@ On a two-core Linux machine without a graphics chip:
 | Unfolding the city | 0.13 to 0.27 s |
 | One second of flight, physics and radio | under 1 ms |
 
-**No phone has been measured yet.** The frame rates to expect are worked out from the numbers above. The self-check under Settings, **Help and support**, shows the frame rate and the sharpness your device settled on. Reports from real phones are welcome.
+**No phone has been measured yet.** The frame rates to expect are worked out from the numbers above. The self-check under Settings, **Help and support**, shows the frame rate and the sharpness your device settled on, and a report has the late frames, the worst ten seconds, how often the tilt is read and how late the sound arrives. Reports from real phones are welcome.

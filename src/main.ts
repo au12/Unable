@@ -25,6 +25,19 @@ declare const __DEV__: boolean;
  */
 type State = "loading" | "ready" | "flying" | "after" | "results" | "look" | "watch" | "paused";
 
+/** The heights the airplane reads out by itself, feet. */
+const HEIGHTS = [
+  [1000, "h1000"],
+  [500, "h500"],
+  [200, "h200"],
+  [100, "h100"],
+  [50, "h50"],
+  [40, "h40"],
+  [30, "h30"],
+  [20, "h20"],
+  [10, "h10"],
+] as const;
+
 const coarse = () => matchMedia("(pointer: coarse)").matches;
 
 class Game {
@@ -57,7 +70,9 @@ class Game {
   private breath = 0;
   private replayT = 0;
   private score: Score | null = null;
+  /** Height at the last frame, and the heights already read out. */
   private said = 0;
+  private readonly called = new Set<number>();
   private before: State = "ready";
   /** Tries over the river, one after another. */
   private riverRun = 0;
@@ -156,6 +171,7 @@ class Game {
     this.tape.clear();
     this.score = null;
     this.said = 1e9;
+    this.called.clear();
     this.dark = 0;
     this.breath = 0;
     if (start !== "river") this.riverRun = 0;
@@ -437,22 +453,18 @@ class Game {
       return;
     }
     if (this.settings.callouts)
-      for (const [ft, w] of [
-        [1000, "h1000"],
-        [500, "h500"],
-        [200, "h200"],
-        [100, "h100"],
-        [50, "h50"],
-        [40, "h40"],
-        [30, "h30"],
-        [20, "h20"],
-        [10, "h10"],
-      ] as const)
-        if (this.said > ft && h <= ft) {
-          this.sound.say(w);
-          break;
-        }
-    this.said = h > this.said ? Math.min(h, this.said + 40) : h;
+      for (const [ft, w] of HEIGHTS) {
+        // Climbed well away again: then it is due again. Rooftops going by underneath are not that.
+        if (h > ft * 1.25 + 60) this.called.delete(ft);
+        if (this.said <= ft || h > ft || this.called.has(ft)) continue;
+        this.called.add(ft);
+        // The tape comes first. High up a height is left out while somebody talks. The last hundred feet are
+        // flown by them, so those are said, only softer.
+        const busy = this.sound.talking;
+        if (ft <= 100 || !busy) this.sound.say(w, busy ? 0.42 : 1);
+        break;
+      }
+    this.said = h;
     if (!this.settings.warnings) return;
     if (f.a.margin < 1.2 && f.a.tas > 25) this.sound.say("stall");
     // As the recorder has them, on the story's clock: chimes for the first minute, then the ground warnings,

@@ -194,14 +194,14 @@ export class Sound {
     this.set("air", 0.20 * v2 * out * still);
     this.f.air.frequency.setTargetAtTime(260 + 420 * v, t, 0.1);
     this.set("hiss", 0.030 * v2 * v * out * still);
-    this.set("rumble", (0.10 * v2 * (0.4 * s.gear + 0.10 * s.flap + 0.6 * s.sbrk) + (s.onGround ? 0.5 * clamp(s.gs / 60, 0, 1) : 0)) * still);
+    this.set("rumble", (0.10 * v2 * (0.4 * s.gear + 0.10 * s.flap + 0.6 * s.sbrk) + (s.onGround ? 0.38 * clamp(s.gs / 60, 0, 1) : 0)) * still);
     const near = clamp((3.2 - s.margin) / 3.2, 0, 1);
     this.set("buffet", (s.tas > 25 && !s.inWater ? near * 1.5 : 0) * still, 0.05);
     for (let i = 0; i < 2; i++) {
       const n = clamp((s.n1[i] - 12) / 80, 0, 1.1);
       // After the birds the left engine still grinds along, out of balance.
       const hurt = s.struck > 0 && i === 0 && s.n1[0] > 20 ? 0.05 * (0.6 + 0.4 * Math.sin(t * 41) * Math.sin(t * 7)) : 0;
-      this.set(i ? "roarR" : "roarL", (0.55 * n * n + hurt) * (s.outside ? 1.3 : 1) * still, 0.1);
+      this.set(i ? "roarR" : "roarL", (0.45 * n * n + hurt) * (s.outside ? 1.3 : 1) * still, 0.1);
       this.osc[i].frequency.setTargetAtTime(58 + 122 * n, t, 0.12);
       this.set(`fan${i}`, 0.030 * n * n * still, 0.12);
     }
@@ -210,7 +210,8 @@ export class Sound {
     this.f.water.frequency.setTargetAtTime(420 + 900 * wet, t, 0.1);
     this.set("lap", s.inWater && s.gs < 6 ? 0.10 * (0.55 + 0.45 * Math.sin(t * 1.9) * Math.sin(t * 0.83 + 1)) : 0, 0.3);
     // The tape comes first: everything else steps back while somebody is talking.
-    this.world.gain.setTargetAtTime(this.volume.world * (this.onAir || t < this.saying ? 0.62 : 1), t, 0.12);
+    // The river is loud, and what it would drown is somebody asking where the airplane went.
+    this.world.gain.setTargetAtTime(this.volume.world * (this.onAir ? (s.inWater ? 0.4 : 0.58) : t < this.saying ? 0.62 : 1), t, 0.12);
   }
 
   /** Put a real transmission on the air. */
@@ -246,7 +247,7 @@ export class Sound {
     this.onAir = null;
   }
 
-  say(w: Callout) {
+  say(w: Callout, level = 1) {
     if (!this.ctx || !this.words || !this.volume.voice) return;
     const t = this.ctx.currentTime;
     if (t < this.saying) return;
@@ -254,7 +255,7 @@ export class Sound {
     const src = this.ctx.createBufferSource();
     src.buffer = this.words;
     const g = this.ctx.createGain();
-    g.gain.value = 0.75 * this.volume.voice;
+    g.gain.value = 0.75 * this.volume.voice * level;
     src.connect(g).connect(this.master);
     src.start(t, at, len);
     this.saying = t + len;

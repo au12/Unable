@@ -16,10 +16,10 @@ Node 22 or later. There is no framework and nothing to install for the game itse
 | | |
 |---|---|
 | `src/sim` | The airplane: physics, engines, flight computers |
-| `src/story` | The real route, the radio calls, the scheduler that keeps them in step, an autopilot for tests |
+| `src/story` | The real route, the radio calls, the scheduler that keeps them in step, the words from the cockpit, an autopilot for tests |
 | `src/world` | Unpacks New York in a worker; the bridge, the runways, the airplane and the ferries |
 | `src/render` | WebGL 2: land, water, buildings, sky, spray, the head-up display |
-| `src/game` | One attempt, the score, settings, replay, cameras |
+| `src/game` | One attempt, the score, settings, replay, cameras, the splash |
 | `src/input` | Tilt, touch, mouse, keys and game controllers |
 | `src/audio` | The tape, and everything that is made up on the spot |
 | `src/ui` | Levers, first screen, results, settings |
@@ -44,9 +44,12 @@ You only need this to change the city, the route or the recording. The results a
 The city takes public data of about 2 GB and an hour. In `tools/world`, in this order: `dem.py`, `water.py`, `buildings_nyc.py`, `buildings_nj.py`, `rasters.py`, `masks.py`, `imagery.py`, `mesh.py`. They need Python with numpy, opencv, shapely, pyproj and pillow, and read and write in the folder named by `UNABLE_GEO`.
 
 - `tools/track.py` makes the real route from the report's figure and recorder data.
+- `tools/radio.py` cuts the FAA's recordings into the 60 transmissions, and `tools/voice.py` makes the voice that reads heights aloud.
 - `tools/codec.sh` compiles the texture unpacker to WebAssembly. It needs clang.
 - `tools/icons.sh` draws every icon from `assets/icon.svg`.
 - `tools/screenshots.mjs` takes the pictures in the README.
+
+`node tools/listen.mjs flight.wav` lets the autopilot fly and writes down everything there is to hear, in ten seconds. Run it after any change to the sound: a wrong level or two voices at once show up there long before anybody plays.
 
 ## Releases
 

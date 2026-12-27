@@ -50,9 +50,9 @@ What it keeps:
 
 What it leaves out on purpose:
 
-- **Blood on the windshield.** The original had it. Everyone on this flight lived, and the game is quieter about it.
+- **Blood on the windshield.** The original had a cracked and bloody one. The cracks are here, in its memory. The blood isn't, and it is worth knowing that the real glass held.
 - **The captain's name in the title, and the airline's marks.** The airplane is painted plain.
 
-What it adds: a New York built from surveys and photographs of that time, the landing scored in four numbers instead of pass or fail, a start at the birds and one over the river, a replay beside the real flight, and the real airplane's flight computers for people who want it harder still.
+What it adds: a New York built from surveys and photographs of that time, the landing scored in four numbers instead of pass or fail, a start at the birds and one over the river, a dozen lines from the cockpit transcript as words on the screen, a view from outside, people on the wings and ferries that come for them, a replay beside the real flight, and the real airplane's flight computers for people who want it harder still.
 
 Nobody named on this page is involved with Unable or has endorsed it.
