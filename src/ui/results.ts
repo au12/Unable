@@ -1,6 +1,6 @@
 import type { Challenge, Medal } from "../game/challenges.ts";
 import type { Ending, Flight, Start } from "../game/flight.ts";
-import { advice, coach, nearLine, RANK_NAME, REAL_LANDING, verdict, type Item, type Score } from "../game/score.ts";
+import { advice, coach, nearLine, RANK_NAME, REAL_LANDING, shown, verdict, type Item, type Score } from "../game/score.ts";
 import type { Entry } from "../game/settings.ts";
 import { button, el } from "./dom.ts";
 import { crashLine, disc, mileView, type Track } from "./line.ts";
@@ -91,8 +91,8 @@ function landing(r: HTMLElement, o: Outcome, s: Score, d: NonNullable<Flight["a"
     el(
       "section",
       "rows",
-      row("speed", `${d.kt.toFixed(0)} kt`, 100, 160, 100, 120, d.kt, REAL_LANDING.kt, "under 120"),
-      row("sink", `${Math.max(0, d.fpm).toFixed(0)} ft/min`, 0, 1000, 0, 250, d.fpm, REAL_LANDING.fpm, "under 250"),
+      row("speed", `${shown(d.kt, 120)} kt`, 100, 160, 100, 120, d.kt, REAL_LANDING.kt, "under 120"),
+      row("sink", `${shown(Math.max(0, d.fpm), 250)} ft/min`, 0, 1000, 0, 250, d.fpm, REAL_LANDING.fpm, "under 250"),
       row("nose", `${Math.abs(d.pitch).toFixed(0)}\u00b0 ${d.pitch < -0.5 ? "down" : "up"}`, 0, 24, 5, 18.5, d.pitch, REAL_LANDING.pitch, ""),
       row("wings", roll, -14, 14, -4, 4, d.roll, REAL_LANDING.roll, ""),
     ),

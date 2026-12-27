@@ -123,6 +123,12 @@ export function advice(ending: Ending): string {
   return "";
 }
 
+/** A number that passes never reads as the limit it stayed under, and one that doesn't never as less. `to`: rounded to this. */
+export function shown(v: number, limit: number, to = 1): number {
+  const n = Math.round(v / to) * to;
+  return v < limit ? Math.min(n, limit - to) : Math.max(n, limit);
+}
+
 /** "80 feet", as close as anybody can tell. */
 const about = (ft: number) => (ft < 10 ? "less than 10 feet" : `${Math.floor(ft / 10) * 10} feet`);
 export function nearLine(n: Near): string {
