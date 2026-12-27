@@ -4,7 +4,7 @@ Sources: New York State's 2008 orthophotos, New Jersey's 2007 set, and USGS wher
 They were flown in spring under a high sun. Each pixel is sorted into street, roof, park or other,
 given the inch of snow that fell that morning, and lit again by the real sun, sky and shadows.
 """
-import json, os, pickle, sys, time
+import json, os, pickle, struct, sys, time
 from multiprocessing import Pool
 
 import cv2, numpy as np, shapely
@@ -153,6 +153,35 @@ def evenness():
     return np.where(w > 0.02, v / np.maximum(w, 0.02), 0.42).astype(np.float32)
 
 
+GRASS = np.array([0.20, 0.165, 0.105], np.float32)  # dormant
+_lattice = np.random.default_rng(15).random((256, 256), dtype=np.float32)
+_lattice = cv2.GaussianBlur(_lattice, (0, 0), 0.6) * 1.6 - 0.3
+
+
+def drift(x, y, size):
+    """Smooth noise from 0 to 1, lumps of about `size` meters."""
+    f = lambda v: np.mod(v / size, 255).astype(np.float32)
+    return cv2.remap(_lattice, f(x + 0.31 * y), f(y - 0.31 * x), cv2.INTER_LINEAR)
+
+
+def treeshade():
+    """Shadows of the trees in public/world/trees.bin, three meters a pixel."""
+    raw = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../public/world/trees.bin"), "rb").read()
+    n = struct.unpack("<I", raw[4:8])[0]
+    m = np.zeros((R.H, R.W), np.uint8)
+    at = 8 + n * 4
+    for q in range(n):
+        cx, cy, c = struct.unpack("<bbH", raw[8 + q * 4 : 12 + q * 4])
+        t = np.frombuffer(raw, np.uint8, c * 3, at).reshape(-1, 3).astype(np.float32)
+        at += c * 3
+        for x, y in np.c_[cx * 1024 + t[:, 0] * 4 + 2, cy * 1024 + t[:, 1] * 4 + 2]:
+            ends = [R.rc(x - SUN[0] / SUN[2] * h, y - SUN[1] / SUN[2] * h) for h in (0, 6, 12.5)]
+            p = [tuple(int(round(float(v) * 16)) for v in e) for e in ends]
+            cv2.line(m, p[0], p[1], 110, 1, cv2.LINE_AA, 4)
+            cv2.line(m, p[1], p[2], 210, 2, cv2.LINE_AA, 4)
+    np.save(out("treeshade.npy"), m)
+
+
 def grade(i, low=None, raw=False):
     cx, cy, S = T[i]
     x, y = grid(cx, cy, S)
@@ -181,6 +210,9 @@ def grade(i, low=None, raw=False):
     ground, top = look("ground", x, y, S, 0), look("top", x, y, S, 0)
     shade, sky = look("shadow", x, y, S, -999), look("sky", x, y, S, 255) / 255
     lit = np.clip((top - shade) / 3 + 0.5, 0, 1)
+    # Bare trees let most of the sun through, but at twelve degrees each one draws a line five times its height.
+    if S <= 1536:
+        lit = lit * (1 - 0.55 * look("treeshade", x, y, S, 0) / 255)
     # Beyond the corridor no buildings were rasterized. Fade to what a town averages out to.
     inside = np.minimum(np.minimum(x - R.X0, R.X0 + R.W * R.RES - x), np.minimum(R.Y1 - y, y - R.Y1 + R.H * R.RES))
     inside = np.clip(inside / 2500, 0, 1)
@@ -199,8 +231,12 @@ def grade(i, low=None, raw=False):
     hue = 1 + (c - 1) * np.array([0.35, 0.18, 0.35], np.float32)
     base = k[..., None] * hue
     wood = np.clip((0.42 - k) * 3.2, 0, 1)  # bare trees stay dark over the snow
+    # An inch fell, and by the afternoon the grass was through it again wherever the wind or the sun had been.
+    patch = drift(x, y, 61) * 0.5 + drift(x, y, 17) * 0.3 + drift(x, y, 230) * 0.2
+    bare = np.clip((patch - 0.40) * 3.4 - detail * 2.2, 0, 1) * 0.85 * (1 - far) + 0.42 * far
     snow_plant = SNOW * (0.86 + detail * 1.3)[..., None] * (1 - 0.62 * wood[..., None]) + np.array([0.10, 0.085, 0.07], np.float32) * 0.62 * wood[..., None]
-    snow_roof = base * 0.45 + SNOW * 0.42 * (1 + detail * 1.2)[..., None]
+    snow_plant = snow_plant * (1 - bare[..., None]) + GRASS * (0.75 + 0.9 * k + detail)[..., None] * bare[..., None]
+    snow_roof = base * 0.52 + SNOW * 0.32 * (1 + detail * 1.2)[..., None]
     street = base * (0.62 - 0.12 * road)[..., None] * np.array([0.98, 1, 1.04], np.float32)
     alb = street * pave[..., None] + snow_plant * plant[..., None] + snow_roof * roof[..., None]
     # The runways were plowed that morning. Paint them clean.
@@ -245,6 +281,7 @@ if __name__ == "__main__":
         return b.getvalue(), sdf(*T[i])
 
     t = time.time()
+    treeshade()
     LOW = evenness()
     np.save(out("low.npy"), LOW)
     print("evened", round(time.time() - t), flush=True)
