@@ -1,0 +1,20 @@
+{
+  "name": "Unable",
+  "short_name": "Unable",
+  "description": "Both engines are gone and the Hudson is right there. A flight simulator of one five-minute flight, with the real radio.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0d1319",
+  "theme_color": "#0d1319",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,11 @@
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!build.mjs
+!tools/server-web.mjs
+!public
+!src
+!server
+server/web/*
+!server/web/.keep

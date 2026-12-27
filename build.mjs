@@ -1,7 +1,8 @@
 // Bundles the game into dist/. `node build.mjs --serve [port]` rebuilds and serves it while you work.
-import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, relative } from "node:path";
 import { build, context } from "esbuild";
 
 const serve = process.argv.includes("--serve");
@@ -35,6 +36,15 @@ delete entries["app-style"];
 if (!serve) {
   await build(options);
   await build(css);
+  if (!dev) {
+    // The offline worker knows every file by its content, so it is built last.
+    const files = readdirSync(out, { recursive: true, withFileTypes: true })
+      .filter((d) => d.isFile())
+      .map((d) => relative(out, join(d.parentPath, d.name)).replaceAll("\\", "/"))
+      .sort()
+      .map((f) => [f, createHash("sha256").update(readFileSync(join(out, f))).digest("hex").slice(0, 16)]);
+    await build({ ...options, entryPoints: { sw: "src/web/sw.ts" }, define: { __FILES__: JSON.stringify(files) } });
+  }
   const size = (f) => (existsSync(join(out, f)) ? Math.round(statSync(join(out, f)).size / 1024) + " KB" : "-");
   console.log(`built ${version}: app ${size("app.js")}, worker ${size("worker.js")}`);
 } else {

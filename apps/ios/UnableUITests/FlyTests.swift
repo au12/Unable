@@ -30,7 +30,7 @@ final class FlyTests: XCTestCase {
         XCTAssertTrue(says("cleared for takeoff", 60), "no clearance on the radio")
         picture("02-cleared")
         // Throttle up, by the lever's own length.
-        let throttle = web.sliders["THROT"].exists ? web.sliders["THROT"] : web.otherElements["THROT"]
+        let throttle = web.sliders["Throttle"].exists ? web.sliders["Throttle"] : web.otherElements["Throttle"]
         if throttle.exists {
             throttle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)).press(forDuration: 0.05, thenDragTo: throttle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
         }

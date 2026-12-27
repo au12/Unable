@@ -18,6 +18,7 @@ import { Ui } from "./ui/ui.ts";
 import { WorldLoader } from "./world/load.ts";
 import type { World } from "./world/unfold.ts";
 
+declare const __DEV__: boolean;
 type State = "loading" | "ready" | "flying" | "after" | "results" | "look" | "watch" | "paused";
 
 class Game {
@@ -35,8 +36,9 @@ class Game {
   view!: View;
   world!: World;
   flight!: Flight;
-  /** True once somebody has tapped, so sound and motion are allowed. */
+  /** True once somebody has touched the page, so sound and motion are allowed. The apps are allowed from the start. */
   private woken = false;
+  private wokenAt = -1e9;
   private last = 0;
   private replayT = 0;
   private score: Score | null = null;
@@ -88,7 +90,12 @@ class Game {
       if (this.woken && this.thumbs.size >= 2 && this.state === "ready") void this.begin();
       else if (this.woken && this.thumbs.size >= 2 && this.state === "results") this.retry();
     });
-    for (const n of ["pointerup", "pointercancel"] as const) window.addEventListener(n, (e) => this.thumbs.delete(e.pointerId));
+    for (const n of ["pointerup", "pointercancel"] as const)
+      window.addEventListener(n, (e) => {
+        this.thumbs.delete(e.pointerId);
+        // Two thumbs at once never make a click, and they are how a flight starts. So the first touch of any kind wakes the page.
+        if (n === "pointerup" && e.pointerType === "touch" && !this.woken && this.state === "ready" && !(e.target as Element).closest?.("button")) void this.begin();
+      });
   }
 
   async load() {
@@ -106,9 +113,15 @@ class Game {
     this.view = new View(gl, this.scene);
     await Promise.all([l.pictures, sound]);
     this.scene.tilesDone();
+    if (host.native) {
+      this.woken = true;
+      void this.sound.unlock().then(() => this.levels());
+    }
     this.toReady(this.settings.start);
     ui.loaded();
     host.ready();
+    // Installed to a home screen it then starts without a network. The apps carry everything anyway.
+    if (!__DEV__ && !host.native && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch((e) => host.log(`offline copy: ${e}`));
     requestAnimationFrame((t) => {
       this.last = t;
       this.frame(t);
@@ -179,9 +192,11 @@ class Game {
 
   /** The first tap wakes sound and motion. After that a flight begins at once. */
   private async begin() {
-    if (this.state !== "ready") return;
+    // The click that belongs to the waking touch comes right after it, and must not start the flight as well.
+    if (this.state !== "ready" || performance.now() - this.wokenAt < 400) return;
     if (!this.woken) {
       this.woken = true;
+      this.wokenAt = performance.now();
       const tilt = this.settings.steer === "auto" || this.settings.steer === "tilt" ? this.input.askForTilt() : Promise.resolve(false);
       await this.sound.unlock();
       this.levels();

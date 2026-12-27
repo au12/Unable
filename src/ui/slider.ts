@@ -2,7 +2,10 @@ import { clamp } from "../sim/math.ts";
 import { el, put } from "./dom.ts";
 
 export interface SliderOptions {
+  /** On the lever, short as in the cockpit. */
   name: string;
+  /** The same in full, for people who listen to the screen. */
+  full: string;
   /** Which way is more: up for throttle and trim, down for flaps and speedbrake, as in the cockpit. */
   up: boolean;
   /** Stops along the way, or 0 for smooth travel. */
@@ -35,7 +38,10 @@ export class Slider {
     this.knob = el("div", "knob", el("b", "", o.name), this.note);
     this.root = el("div", `slider ${o.cls}`, this.knob);
     this.root.setAttribute("role", "slider");
-    this.root.setAttribute("aria-label", o.name);
+    this.root.setAttribute("aria-label", o.full);
+    this.root.setAttribute("aria-orientation", "vertical");
+    this.root.setAttribute("aria-valuemin", "0");
+    this.root.setAttribute("aria-valuemax", "1");
     if (o.stops) for (let i = 0; i <= o.stops; i++) this.root.append(Object.assign(el("i", "stop"), { style: `--p:${i / o.stops}` }));
     this.root.addEventListener("pointerdown", (e) => {
       if (this.held !== null) return;
@@ -86,7 +92,10 @@ export class Slider {
 
   private paint() {
     this.knob.style.setProperty("--v", String(this.o.up ? 1 - this.value : this.value));
-    if (this.o.labels) put(this.note, this.o.labels[this.stop] ?? "");
+    if (this.o.labels) {
+      put(this.note, this.o.labels[this.stop] ?? "");
+      this.root.setAttribute("aria-valuetext", this.o.labels[this.stop] ?? "");
+    }
     this.root.setAttribute("aria-valuenow", this.value.toFixed(2));
   }
 }

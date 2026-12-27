@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Unable</Name>
+  <Repository>ghcr.io/au12/unable:latest</Repository>
+  <Registry>https://github.com/au12/Unable/pkgs/container/unable</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/au12/Unable/issues</Support>
+  <Project>https://github.com/au12/Unable</Project>
+  <Overview>A flight simulator of one five-minute flight: January 15, 2009, LaGuardia to the Hudson. Take off, meet the geese, and put it down on the river as gently as you can, while the real controller recording plays around what you do. It runs in the browser on a phone, tablet or computer. Tilt the phone to steer. The container only hands out the game: it stores nothing, needs no other service, and uses a few megabytes of memory.</Overview>
+  <Category>GameServers: Other:</Category>
+  <WebUI>http://[IP]:[PORT:1549]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/au12/Unable/main/unraid/unable.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/au12/Unable/main/icon.png</Icon>
+  <ExtraParams>--security-opt=no-new-privileges:true --read-only --cap-drop=ALL</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>Tilt steering and the home screen install need https on a phone, for example through Nginx Proxy Manager. Over plain http, dragging a thumb steers.</Requires>
+  <Config Name="Web port" Target="1549" Default="1549" Mode="tcp" Description="Where the game is served. 1549 was the flight number." Type="Port" Display="always" Required="true" Mask="false">1549</Config>
+</Container>

@@ -1,0 +1,10 @@
+services:
+  unable:
+    image: ghcr.io/au12/unable:latest
+    container_name: unable
+    ports:
+      - "1549:1549"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

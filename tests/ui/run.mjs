@@ -1,0 +1,281 @@
+// The built game, served by its own server, used by touch at phone size and by mouse and keys at desktop size.
+//   npm run build && npm run server:web && npm run test:ui
+// Pictures of every step end up in shots/ui. Needs Go and Chrome (CHROME=/path/to/it if it isn't found).
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { build } from "esbuild";
+import { chromium } from "playwright-core";
+
+const PORT = 8177;
+const out = "shots/ui";
+mkdirSync(out, { recursive: true });
+execFileSync("go", ["build", "-o", "../unable-server", "."], { cwd: "server", stdio: "inherit", env: { ...process.env, CGO_ENABLED: "0" } });
+const server = spawn("./unable-server", { env: { PORT: String(PORT) }, stdio: "ignore" });
+const chrome = process.env.CHROME ?? ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
+const only = process.argv.slice(2);
+
+// The autopilot isn't in the game people get. For the tests it is handed to the page.
+const auto = (await build({ entryPoints: ["src/dev/auto.ts"], bundle: true, write: false, format: "iife" })).outputFiles[0].text;
+
+let failed = 0;
+let browser;
+const wrong = [];
+const ok = (v, what) => {
+  if (!v) throw new Error(what);
+};
+async function until(p, what, code, ms = 30_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await p.evaluate(code)) return;
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  throw new Error(`waited ${ms / 1000} s: ${what}`);
+}
+
+/** A page of its own size, with the game loaded and ready. */
+async function open(w, h, touch, extra = {}) {
+  const cx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, acceptDownloads: true, serviceWorkers: "block", ...extra });
+  const p = await cx.newPage();
+  p.on("pageerror", (e) => wrong.push(`page error: ${e.message}`));
+  p.on("console", (m) => m.type() === "error" && wrong.push(`console: ${m.text()}`));
+  await p.goto(`http://localhost:${PORT}/`);
+  await until(p, "the game never came up", "window.unable && unable.state === 'ready'", 90_000);
+  // Drawn without a graphics chip here: small pictures keep the page quick enough to be used.
+  await p.evaluate("unable.quality.fixed = 0; unable.quality.tick = () => {}; unable.quality.scale = 0.5");
+  await until(p, "the loading screen stayed", "!document.querySelector('.loading')");
+  return p;
+}
+const shot = async (p, name) => {
+  // A canvas is empty again once its frame is over, so it is copied under the page first.
+  await p.evaluate(`(() => { const s = unable.quality.scale; unable.quality.scale = 1; unable.step(1e-4); const u = unable.canvas.toDataURL('image/jpeg', 0.9); unable.quality.scale = s; const i = new Image(); i.id = 'shot'; i.style = 'position:fixed;inset:0;width:100%;height:100%'; unable.canvas.after(i); i.src = u; return i.decode(); })()`);
+  await p.screenshot({ path: `${out}/${name}.jpg`, type: "jpeg", quality: 88 });
+  await p.evaluate("document.getElementById('shot').remove()");
+};
+/** Let time go by without drawing it, until something is true. */
+const skip = (p, code, most = 30_000) =>
+  p.evaluate(`(() => { const v = unable.view, a = v.draw, b = v.replay; v.draw = () => {}; v.replay = () => {}; let n = 0; while (!(${code}) && n < ${most}) { unable.step(1 / 60); n++; } v.draw = a; v.replay = b; return n; })()`);
+const box = async (p, sel) => {
+  const b = await p.locator(sel).first().boundingBox();
+  ok(b, `${sel} isn't on the screen`);
+  return b;
+};
+/** Fingers, each along its own path. */
+async function fingers(p, paths, steps = 10) {
+  const c = await p.context().newCDPSession(p);
+  const at = (k) => paths.map(([x0, y0, x1 = x0, y1 = y0], id) => ({ id, x: x0 + ((x1 - x0) * k) / steps, y: y0 + ((y1 - y0) * k) / steps }));
+  for (let i = 1; i <= paths.length; i++) await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0).slice(0, i) });
+  for (let k = 1; k <= steps; k++) await c.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(k) });
+  await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await c.detach();
+}
+const drag = async (p, sel, from, to) => {
+  const b = await box(p, sel);
+  await fingers(p, [[b.x + b.width / 2, b.y + b.height * from, b.x + b.width / 2, b.y + b.height * to]]);
+};
+const thumbs = (p) => {
+  const { width, height } = p.viewportSize();
+  return fingers(p, [[width * 0.36, height * 0.6], [width * 0.64, height * 0.6]], 1);
+};
+/** First tap wakes the sound, two thumbs start. */
+async function start(p) {
+  await thumbs(p);
+  await until(p, "the first touch didn't wake the sound", "unable.sound.ctx && unable.sound.ctx.state === 'running'");
+  await new Promise((r) => setTimeout(r, 600));
+  ok((await p.evaluate("unable.state")) === "ready", "the touch that wakes the sound started the flight as well");
+  await thumbs(p);
+  await until(p, "two thumbs didn't start the flight", "unable.state === 'flying'");
+}
+
+/** Everything that can be pressed is on the screen, big enough for a thumb, and clear of the rest. */
+async function laidOut(p, what) {
+  const bad = await p.evaluate(`(() => {
+    const seen = (e) => { const s = getComputedStyle(e); return e.getClientRects().length && s.visibility !== 'hidden' && +s.opacity > 0.05 && s.pointerEvents !== 'none'; };
+    const up = (e) => { for (let n = e; n && n !== document.body; n = n.parentElement) if (!seen(n) && getComputedStyle(n).display !== 'contents') return false; return true; };
+    // What lies on top is what can be pressed.
+    const top = document.querySelector('.settings') ?? document.querySelector('.paused:not(.off)') ?? document;
+    const all = [...top.querySelectorAll('button, .slider, .row')].filter(up);
+    const out = [];
+    const name = (e) => e.getAttribute('aria-label') || e.textContent.trim().slice(0, 30);
+    const scrolls = !!document.querySelector('.settings');
+    for (const e of all) {
+      const r = e.getBoundingClientRect();
+      if (r.left < -1 || r.right > innerWidth + 1 || (!scrolls && (r.top < -1 || r.bottom > innerHeight + 1))) out.push(name(e) + ' is off the screen');
+      if (Math.min(r.width, r.height) < 34) out.push(name(e) + ' is only ' + Math.round(r.width) + ' by ' + Math.round(r.height));
+    }
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const a = all[i], b = all[j];
+      if (a.contains(b) || b.contains(a)) continue;
+      const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+      const x = Math.min(p.right, q.right) - Math.max(p.left, q.left), y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+      if (x > 2 && y > 2 && !(scrolls && (a.closest('header') || b.closest('header')))) out.push(name(a) + ' lies over ' + name(b));
+    }
+    if (document.documentElement.scrollWidth > innerWidth) out.push('the page is wider than the screen');
+    return out;
+  })()`);
+  ok(!bad.length, `${what}: ${bad.join("; ")}`);
+}
+
+const tests = [];
+const test = (name, run) => tests.push([name, run]);
+
+test("a whole flight by thumb", async () => {
+  const p = await open(844, 390, true);
+  await shot(p, "01-ready");
+  await laidOut(p, "ready");
+  await start(p);
+  await laidOut(p, "flying");
+  await drag(p, "[aria-label=Flaps]", 0.12, 0.42);
+  ok((await p.evaluate("unable.flight.c.flaps")) >= 1, "the flap lever didn't move");
+  await drag(p, "[aria-label=Throttle]", 0.88, 0.02);
+  ok((await p.evaluate("unable.flight.c.throttle")) > 0.95, "the throttle didn't move");
+  if (await p.evaluate("unable.flight.c.brakes")) {
+    const b = await box(p, "[aria-label=Brakes]");
+    await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  }
+  await skip(p, "unable.flight.a.gs > 8", 1200);
+  ok((await p.evaluate("unable.flight.a.gs")) > 8, "it doesn't roll");
+  await shot(p, "02-rolling");
+  await p.evaluate(auto);
+  await p.evaluate("auto(true)");
+  await skip(p, "unable.flight.a.z > 60");
+  await shot(p, "03-climbing");
+  await skip(p, "unable.flight.struck");
+  await skip(p, "unable.flight.since > 1", 200);
+  await shot(p, "04-birds");
+  await skip(p, "unable.flight.ending");
+  ok((await p.evaluate("unable.flight.ending")) === "water", "the autopilot missed the river");
+  await skip(p, "unable.state === 'results'", 3000);
+  await shot(p, "05-results");
+  await laidOut(p, "results");
+  const text = await p.evaluate("document.querySelector('.results').innerText");
+  for (const w of [/Speed/i, /Sink/i, /Nose/i, /Wings/i, /Jan 15/i]) ok(w.test(text), `the results don't say ${w}`);
+  await p.evaluate("window.__t = performance.now()");
+  const b = await box(p, ".again");
+  await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  await until(p, "Again didn't start again", "unable.state === 'flying'", 5000);
+  ok((await p.evaluate("unable.flight.t")) < 3, "it didn't start from the beginning");
+});
+
+test("pausing, and going on", async () => {
+  const p = await open(844, 390, true);
+  await start(p);
+  const b = await box(p, "[aria-label=Pause]");
+  await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  await until(p, "it didn't pause", "unable.state === 'paused'");
+  const t = await p.evaluate("unable.flight.t");
+  await new Promise((r) => setTimeout(r, 400));
+  ok((await p.evaluate("unable.flight.t")) === t, "time went on while paused");
+  ok((await p.evaluate("unable.sound.ctx.state")) === "suspended", "the radio went on while paused");
+  await laidOut(p, "paused");
+  await shot(p, "06-paused");
+  await p.locator("text=Go on").tap();
+  await until(p, "it didn't go on", `unable.state === 'flying' && unable.flight.t > ${t}`);
+  // A phone call, or another app in front.
+  await p.evaluate("unablePause()");
+  await until(p, "being put away didn't pause it", "unable.state === 'paused'");
+});
+
+test("every settings page, on a small phone", async () => {
+  const p = await open(667, 375, true);
+  await p.locator("[aria-label='Settings and help']").first().tap();
+  await until(p, "Settings didn't open", "document.querySelector('.settings')");
+  await laidOut(p, "settings");
+  await shot(p, "07-settings");
+  const pages = await p.evaluate("[...document.querySelectorAll('.settings .row')].filter((e) => e.matches('button') && !e.matches('[role=switch]')).map((e) => e.getAttribute('aria-label'))");
+  ok(pages.length >= 5, `only ${pages.length} pages`);
+  for (const name of pages) {
+    await p.locator(`.settings .row[aria-label="${name}"]`).tap();
+    await until(p, `${name} didn't open`, "document.querySelector('.settings .back')", 5000);
+    await laidOut(p, name);
+    ok(await p.evaluate("document.querySelector('.settings .body').scrollWidth <= document.querySelector('.settings .body').clientWidth + 1"), `${name} is wider than the screen`);
+    await p.locator(".settings .back").tap();
+    await until(p, "back didn't go back", "!document.querySelector('.settings .back')", 5000);
+  }
+  // A switch stays where it was put.
+  const was = await p.evaluate("unable.settings.hoops");
+  await p.locator(".settings [role=switch][aria-label=Hoops]").tap();
+  ok((await p.evaluate("unable.settings.hoops")) === !was, "the switch did nothing");
+  await p.reload();
+  await until(p, "the game never came back", "window.unable && unable.state === 'ready'", 90_000);
+  ok((await p.evaluate("unable.settings.hoops")) === !was, "the switch was forgotten");
+});
+
+test("the report is one file and names no one", async () => {
+  const p = await open(844, 390, true);
+  await p.locator("[aria-label='Settings and help']").first().tap();
+  await p.locator(".settings .row", { hasText: "Help and support" }).tap();
+  const [d] = await Promise.all([p.waitForEvent("download"), p.locator(".settings button", { hasText: /report/i }).first().tap()]);
+  const text = readFileSync(await d.path(), "utf8");
+  ok(/^unable-.*\.md$/.test(d.suggestedFilename()), d.suggestedFilename());
+  ok(/^# Unable/.test(text) && /Picture/.test(text) && /196/.test(text), "the report doesn't start with the checks");
+  ok(!/localhost|127\.0\.0\.1/.test(text), "the report holds an address");
+});
+
+test("held upright it asks to be turned", async () => {
+  const p = await open(390, 844, true);
+  ok(await p.locator("text=Turn the phone on its side").isVisible(), "it doesn't ask");
+  await p.setViewportSize({ width: 844, height: 390 });
+  ok(!(await p.locator("text=Turn the phone on its side").isVisible()), "it still asks");
+});
+
+test("mouse and keys on a desktop", async () => {
+  const p = await open(1440, 900, false);
+  await shot(p, "08-desktop");
+  await laidOut(p, "ready");
+  await p.mouse.click(720, 600);
+  await until(p, "a click didn't start the flight", "unable.state === 'flying'");
+  await p.keyboard.press("f");
+  ok((await p.evaluate("unable.flight.c.flaps")) === 1, "F didn't move the flaps");
+  for (let i = 0; i < 5; i++) await p.keyboard.press("+");
+  ok((await p.evaluate("unable.flight.c.throttle")) === 1, "+ didn't move the throttle");
+  if (await p.evaluate("unable.flight.c.brakes")) await p.keyboard.press("b");
+  await skip(p, "unable.flight.a.gs > 4", 1200);
+  await p.mouse.move(720, 700);
+  await until(p, "the mouse isn't the stick", "unable.input.pitch > 0.2 || unable.flight.c.pitch > 0.2");
+  await shot(p, "09-desktop-flying");
+  await laidOut(p, "flying");
+  await p.keyboard.press("p");
+  await until(p, "P didn't pause", "unable.state === 'paused'");
+  await p.keyboard.press("r");
+  await until(p, "R didn't start over", "unable.state === 'flying' && unable.flight.t < 3");
+});
+
+for (const [w, h, name] of [[640, 360, "smallest phone"], [932, 430, "largest phone"], [1180, 820, "tablet"]])
+  test(`nothing overlaps on the ${name}`, async () => {
+    const p = await open(w, h, true);
+    await laidOut(p, "ready");
+    await start(p);
+    await laidOut(p, "flying");
+    await shot(p, `10-${w}`);
+    await p.evaluate(auto);
+    await p.evaluate("unable.pick('river'); unable.begin()");
+    await until(p, "the river didn't start", "unable.state === 'flying'");
+    await p.evaluate("auto(true, (q) => { q.hold = true; q.landFlaps = 4; q.level = 12; })");
+    await skip(p, "unable.state === 'results'");
+    await laidOut(p, "results");
+    await shot(p, `11-${w}-results`);
+  });
+
+try {
+  browser = await chromium.launch({ executablePath: chrome, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
+  for (const [name, run] of tests) {
+    if (only.length && !only.some((o) => name.includes(o))) continue;
+    const t = Date.now();
+    wrong.length = 0;
+    try {
+      await run();
+      ok(!wrong.length, wrong.join("\n"));
+      console.log(`  ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+    } catch (e) {
+      failed++;
+      console.log(`  FAIL  ${name}\n        ${String(e.message ?? e).split("\n").slice(0, 6).join("\n        ")}`);
+      for (const cx of browser.contexts()) for (const q of cx.pages()) await q.screenshot({ path: `${out}/wrong-${name.replaceAll(/\W+/g, "-")}.jpg`, type: "jpeg" }).catch(() => {});
+    }
+    for (const cx of browser.contexts()) await cx.close();
+  }
+} finally {
+  await browser?.close();
+  server.kill();
+}
+console.log(failed ? `\n${failed} failed` : "\nall passed");
+process.exit(failed ? 1 : 0);

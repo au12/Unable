@@ -8,13 +8,16 @@
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs --serve",
+    "server:web": "node tools/server-web.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node tests/run.mjs",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "test:ui": "node tests/ui/run.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "esbuild": "^0.25.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^5.7.0"
   }
 }
