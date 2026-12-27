@@ -29,7 +29,8 @@ def merc(lat, lon):
 
 
 # LaGuardia's runways, end to end, and the level they are laid at. Half of 4-22 stands on piles in the bay.
-RUNWAYS = [((40.7692, -73.8840), (40.7854, -73.8706)), ((40.7823, -73.8785), (40.7722, -73.8572))]
+# Measured on the 2008 photograph, threshold line to threshold line, local meters.
+RUNWAYS = [((5558.6, -5644.3), (6690.5, -3841.0)), ((6032.7, -4188.7), (7835.0, -5320.5))]
 RUNWAY_Z = 3.7
 
 
@@ -62,7 +63,7 @@ def level_runways(h, x, y):
     """Flatten the ground along the runways and ease back to nature over the next hundred meters."""
     d = np.full(h.shape, 1e9, np.float32)
     for a, b in RUNWAYS:
-        a, b = np.array(en(*a)), np.array(en(*b))
+        a, b = np.array(a), np.array(b)
         u = (b - a) / np.hypot(*(b - a))
         s = np.clip((x - a[0]) * u[0] + (y - a[1]) * u[1], -90, np.hypot(*(b - a)) + 90)
         d = np.minimum(d, np.hypot(x - a[0] - u[0] * s, y - a[1] - u[1] * s))

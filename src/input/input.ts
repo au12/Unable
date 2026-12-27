@@ -1,0 +1,190 @@
+import type { Controls } from "../sim/airplane.ts";
+import { approach, clamp, DEG } from "../sim/math.ts";
+
+export type Way = "tilt" | "touch" | "mouse" | "keys" | "pad";
+
+/**
+ * Turns whatever the player holds into a stick. Tilt reads the direction of gravity, so it works in
+ * any chair and at any angle: wherever the phone was when the flight started is the middle.
+ */
+export class Input {
+  /** Which way is in use now. */
+  way: Way = "keys";
+  /** Degrees of tilt for full stick. */
+  full = 26;
+  invert = false;
+  /** Stick position, before it goes to the airplane. */
+  pitch = 0;
+  roll = 0;
+  /** True once the motion sensor has spoken. */
+  tilting = false;
+  /** Raw gravity in screen axes: right, up, out of the glass. */
+  readonly up = { x: 0, y: 0.7, z: 0.7 };
+  readonly keys = new Set<string>();
+  /** Set by the on-screen stick while a thumb is on it. */
+  touch: { x: number; y: number } | null = null;
+  mouse: { x: number; y: number } | null = null;
+  /** Something wants attention: a tap on flaps, gear and so on. */
+  onAction: (a: Action) => void = () => {};
+  private zeroPitch = 45 * DEG;
+  private zeroRoll = 0;
+  private padHeld = 0;
+  private padLive = false;
+
+  listen(target: Window) {
+    target.addEventListener("deviceorientation", (e) => {
+      if (e.beta === null || e.gamma === null) return;
+      this.gravity(e.beta * DEG, e.gamma * DEG, screen.orientation?.angle ?? (target as unknown as { orientation?: number }).orientation ?? 0);
+    });
+    target.addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
+      const a = KEYS[e.code];
+      if (a) {
+        if (!e.repeat || a.startsWith("trim")) this.onAction(a);
+        e.preventDefault();
+      } else if (STICK[e.code]) {
+        this.keys.add(STICK[e.code]);
+        this.way = "keys";
+        e.preventDefault();
+      }
+    });
+    target.addEventListener("keyup", (e) => STICK[e.code] && this.keys.delete(STICK[e.code]));
+    target.addEventListener("blur", () => this.keys.clear());
+  }
+
+  /** Orientation angles to "which way is up" on the glass, whichever way it is turned. */
+  gravity(beta: number, gamma: number, angle: number) {
+    const x = -Math.cos(beta) * Math.sin(gamma);
+    const y = Math.sin(beta);
+    const z = Math.cos(beta) * Math.cos(gamma);
+    const a = angle * DEG;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    this.up.x = x * c - y * s;
+    this.up.y = x * s + y * c;
+    this.up.z = z;
+    if (!this.tilting) {
+      this.tilting = true;
+      this.center();
+    }
+  }
+
+  /** How far the top edge leans back, and how far the left edge is lifted, radians. */
+  private lean() {
+    const { x, y, z } = this.up;
+    return { p: Math.atan2(z, y), r: Math.asin(clamp(x, -1, 1)) };
+  }
+
+  /** This is how I hold it. */
+  center() {
+    const l = this.lean();
+    this.zeroPitch = l.p;
+    this.zeroRoll = Math.abs(l.r) < 25 * DEG ? l.r : 0;
+  }
+
+  /** Ask iPhones for the motion sensor. Must follow a tap. */
+  async askForTilt(): Promise<boolean> {
+    const D = (globalThis as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
+    if (!D) return false;
+    if (!D.requestPermission) return true;
+    try {
+      return (await D.requestPermission()) === "granted";
+    } catch {
+      return false;
+    }
+  }
+
+  /** Read the stick for this frame. */
+  sample(c: Controls, dt: number) {
+    this.pad();
+    let p = 0;
+    let r = 0;
+    if (this.way === "tilt") {
+      const l = this.lean();
+      const f = this.full * DEG;
+      // Pull the top edge toward you, like a stick, and the nose comes up. Right edge down banks right.
+      let dp = this.zeroPitch - l.p;
+      dp = Math.atan2(Math.sin(dp), Math.cos(dp));
+      p = dp / f;
+      r = -(l.r - this.zeroRoll) / (f * 1.25);
+    } else if (this.way === "touch") {
+      p = this.touch?.y ?? 0;
+      r = this.touch?.x ?? 0;
+    } else if (this.way === "mouse") {
+      p = this.mouse?.y ?? 0;
+      r = this.mouse?.x ?? 0;
+    } else if (this.way === "pad") {
+      p = this.padP;
+      r = this.padR;
+    } else {
+      const k = this.keys;
+      const wp = +k.has("up") - +k.has("down");
+      const wr = +k.has("right") - +k.has("left");
+      p = approach(this.pitch, wp, dt * (wp ? 1.5 : 3.2));
+      r = approach(this.roll, wr, dt * (wr ? 2.4 : 4.5));
+    }
+    this.pitch = clamp(this.invert && this.way !== "tilt" ? -p : p, -1, 1);
+    this.roll = clamp(r, -1, 1);
+    c.pitch = this.pitch;
+    c.roll = this.roll;
+    c.rudder = approach(c.rudder, +this.keys.has("ruddr") - +this.keys.has("ruddl"), dt * 2);
+  }
+
+  private padP = 0;
+  private padR = 0;
+  private pad() {
+    const g = navigator.getGamepads?.().find((x) => x?.connected);
+    if (!g) return;
+    const dead = (v: number) => (Math.abs(v) < 0.09 ? 0 : (v - Math.sign(v) * 0.09) / 0.91);
+    this.padR = dead(g.axes[0] ?? 0);
+    this.padP = dead(g.axes[1] ?? 0);
+    if (Math.abs(this.padP) + Math.abs(this.padR) > 0.25) this.way = "pad";
+    let held = 0;
+    g.buttons.forEach((b, i) => b.pressed && (held |= 1 << i));
+    const fresh = held & ~this.padHeld;
+    this.padHeld = held;
+    if (!this.padLive) {
+      this.padLive = true;
+      return;
+    }
+    for (const [i, a] of PAD) if (fresh & (1 << i)) this.onAction(a);
+  }
+}
+
+export type Action = "go" | "retry" | "pause" | "flaps+" | "flaps-" | "gear" | "brakes" | "throttle+" | "throttle-" | "sbrk" | "trim+" | "trim-" | "view" | "mark";
+const STICK: Record<string, string> = { ArrowDown: "up", ArrowUp: "down", ArrowLeft: "left", ArrowRight: "right", KeyS: "up", KeyW: "down", KeyA: "left", KeyD: "right", KeyQ: "ruddl", KeyE: "ruddr" };
+const KEYS: Record<string, Action> = {
+  Space: "go",
+  Enter: "go",
+  KeyR: "retry",
+  Escape: "pause",
+  KeyP: "pause",
+  KeyF: "flaps+",
+  KeyV: "flaps-",
+  KeyG: "gear",
+  KeyB: "brakes",
+  Equal: "throttle+",
+  Minus: "throttle-",
+  PageUp: "throttle+",
+  PageDown: "throttle-",
+  Slash: "sbrk",
+  BracketRight: "trim+",
+  BracketLeft: "trim-",
+  KeyC: "view",
+  KeyM: "mark",
+};
+const PAD: [number, Action][] = [
+  [0, "go"],
+  [1, "brakes"],
+  [2, "gear"],
+  [3, "view"],
+  [4, "flaps-"],
+  [5, "flaps+"],
+  [6, "sbrk"],
+  [8, "retry"],
+  [9, "pause"],
+  [12, "trim-"],
+  [13, "trim+"],
+  [14, "throttle-"],
+  [15, "throttle+"],
+];

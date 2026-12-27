@@ -4,6 +4,8 @@ import { BuildingsView, tileMap } from "./buildings.ts";
 import type { Camera } from "./camera.ts";
 import { SUN } from "./common.ts";
 import type { GL } from "./gl.ts";
+import { MeshView } from "./mesh.ts";
+import { RunwayView } from "./runway.ts";
 import { SkyView } from "./sky.ts";
 import { TerrainView } from "./terrain.ts";
 
@@ -22,6 +24,8 @@ export class Scene {
   readonly terrain: TerrainView;
   readonly buildings: BuildingsView;
   readonly skyView: SkyView;
+  readonly mesh: MeshView;
+  private readonly runway: RunwayView;
   readonly wake = { x: 0, y: 0, on: 0, r: 1 };
   private readonly frame: WebGLBuffer;
   private readonly data = new Float32Array(28);
@@ -79,6 +83,8 @@ export class Scene {
     this.buildings = new BuildingsView(gl, l.world.chunks, tileMap(l.world.tiles));
     this.buildings.add(bridgeChunk());
     this.skyView = new SkyView(gl);
+    this.mesh = new MeshView(gl);
+    this.runway = new RunwayView(gl);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     gl.clearColor(0.6, 0.65, 0.7, 1);
@@ -135,6 +141,7 @@ export class Scene {
   world(cam: Camera, time: number) {
     this.buildings.draw(cam);
     this.terrain.draw(cam, time, this.wake);
+    this.runway.draw(cam);
     this.skyView.draw(cam);
   }
 }

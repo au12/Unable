@@ -1,7 +1,7 @@
 import { A320, AERO, CD_GEAR, CD_SPEEDBRAKE, CD_WINDMILL, FLAPS, GEAR_POINTS, HULL_POINTS, liftOf } from "./a320.ts";
 import { air, Wind, type Air } from "./atmosphere.ts";
 import { FlightLaw } from "./laws.ts";
-import { approach, clamp, DEG, G, KT, lerp } from "./math.ts";
+import { approach, clamp, DEG, G, KT, lerp, smooth } from "./math.ts";
 
 export interface Controls {
   /** Stick: +1 is full aft (nose up), +1 roll is right. */
@@ -264,9 +264,10 @@ export class Airplane {
     this.wind.step(this.z, Math.max(this.tas, 5), dt, this.w);
     this.derive();
 
-    // Engines
+    // Engines. Past a thousand feet or so the real ones came back to climb power by themselves.
+    const climb = lerp(1, 0.885, smooth(240, 420, this.z));
     for (let i = 0; i < 2; i++) {
-      const target = this.dead[i] ? (i === 0 ? 34 : 14) : 20 + 65 * c.throttle;
+      const target = this.dead[i] ? (i === 0 ? 34 : 14) : 20 + 65 * c.throttle * climb;
       const n = this.n1[i];
       const rate = this.dead[i] ? (n > 45 ? 26 : 7) : n < 45 ? 9 : 24;
       this.n1[i] = approach(n, target, rate * dt);

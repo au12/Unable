@@ -3,12 +3,22 @@ import { Camera } from "../render/camera.ts";
 import { openContext } from "../render/gl.ts";
 import { pickFormat, Scene } from "../render/scene.ts";
 import { DEG } from "../sim/math.ts";
+import { bodyMatrix } from "../render/mesh.ts";
+import { airliner, ferry, flapAngle } from "../world/models.ts";
+import { drawHoops, drawHud, type Hoop } from "../render/hud.ts";
+import { Lines } from "../render/lines.ts";
 import { WorldLoader } from "../world/load.ts";
 
 const canvas = document.querySelector("canvas")!;
 const gl = openContext(canvas, true);
 const cam = new Camera();
 let scene: Scene;
+let plane: number[] | null = null;
+let hud = false;
+let lines: Lines | null = null;
+type Part = { vao: WebGLVertexArrayObject; count: number };
+let model: Part | undefined;
+let boat: Part | undefined;
 
 async function go() {
   const t0 = performance.now();
@@ -27,6 +37,10 @@ async function go() {
 
 (window as unknown as Record<string, unknown>).still = {
   ready: go(),
+  set(p: number[] | null, h: boolean) {
+    plane = p;
+    hud = h;
+  },
   shot(x: number, y: number, z: number, heading: number, pitch: number, bank: number, time = 40, fov = 42) {
     cam.x = x;
     cam.y = y;
@@ -37,7 +51,23 @@ async function go() {
     cam.update();
     const t = performance.now();
     scene.begin(cam, time, canvas.width, canvas.height);
+    const m = new Float32Array(9);
+    if (plane) {
+      model ??= scene.mesh.load(airliner());
+      const [x, y, z, h, p, b, flap, gear] = plane;
+      scene.mesh.draw(model, bodyMatrix(h * DEG, p * DEG, b * DEG, m), x - cam.x, y - cam.y, z - cam.z, flapAngle(flap), gear);
+      boat ??= scene.mesh.load(ferry());
+      scene.mesh.draw(boat, bodyMatrix((h + 70) * DEG, 0, 0, m), x + 60 - cam.x, y + 45 - cam.y, 0.4 - cam.z);
+    }
     scene.world(cam, time);
+    if (hud) {
+      lines ??= new Lines(gl);
+      lines.begin();
+      const hoops: Hoop[] = Array.from({ length: 12 }, (_, i) => ({ x: x + Math.sin(heading * DEG) * (300 + i * 350), y: y + Math.cos(heading * DEG) * (300 + i * 350), z: z - i * 14, heading: heading * DEG, s: 0 }));
+      drawHoops(lines, cam, hoops, 0, canvas.width, canvas.height, 1);
+      drawHud(lines, cam, { kt: 126, mach: 0.19, ft: z / 0.3048, ra: z / 0.3048 - 11, fpm: -740, pitch: (pitch + 6) * DEG, bank: bank * DEG, heading: heading * DEG, track: (heading - 3) * DEG, gamma: -3.4 * DEG, to: (heading + 12) * DEG, margin: 5, airborne: true, vls: 145, on: 1 }, canvas.width, canvas.height, time);
+      lines.flush(canvas.width, canvas.height);
+    }
     gl.finish();
     const url = canvas.toDataURL("image/jpeg", 0.92);
     return { url, ms: Math.round(performance.now() - t), triangles: scene.buildings.triangles, calls: scene.buildings.calls, terrain: scene.terrain.drawn, error: gl.getError() };

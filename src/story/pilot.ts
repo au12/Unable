@@ -49,7 +49,7 @@ export class Pilot {
 
     // Takeoff and climb
     if (s < STRIKE_S && !a.dead[0]) {
-      c.throttle = a.airborne && a.z > 330 ? 0.72 : 1;
+      c.throttle = 1;
       c.flaps = a.cas / KT > 200 ? 0 : a.cas / KT > 178 && a.z > 400 ? 1 : 2;
       if (a.z > 25) c.gearDown = false;
       if (a.onGround && a.cas / KT < 143) {
