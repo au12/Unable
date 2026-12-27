@@ -29,11 +29,12 @@ export interface Learner {
 
 /** The recorder's clock when the first officer asks for the flaps, a quarter of a minute before the birds. */
 const FLAPS_UP = 115;
-/** The river runs this way, near enough. */
-const DOWNRIVER = 208 * DEG;
 /** Somebody who comes down the river faster than this has too long to wait at ten feet. He waits higher up, until 150. */
 const FAST = 172;
 const DOWN_AT = 150;
+
+/** How far to turn for the middle of the river a mile and a half on, radians, right positive. The arrow points there too. */
+export const riverTurn = (a: Flight["a"]) => wrapPi(Math.atan2(riverX(a.y - 2500) - a.x, -2500) - a.track);
 
 /**
  * One line at a time, and only while it is true. First what kills: the stall, the wings, the river, the sink. Then the
@@ -67,6 +68,7 @@ export class Hints {
   private fast = false;
   private settled = false;
   private followed = 0;
+  private landing = false;
   private flapped = false;
   private marked = false;
   private climbing = 0;
@@ -110,10 +112,12 @@ export class Hints {
     if (challenge?.lock?.bare) return;
     if (this.danger(f)) return;
     if (challenge?.counts) return;
-    if (!f.struck) return who.tookOff || f.start !== "runway" ? undefined : this.climb(f, who);
+    if (!f.struck) return (who.tookOff && !this.tookOff) || f.start !== "runway" ? undefined : this.climb(f, who);
     if (who.passed || f.returning) return;
-    if (f.start === "river" || (f.committed && f.a.ra < 500 * FT)) this.land(f, who, dt);
-    else this.glide(f);
+    if (f.start === "river" || (f.committed && f.a.ra < (this.landing ? 650 : 500) * FT)) {
+      this.landing = true;
+      this.land(f, who, dt);
+    } else this.glide(f);
   }
 
   private stalling(f: Flight): boolean {
@@ -200,9 +204,9 @@ export class Hints {
     // Over the bridge, if this is where they are going.
     const t = Math.abs(a.vn) > 5 ? (GWB.y - a.y) / a.vn : -1;
     if (t > 0 && t < 25 && Math.abs(a.x + a.ve * t - GWB.x) < GWB.half + 150 && ft + (a.vs / FT) * t < 700) return this.put("Bridge ahead. Stay |above| it");
-    const turn = wrapPi(DOWNRIVER - a.track);
-    if (Math.abs(turn) < 40 * DEG) this.settled = true;
-    else if (Math.abs(turn) > 70 * DEG) this.settled = false;
+    const turn = riverTurn(a);
+    if (Math.abs(turn) < 30 * DEG) this.settled = true;
+    else if (Math.abs(turn) > 50 * DEG) this.settled = false;
     if (!this.settled) return this.put(turn > 0 ? "Turn |right|, to the river" : "Turn |left|, to the river");
     if (f.committed && ft > 500) {
       this.followed ||= f.t;
@@ -216,9 +220,10 @@ export class Hints {
     const kt = a.cas / KT;
     const fpm = (-a.vs / FT) * 60;
     if (f.start === "river" && !f.challenge && f.t < 5) return f.t > 0.7 ? this.put("Keep the |circle| on the river") : undefined;
-    if (c.flaps >= 3 || f.challenge?.lock?.flaps || ft < 110) this.flapped = true;
-    if (ft > 500) return;
-    if (!this.flapped && kt < 190) return this.put(who.touch ? "Slide FLAPS to |3|" : "|F| until the flaps say 3", undefined, "flaps", 3);
+    // Without them there is no landing under 160 knots, so this comes before everything else, however late.
+    if (c.flaps >= 3 || f.challenge?.lock?.flaps || (c.flaps === 2 && ft < 110)) this.flapped = true;
+    if (ft > 650) return;
+    if (!this.flapped && kt < 210 && ft > 15) return this.put(who.touch ? "Slide FLAPS to |3|" : "|F| until the flaps say 3", undefined, "flaps", 3);
 
     this.climbing = ft < 120 && fpm < -150 ? this.climbing + dt : 0;
     if (this.climbing > 0.6) return this.put("Climbing. |Ease| off");
@@ -238,6 +243,8 @@ export class Hints {
     if (!this.marked) return this.put("Circle between the |marks|");
     if (ft > 25) return;
     if (kt > 120) return this.put("Hold it off until |120|", (140 - kt) / 20);
-    this.put("Keep |easing| back until she touches");
+    // Slow, and still well above the water: what is left of the speed has to buy the last feet now.
+    if (ft > 8) return fpm < want(ft, kt) * 0.6 ? this.put("Too high. Let her |down|") : undefined;
+    if (fpm > 0) this.put("Keep |easing| back until she touches");
   }
 }

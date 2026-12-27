@@ -97,7 +97,7 @@ test("Today is the same for everybody, another one tomorrow, and can be landed e
   const a = today(new Date(2026, 11, 27, 1));
   ok(JSON.stringify(a) === JSON.stringify(today(new Date(2026, 11, 27, 23))), "it changes during the day");
   ok(JSON.stringify(a.start) !== JSON.stringify(today(new Date(2026, 11, 28)).start), "tomorrow is today");
-  // One day in eleven here. tools/people.ts today flies them all.
+  // One day in eleven.
   for (let d = 0; d < 730; d += 11) {
     const c = today(new Date(2026, 11, 27 + d));
     let best = 0;
