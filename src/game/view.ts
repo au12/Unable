@@ -330,6 +330,7 @@ export class View {
     const rough = clamp((3.5 - a.margin) / 3.5, 0, 1) * (a.tas > 25 && !a.inWater ? 1 : 0) * 0.6 + (a.onGround ? clamp(a.gs / 70, 0, 1) * 0.12 : 0) + (a.inWater ? clamp(a.gs / 60, 0, 1) * 0.9 : 0) + hurt;
     this.shake = lerp(this.shake, rough, Math.min(1, dt * 6));
     this.splash.step(p, a.ve, a.vn, a.vs, dt);
+    this.low = f.struck && f.committed ? clamp((170 - a.ra / FT) / 60, 0, 1) : 0;
     this.camera(p, w / h, dt);
     this.scene.begin(cam, this.time, w, h);
     const out = this.outside();
