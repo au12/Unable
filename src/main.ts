@@ -506,9 +506,10 @@ class Game {
   private finish() {
     const f = this.flight;
     const d = f.a.touchdown;
-    this.score = f.ending === "water" && d ? grade(d) : null;
+    // Without the birds it is not this flight, however soft: nothing to grade and nothing to count.
+    this.score = f.ending === "water" && d && f.struck ? grade(d) : null;
     const rank = this.score?.rank ?? (f.ending === "runway" ? "good" : "crash");
-    const rec = enter(this.book, page(f.start, this.settings.law), rank, this.score && d ? { points: this.score.points, kt: d.kt, fpm: d.fpm } : null);
+    const rec = !f.struck && (f.ending === "water" || f.ending === "runway") ? null : enter(this.book, page(f.start, this.settings.law), rank, this.score && d ? { points: this.score.points, kt: d.kt, fpm: d.fpm } : null);
     this.state = "results";
     record.doing("reading the results");
     host.flying(false);

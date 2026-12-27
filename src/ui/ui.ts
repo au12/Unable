@@ -210,9 +210,10 @@ export class Ui {
     const r = this.results;
     r.innerHTML = "";
     const water = f.ending === "water" && s && d;
-    const title = water ? RANK_NAME[s.rank] : f.ending === "runway" ? "BACK" : "CRASH";
-    r.dataset.rank = water ? s.rank : f.ending === "runway" ? "good" : "crash";
-    const head = el("header", "", el("h2", "", title), water ? el("strong", "", String(s.points)) : null, el("p", "", verdict(f.ending!, s)));
+    const early = !f.struck && (f.ending === "water" || f.ending === "runway");
+    const title = water ? RANK_NAME[s.rank] : early ? "TOO SOON" : f.ending === "runway" ? "BACK" : "CRASH";
+    r.dataset.rank = water ? s.rank : early ? "safe" : f.ending === "runway" ? "good" : "crash";
+    const head = el("header", "", el("h2", "", title), water ? el("strong", "", String(s.points)) : null, el("p", "", verdict(f.ending!, s, f.struck)));
     r.append(head);
     if (water) {
       const row = (k: Item, name: string, mine: string, real: string) => {
@@ -233,7 +234,8 @@ export class Ui {
       r.append(el("section", "numbers", t, el("p", "rule", s.passed ? "Under 120 knots and under 250 feet a minute." : "Your worst number is your score. GOOD takes under 120 kt and under 250 ft/min.")));
       r.append(el("section", "path", sideView(f)));
       r.append(el("p", "coach", coach(s, d, f.tail)));
-    } else r.append(el("p", "coach", f.ending === "runway" ? `You touched down at ${d ? d.kt.toFixed(0) : "?"} knots, ${Math.round(f.since)} seconds after the birds.` : crashAdvice(f)));
+    } else if (early) r.append(el("p", "coach", "Climb away and follow the hoops. The birds come about a minute and a half after takeoff."));
+    else r.append(el("p", "coach", f.ending === "runway" ? `You touched down at ${d ? d.kt.toFixed(0) : "?"} knots, ${Math.round(f.since)} seconds after the birds.` : crashAdvice(f)));
     const foot = el("footer", "", button("again", "Again", () => this.h.retry(), el("b", "", "Again"), el("small", "", how)));
     const more = el("div", "more", button("mid", "Watch it", () => this.h.watch()), button("mid", "Look around", () => this.h.look()));
     for (const x of STARTS) if (x.id !== f.start) more.append(button("mid", x.name, () => this.h.pick(x.id)));

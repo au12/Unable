@@ -291,10 +291,10 @@ function how(cx: SettingsContext) {
     "How to fly it",
     () => main(cx),
     step("Takeoff", `Flaps down one or two notches, throttle all the way up, brakes off. At 140 knots ${touch ? "pull the top of the phone toward you" : "pull back"} until the nose is about 12 degrees up. Gear up. Follow the hoops.`),
-    step("The birds", "They come at about 2,900 feet whatever you do. Both engines quit. Lower the nose at once: speed is the only thing you have now. About 200 knots is right with no flaps."),
+    step("The birds", "They come about a minute and a half after takeoff, wherever you are. Both engines quit. Lower the nose at once: speed is the only thing you have now. About 200 knots is right with no flaps."),
     step("The glide", "Turn left with the hoops, over the George Washington Bridge and down the river. Trade height for distance, never speed for height."),
     step("The last hundred feet", "Flaps at about 300 feet, 2 or more. Come down with 150 knots in hand. Start to level off at 100 feet and be level by 15. Then hold it there: keep easing back while the speed runs down, and let it touch when it can no longer fly, nose about 12 up."),
-    step("Reading the numbers", "Beside the round path marker, the big number is feet above the water and the small one is feet per minute down. White means under 250. Those two and the speed decide everything."),
+    step("Reading the numbers", "Beside the round path marker, the big number is feet above the water and the small one is feet per minute down. It is green while it is under 250. Those two and the speed decide everything."),
     touch ? null : step("Keys", "Arrows or WASD steer, down is pull. F and V move the flaps, plus and minus the throttle, G the gear, B the brakes, slash the speedbrake, brackets the trim. Q and E are the rudder. R flies again, P pauses."),
   );
 }
@@ -309,7 +309,7 @@ function story(cx: SettingsContext) {
     step("The radio", "Every word is the FAA's own recording of the tower and New York Departure that afternoon. It is cut into transmissions and each one waits for its moment in your flight. Only the silences between them are longer or shorter than they were."),
     step("The airplane", "Speeds, angles, glide and sink are set to the NTSB's report on the accident, and checked against its recorder."),
     step("New York", "Built from the state and city's own aerial photographs of 2007 and 2008 and the city's 3D model, less anything finished after that winter. There was an inch of snow that day and the sun stood twelve degrees up in the southwest. Both are here."),
-    step("The app from 2009", "In March 2009 Laminar Research, who make X-Plane, sold a small app of this flight. It asked for a landing softer and slower than the real one, and it was brutal. It was withdrawn after the airline objected to its logo, and never came back. Unable is a new game built from scratch in its memory. It uses none of its code, pictures or sound, and nobody named here is involved with it."),
+    step("The app from 2009", "In March 2009 Laminar Research, who make X-Plane, sold a small app of this flight. It asked for a landing softer and slower than the real one, and it was brutal. By one of its developers' account it was withdrawn after complaints about the airline's logo and the captain's name. It never came back. Unable is a new game built from scratch in its memory. It uses none of its code, pictures or sound, and nobody named here is involved with it."),
     el("p", "hint", link(`${REPO}/blob/main/docs/sources.md`, "Sources and credits")),
   );
 }

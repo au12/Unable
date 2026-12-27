@@ -1,5 +1,5 @@
 import { Camera } from "../render/camera.ts";
-import { Geese, Spray } from "../render/effects.ts";
+import { Geese, Glass, Spray } from "../render/effects.ts";
 import type { GL } from "../render/gl.ts";
 import { drawHoops, drawHud, HOOP_H, type Hoop, type HudState } from "../render/hud.ts";
 import { Lines } from "../render/lines.ts";
@@ -38,6 +38,7 @@ export class View {
   readonly cam = new Camera();
   readonly lines: Lines;
   readonly spray: Spray;
+  private readonly glass: Glass;
   look: Look = "cockpit";
   hoops = true;
   /** How much of the instruments to show, 0 to 1. */
@@ -56,6 +57,8 @@ export class View {
   private kick = 0;
   private blend = 0;
   private time = 0;
+  /** The nose has gone in. */
+  private dug = false;
   private readonly rescue = FERRIES.map(() => ({ x: 0, y: 0, h: 0, on: false }));
   private readonly hudState: HudState = { kt: 0, mach: 0, ft: 0, ra: 0, fpm: 0, pitch: 0, bank: 0, heading: 0, track: 0, gamma: 0, to: 0, margin: 99, airborne: false, vls: 0, on: 1 };
   private fpm = 0;
@@ -65,6 +68,7 @@ export class View {
     this.scene = scene;
     this.lines = new Lines(gl);
     this.spray = new Spray(gl);
+    this.glass = new Glass(gl);
     this.plane = scene.mesh.load(airliner());
     this.boat = scene.mesh.load(ferry());
   }
@@ -74,6 +78,8 @@ export class View {
     this.blend = 0;
     this.shake = this.kick = 0;
     this.spray.clear();
+    this.glass.clear();
+    this.dug = false;
     this.scene.wake.on = 0;
     this.rescue.forEach((r) => (r.on = false));
     this.orbit.a = 2.3;
@@ -118,6 +124,7 @@ export class View {
     this.scene.world(cam, this.time);
     this.spray.step(dt);
     this.spray.draw(cam, h);
+    if (this.look === "cockpit") this.glass.draw(w / h, dt);
     this.instruments(f, dt, w, h);
   }
 
@@ -232,10 +239,24 @@ export class View {
     w.y = a.y - Math.cos(a.track) * 6;
     w.on = Math.min(1, w.on + dt * 3) * (f.after > 14 ? Math.max(0.25, 1 - (f.after - 14) * 0.05) : 1);
     w.r = 26 + 20 * v + Math.min(f.after, 12) * 1.5;
+    if (v < 0.05) return;
     const n = Math.floor(v * 420 * dt + Math.random());
-    if (v > 0.05)
-      for (const s of [-1, 1])
-        this.spray.throw(n, a.x + Math.cos(a.psi) * 5 * s, a.y - Math.sin(a.psi) * 5 * s, 0.3, a.ve * 0.55 + Math.cos(a.psi) * s * 9 * v, a.vn * 0.55 - Math.sin(a.psi) * s * 9 * v, 9 * v, 3.5, 1.1 + 1.8 * v, 1.5);
+    const [rx, ry] = [Math.cos(a.psi), -Math.sin(a.psi)];
+    for (const s of [-1, 1]) this.spray.throw(n, a.x + rx * 5 * s, a.y + ry * 5 * s, 0.3, a.ve * 0.55 + rx * s * 9 * v, a.vn * 0.55 + ry * s * 9 * v, 9 * v, 3.5, 1.1 + 1.8 * v, 1.5);
+    // The tail goes in first. A second or two later the nose comes down, and the river comes over it.
+    const nose = a.z + Math.sin(a.theta) * 14.5 - Math.cos(a.theta) * 0.9;
+    const dig = clamp((2.2 - nose) / 1.6, 0, 1) * v;
+    if (dig <= 0) return;
+    const m = Math.floor(dig * 520 * dt + Math.random());
+    const [fx, fy] = [Math.sin(a.psi), Math.cos(a.psi)];
+    for (const s of [-1, 1]) this.spray.throw(m, a.x + fx * 19 + rx * 2.2 * s, a.y + fy * 19 + ry * 2.2 * s, 0.2, a.ve * 0.94 + rx * s * 8 * v, a.vn * 0.94 + ry * s * 8 * v, 10 * v, 3, 0.7 + 1.1 * v, 0.9);
+    if (nose < 1.1) {
+      if (!this.dug) {
+        this.dug = true;
+        this.glass.hit(clamp(0.45 + 0.75 * v, 0, 1));
+        this.kick += 0.5 + v;
+      } else if (v > 0.5 && Math.random() < dt * 1.6) this.glass.hit(0.5 * v);
+    }
   }
 
   private instruments(f: Flight, dt: number, w: number, h: number) {

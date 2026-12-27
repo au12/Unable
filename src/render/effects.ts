@@ -144,6 +144,75 @@ export class Spray {
   }
 }
 
+const GLASS_VS = `${COMMON}
+out vec2 v_uv;
+void main() {
+  v_uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);
+}`;
+const GLASS_FS = `${COMMON}
+uniform sampler2D u_waves;
+uniform vec4 u_k; // sheet, rivulets, seconds, width over height
+in vec2 v_uv;
+out vec4 color;
+void main() {
+  float x = (v_uv.x - 0.5) * u_k.w;
+  float y = v_uv.y;
+  // It comes over the nose from below and is blown up and apart.
+  float s = x / (0.55 + y * 0.8);
+  float n = texture(u_waves, vec2(s * 0.42 + 0.3, y * 0.16 - u_k.z * 0.62)).a * 0.62 + texture(u_waves, vec2(s * 1.35, y * 0.42 - u_k.z * 1.45)).a * 0.38;
+  float a = smoothstep(0.02, 0.62, u_k.x * 1.75 - y * 0.72 + (n - 0.55) * 1.5) * min(1.0, u_k.x * 2.0);
+  // What is left runs in streaks.
+  float r = texture(u_waves, vec2(x * 1.9 + 0.13, y * 0.13 + u_k.z * 0.035)).a * 0.7 + texture(u_waves, vec2(x * 5.3, y * 0.5 + u_k.z * 0.09)).a * 0.3;
+  float t = smoothstep(0.60, 0.74, r) * u_k.y;
+  vec3 c = mix(vec3(0.50, 0.55, 0.60), vec3(0.93, 0.95, 0.97), clamp(n * 1.7 - 0.42 + y * 0.15, 0.0, 1.0));
+  float k = max(a * 0.94, t * 0.30);
+  if (k < 0.004) discard;
+  color = vec4(show(mix(vec3(0.42, 0.48, 0.55), c, a / max(k, 1e-3) > 0.5 ? 1.0 : 0.4)) * k, k);
+}`;
+
+/** The river coming over the windshield as the nose goes in, and running off it again. */
+export class Glass {
+  private readonly gl: GL;
+  private readonly p: Program;
+  private readonly vao: WebGLVertexArrayObject;
+  private sheet = 0;
+  private streaks = 0;
+  private t = 0;
+
+  constructor(gl: GL) {
+    this.gl = gl;
+    this.p = new Program(gl, GLASS_VS, GLASS_FS, "glass");
+    this.vao = gl.createVertexArray()!;
+    this.p.use();
+    gl.uniform1i(this.p.u.u_waves, 2);
+  }
+  clear() {
+    this.sheet = this.streaks = this.t = 0;
+  }
+  /** Water arriving, 0 to 1. */
+  hit(k: number) {
+    this.sheet = Math.max(this.sheet, k);
+    this.streaks = Math.max(this.streaks, Math.min(1, k * 1.4));
+  }
+  draw(aspect: number, dt: number) {
+    if (this.streaks < 0.01) return;
+    this.t += dt;
+    this.sheet *= Math.exp(-dt * 1.9);
+    this.streaks *= Math.exp(-dt * 0.34);
+    const { gl, p } = this;
+    p.use();
+    gl.uniform4f(p.u.u_k, this.sheet, this.streaks, this.t, aspect);
+    gl.bindVertexArray(this.vao);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.disable(gl.DEPTH_TEST);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+  }
+}
+
 /** Canada geese, a dozen or so, for the second before they hit. Drawn as brush strokes. */
 export class Geese {
   private readonly b: { x: number; y: number; z: number; f: number }[] = [];

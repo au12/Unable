@@ -84,7 +84,8 @@ export const rankOf = (p: number): Rank => (p >= 95 ? "perfect" : p >= 70 ? "goo
 export const RANK_NAME: Record<Rank, string> = { perfect: "PERFECT", good: "GOOD", safe: "SAFE", hard: "HARD", crash: "CRASH" };
 
 /** One line for how it ended. Nobody is counted, ever. */
-export function verdict(ending: Ending, s: Score | null): string {
+export function verdict(ending: Ending, s: Score | null, struck = true): string {
+  if (!struck && (ending === "water" || ending === "runway")) return "There was nothing wrong with the airplane.";
   if (ending === "water" && s)
     return {
       perfect: "She sits on the river as if she had been moored there. Everyone walks out onto the wings.",
@@ -93,8 +94,8 @@ export function verdict(ending: Ending, s: Score | null): string {
       hard: "The hull breaks open.",
       crash: "The airplane does not survive this.",
     }[s.rank];
-  if (ending === "runway") return "You made it back. In the simulator, so did the pilots who turned the moment the birds hit. Nobody has that moment twice.";
-  if (ending === "bridge") return "The George Washington Bridge. They crossed it with 900 feet to spare.";
+  if (ending === "runway") return "You made it back. In the NTSB's simulator, so did about half of the pilots who turned the moment the birds hit. The one who took 35 seconds to understand it did not.";
+  if (ending === "bridge") return "The George Washington Bridge. The real flight crossed about 650 feet above its towers.";
   if (ending === "building") return "The city was everywhere except the river.";
   return "There was nowhere to land but the water.";
 }
@@ -116,13 +117,12 @@ export function coach(s: Score, d: Touchdown, tail: Tail): string {
     ran = p[1];
     break;
   }
+  // How far it climbed again after coming down low. The flaps' own balloon, higher up, is no mistake.
   let rose = 0;
   let low = 1e9;
   for (const p of tail) {
-    if (p[1] < 160) {
-      low = Math.min(low, p[1]);
-      rose = Math.max(rose, p[1] - low);
-    }
+    if (p[1] < 90) low = Math.min(low, p[1]);
+    if (low < 90) rose = Math.max(rose, p[1] - low);
   }
   const p50 = at(50);
   const r5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);

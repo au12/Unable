@@ -130,6 +130,8 @@ export class Airplane {
   /** Degrees left before the wing lets go. */
   margin = 99;
   private dry = 0;
+  /** How much of the tail has filled, 0 to 1. It takes a minute and a half. */
+  private flood = 0;
   private wetFor = 0;
   /** Landing gear legs still attached, one bit each. */
   private legs = 7;
@@ -179,7 +181,7 @@ export class Airplane {
     this.touchdown = null;
     this.inWater = false;
     this.down = false;
-    this.dry = this.wetFor = 0;
+    this.dry = this.wetFor = this.flood = 0;
     this.legs = 7;
     this.hit = 0;
     this.t = 0;
@@ -422,7 +424,9 @@ export class Airplane {
         // Buoyancy, planing lift from forward speed, and the slam of falling onto the surface.
         const trim = clamp(this.theta + (pt.x < -12 ? 0.1 : 0.02), 0.01, 0.35);
         const sink = Math.max(0, vD);
-        const up = pt.area * (RHO_W * G * Math.min(d, 1.6) + 0.5 * RHO_W * ramp * (0.17 * vh * vh * trim + 1.7 * sink * sink) + 5200 * ramp * vD);
+        // At speed the whole bottom carries. At rest only what is under water does, and the tail is letting it in.
+        const carries = lerp((pt.x < -9 ? 0.6 - 0.46 * this.flood : 0.76 - 0.2 * this.flood) * (engine ? 0.3 : 1), 1, clamp(vh / 28, 0, 1));
+        const up = pt.area * (RHO_W * G * carries * Math.min(d, 2.4) + 0.5 * RHO_W * ramp * (0.17 * vh * vh * trim + 1.7 * sink * sink) + 5200 * ramp * vD);
         // Drag grows as the hull settles in.
         const s = Math.hypot(vN, vE) || 1;
         // A wingtip has no planing shape: it catches.
@@ -447,6 +451,7 @@ export class Airplane {
     n = F[5];
     // Brushing the river is not being in it. Skip off and the airplane flies again.
     if (wet) {
+      if (this.down) this.flood = Math.min(1, this.flood + dt / 90);
       this.inWater = true;
       this.dry = 0;
       this.wetFor += dt;
