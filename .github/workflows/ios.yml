@@ -16,6 +16,10 @@ on:
       mac:
         type: string
         default: macos-26
+      # A release started by hand is a workflow_dispatch in here too, and without this it would skip the signing in silence.
+      testflight:
+        type: boolean
+        default: true
     outputs:
       began:
         description: "true once a Mac has taken the job"

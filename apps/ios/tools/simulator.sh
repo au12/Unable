@@ -11,6 +11,10 @@ slow=1; [ "$(uname -m)" = x86_64 ] && slow=2
 # macOS has no timeout command; the minutes come first.
 x() { local most=$(($1 * 60 * slow)); shift; perl -e 'alarm shift; exec @ARGV' "$most" xcodebuild "$@" -project Unable.xcodeproj -scheme Unable -derivedDataPath build CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO MARKETING_VERSION="$V" 2>&1; }
 if ! x 25 build-for-testing -destination "id=$phone" > "$out/build.log"; then grep -E "error:|FAILED" -A3 "$out/build.log" | head -60; exit 1; fi
+# Started here and not by the tests: one that they start is gone again before anything can be asked of it.
+up() { xcrun simctl boot "$phone" 2>/dev/null; perl -e 'alarm shift; exec @ARGV' 300 xcrun simctl bootstatus "$phone" -b > /dev/null; }
+up
+touch "$out/.began"
 ok=1
 for n in 1 2; do
   x 15 test-without-building -destination "id=$phone" -resultBundlePath "$out/fly-$n.xcresult" > "$out/fly-$n.log"; ok=$?
@@ -27,8 +31,13 @@ for n in 1 2; do
   fi
   # What the app wrote down by itself, and what the system said about it and its page.
   box=$(xcrun simctl get_app_container "$phone" com.au12.unable data 2>/dev/null) && cp "$box/Library/Application Support/record/trace.log" "$out/fly-$n/trace.txt" 2>/dev/null
-  xcrun simctl spawn "$phone" log show --style compact --last 12m --predicate 'process == "Unable" OR process BEGINSWITH "com.apple.WebKit"' 2>/dev/null | grep -vE "CFNetwork|boringssl|BackBoard|RunningBoard" | tail -1500 > "$out/fly-$n/system.txt"
+  xcrun simctl spawn "$phone" log show --style compact --last 15m --predicate 'process == "Unable" OR process BEGINSWITH "com.apple.WebKit"' 2>&1 | grep -vE "CFNetwork|boringssl|BackBoard|RunningBoard" | grep -iE "webgl|angle|metal|mtl|gpu|error|fault|fail|crash|terminat|memory|audio|unable" | tail -2500 > "$out/fly-$n/system.txt"
+  grep -hE "page|start|up$" "$out/fly-$n/trace.txt" 2>/dev/null | tail -12
   [ "$ok" = 0 ] && break
-  [ "$n" = 1 ] && { echo "== once more"; xcrun simctl shutdown all || true; }
+  [ "$n" = 1 ] && { echo "== once more"; xcrun simctl shutdown all || true; up; }
 done
+# A process that goes down in the simulator leaves its report on the Mac.
+mkdir -p "$out/crashes"
+find ~/Library/Logs/DiagnosticReports -name '*.ips' -newer "$out/.began" -exec cp {} "$out/crashes/" \; 2>/dev/null
+for f in "$out"/crashes/*.ips; do [ -f "$f" ] && { echo "went down: $(basename "$f")"; tail -n +2 "$f" | jq -r '[.termination.indicator?, .exception.type?, .asi?] | tostring' 2>/dev/null | cut -c1-600; }; done
 exit $ok

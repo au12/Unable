@@ -9,6 +9,7 @@ import { View } from "./game/view.ts";
 import { Input, type Action } from "./input/input.ts";
 import { host } from "./native/host.ts";
 import { openContext, type GL } from "./render/gl.ts";
+import { lost } from "./render/lost.ts";
 import { Quality } from "./render/quality.ts";
 import { pickFormat, Scene } from "./render/scene.ts";
 import { clamp, FT, KT } from "./sim/math.ts";
@@ -79,8 +80,8 @@ class Game {
   private dark = 0;
 
   constructor() {
-    this.gl = openContext(this.canvas, true);
-    this.quality = new Quality(this.canvas, this.settings.sharp);
+    // The screen comes first: without WebGL 2 there has to be somebody to say so.
+    this.quality = new Quality(this.canvas, this.settings.sharp, lost.simpler ? 1 : 2);
     this.ui = new Ui(document.getElementById("ui")!, {
       begin: () => void this.begin(),
       retry: () => this.retry(),
@@ -102,6 +103,17 @@ class Game {
       stick: (v) => (this.input.touch = v),
       drag: (dx, dy, z) => this.drag(dx, dy, z),
     });
+    try {
+      if (typeof OffscreenCanvas === "undefined") throw new Error("This browser is too old. Unable needs iOS 16.4 or Chrome 100, or later.");
+      if (lost.enough) {
+        lost.asked();
+        throw new Error("The picture keeps breaking off. Closing other apps can help.");
+      }
+      this.gl = openContext(this.canvas, !lost.simpler);
+    } catch (e) {
+      this.ui.failed((e as Error).message);
+      throw e;
+    }
     document.getElementById("ui")!.append(el("div", "turn", el("h1", "", "Unable"), el("p", "", "Turn the phone on its side.")));
     this.input.listen(window);
     this.input.onAction = (a) => this.act(a);
@@ -118,6 +130,8 @@ class Game {
     window.addEventListener("resize", () => {
       this.stillFor = 0;
       if (this.view) this.view.edge = this.ui.edge();
+      // A browser turns the page upright in a steep bank, and then the picture is covered. The flight waits.
+      if (matchMedia("(orientation: portrait) and (max-width: 700px)").matches) this.pause(true);
     });
     host.onPause = () => this.leave();
     host.onResume = () => this.comeBack();
@@ -126,9 +140,17 @@ class Game {
 
   async load() {
     const { gl, ui } = this;
+    const beats: number[] = [];
+    let was = 0;
+    const beat = (t: number) => {
+      if (was) beats.push(t - was);
+      was = t;
+      if (this.state === "loading") requestAnimationFrame(beat);
+    };
+    requestAnimationFrame(beat);
     const loader = new WorldLoader("", () => new Worker("worker.js"));
     loader.onProgress = (p) => ui.progress(p);
-    const format = pickFormat(gl);
+    const format = pickFormat(gl, lost.simpler);
     const early: [number, Uint8Array][] = [];
     loader.onTile = (k, d) => (this.scene ? this.scene.putTile(k, d) : early.push([k, d]));
     const sound = this.sound.fetch("").catch((e) => host.log(`sound: ${e}`));
@@ -148,8 +170,10 @@ class Game {
     this.view.warm();
     if (host.native) {
       this.woken = true;
-      void this.sound.unlock().then(() => this.levels());
+      this.levels();
+      void this.sound.unlock();
     }
+    this.quality.screen(beats.sort((a, b) => a - b)[beats.length >> 1] ?? 17);
     this.toReady(this.settings.start);
     ui.loaded();
     host.ready();
@@ -248,8 +272,9 @@ class Game {
   private async wake() {
     this.woken = true;
     const tilt = this.settings.steer === "auto" || this.settings.steer === "tilt" ? this.input.askForTilt() : Promise.resolve(false);
-    await this.sound.unlock();
     this.levels();
+    // During a call the sound may not answer until it is over. The flight starts without it.
+    await Promise.race([this.sound.unlock(), new Promise((r) => setTimeout(r, 1200))]);
     // Give the sensor a moment to speak before deciding there is none.
     if ((await tilt) && coarse()) for (const end = performance.now() + 500; !this.input.tilting && performance.now() < end; ) await new Promise((r) => setTimeout(r, 25));
   }
@@ -348,7 +373,7 @@ class Game {
       return String(this.gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : this.gl.RENDERER));
     };
     return {
-      graphics: () => ({ renderer: name(), format: this.scene?.kind ?? "?", size: `${this.canvas.width} by ${this.canvas.height}`, scale: this.quality.scale, fps: this.quality.fps, drops: this.quality.drops, lost: this.gl.isContextLost(), history: this.quality.history }),
+      graphics: () => ({ renderer: name(), format: this.scene?.kind ?? "?", size: `${this.canvas.width} by ${this.canvas.height}`, scale: this.quality.scale, fps: this.quality.fps, drops: this.quality.drops, lost: this.gl.isContextLost(), simpler: lost.simpler, history: this.quality.history }),
       sound: () => {
         const c = this.sound.ctx;
         return { state: this.woken ? (c?.state ?? "not started") : "waiting", tape: this.sound.ready, volume: this.settings.radio, delay: c ? Math.round(((c.outputLatency || 0) + (c.baseLatency || 0)) * 1000) : 0 };
@@ -578,6 +603,7 @@ class Game {
   private watch() {
     if (this.state !== "results") return;
     this.state = "watch";
+    host.flying(true);
     this.ui.black(false);
     this.replayT = Math.max(this.tape.start, this.tape.end - Math.min(this.flight.after, 14) - 38);
     this.view.rewind();
@@ -589,9 +615,11 @@ class Game {
     if (this.state === "results") {
       if (this.wreck) return;
       this.state = "look";
+      host.flying(true);
       this.ui.showLook(true);
     } else if (this.state === "look" || this.state === "watch") {
       this.state = "results";
+      host.flying(false);
       this.view.look = "outside";
       if (this.wreck) this.ui.black(true);
       this.ui.backToResults();
@@ -615,6 +643,8 @@ class Game {
     this.last = now;
     // Behind the pause screen and the settings nothing moves: the last picture stays, and the chip rests.
     this.stillFor = this.state === "paused" || settingsOpen() ? this.stillFor + 1 : 0;
+    // In the air the stick is read with the controls. Everywhere else a controller's buttons still have to be heard.
+    if (this.state !== "flying" && this.state !== "after") this.input.pad();
     if (this.stillFor < 4) this.step(dt);
   };
 
@@ -694,12 +724,22 @@ const game = new Game();
 record.doing("loading");
 game.sound.onSilenced = () => game.pause(true);
 game.sound.onError = (e) => record.warn("sound", e);
+/** Start the page again, but not where nobody sees it. */
+const again = () => (document.hidden ? document.addEventListener("visibilitychange", again, { once: true }) : location.reload());
 game.canvas.addEventListener("webglcontextlost", (e) => {
   e.preventDefault();
-  record.warn("graphics", `the picture was lost while ${game.state}`);
+  lost.again();
+  record.warn("graphics", `the picture was lost while ${game.state}, ${lost.times} times lately ${(e as WebGLContextEvent).statusMessage}`);
+  // Nobody can fly what they can't see.
+  game.pause(true);
+  // It is not always given back.
+  setTimeout(() => game.gl.isContextLost() && again(), 4000);
 });
-game.canvas.addEventListener("webglcontextrestored", () => location.reload());
+game.canvas.addEventListener("webglcontextrestored", again);
 game.load().catch((e) => {
   record.warn("load", String(e?.stack ?? e));
-  game.ui.failed(String(e?.message ?? e));
+  // Then it is not the page's fault, and it is about to start again.
+  if (game.gl.isContextLost()) return;
+  // What a browser calls a download that broke off, in three dialects.
+  game.ui.failed(/fetch|load failed|network/i.test(String(e?.message)) ? "The download broke off." : String(e?.message ?? e));
 });

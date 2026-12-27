@@ -41,7 +41,7 @@ void main() {
   vec2 r = vec2(dot(q, v_d.xy), dot(q, vec2(-v_d.y, v_d.x)) * v_d.z);
   vec2 at = vec2(v_s, v_s * 7.0);
   float n = texture(u_waves, r * vec2(0.10, 0.13) + at).a * 0.55 + texture(u_waves, r * vec2(0.42, 0.55) + at.yx).a * 0.45;
-  float a = smoothstep(0.46, 0.10, length(r) + (n - 0.5) * 1.05) * smoothstep(0.5, 0.40, length(q)) * v_a;
+  float a = (1.0 - smoothstep(0.10, 0.46, length(r) + (n - 0.5) * 1.05)) * (1.0 - smoothstep(0.40, 0.5, length(q))) * v_a;
   if (a < 0.01) discard;
   color = vec4(mix(v_lo, v_hi, clamp(0.55 - q.y * 0.7 + (0.5 - n) * 0.9, 0.0, 1.0)) * a, a);
 }`;

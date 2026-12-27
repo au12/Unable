@@ -72,8 +72,14 @@ export class Sound {
       // Keep playing with the ring switch off: the radio is half the game.
       const nav = navigator as Navigator & { audioSession?: { type: string } };
       if (nav.audioSession) nav.audioSession.type = "playback";
-      this.ctx = new AudioContext({ latencyHint: "interactive" });
-      this.build();
+      try {
+        const c = new AudioContext({ latencyHint: "interactive" });
+        this.build(c);
+        // Only now. A phone without a working speaker gives out half a sound system, and the game flies silent.
+        this.ctx = c;
+      } catch (e) {
+        return this.onError(`no sound: ${e}`);
+      }
     }
     if (this.ctx.state !== "running") await this.ctx.resume().catch((e) => this.onError(`resume: ${e}`));
     await this.decode();
@@ -103,11 +109,10 @@ export class Sound {
     return !!this.tape;
   }
 
-  private build() {
-    const c = this.ctx!;
-    c.onstatechange = () => {
-      if (c.state !== "running" && !this.resting) this.onSilenced();
-    };
+  private build(c: AudioContext) {
+    if (!(c.sampleRate > 0)) throw new Error(`a sample rate of ${c.sampleRate}`);
+    // Our own falling asleep and waking comes by here too, and late. Only a silence that lasts is somebody else's doing.
+    c.onstatechange = () => setTimeout(() => c.state !== "running" && !this.resting && this.onSilenced(), 300);
     this.master = c.createGain();
     const lim = c.createDynamicsCompressor();
     lim.threshold.value = -10;
@@ -328,8 +333,10 @@ export class Sound {
     if (!this.ctx) return;
     this.resting = on;
     try {
-      if (on && this.ctx.state === "running") await this.ctx.suspend();
-      else if (!on && this.ctx.state !== "running") await this.ctx.resume();
+      // Asked for whatever it says it is: one that is still falling asleep calls itself running.
+      await (on ? this.ctx.suspend() : this.ctx.resume());
+      // Changed again while that was going on: the last word counts.
+      if (this.resting !== on) await (this.resting ? this.ctx.suspend() : this.ctx.resume());
     } catch (e) {
       this.onError(`pause: ${e}`);
     }

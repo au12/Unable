@@ -14,7 +14,12 @@ export class Tape {
   }
 
   add(t: number, clock: number, a: Airplane) {
-    if (t - this.last < 0.049 || (this.n + 1) * W > this.d.length) return;
+    if (t - this.last < 0.049) return;
+    // Full after nine minutes: the oldest minute goes. What somebody wants to watch is the end.
+    if ((this.n + 1) * W > this.d.length) {
+      this.d.copyWithin(0, 1200 * W);
+      this.n -= 1200;
+    }
     this.last = t;
     this.d.set([t, a.x, a.y, a.z, a.psi, a.theta, a.phi, a.flap, a.gear, a.n1[0], clock, a.inWater ? 1 : 0], this.n * W);
     this.n++;

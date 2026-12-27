@@ -179,7 +179,8 @@ export class Input {
 
   private padP = 0;
   private padR = 0;
-  private pad() {
+  /** Hear the controller. Called with the stick in the air, and once a frame everywhere else. */
+  pad() {
     const g = navigator.getGamepads?.().find((x) => x?.connected);
     if (!g) return;
     const dead = (v: number) => (Math.abs(v) < 0.09 ? 0 : (v - Math.sign(v) * 0.09) / 0.91);

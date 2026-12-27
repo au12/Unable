@@ -78,7 +78,8 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
         web = WKWebView(frame: view.bounds, configuration: c)
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         web.navigationDelegate = self
-        web.isOpaque = true
+        // See-through until the game is up: before its first picture a page is white, and that is a flash in the dark.
+        web.isOpaque = false
         web.backgroundColor = view.backgroundColor
         web.allowsLinkPreview = false
         web.allowsBackForwardNavigationGestures = false
@@ -156,11 +157,13 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
         case "ready":
             // A page that started itself again has no flight going.
             hold(false)
+            web.isOpaque = true
             up = true
             motion.start()
             trace.line("the game is up")
         case "haptic": feel.play(d["k"] as? String ?? "")
         case "awake": hold(d["on"] as? Bool ?? false)
+        case "note": trace.line("page: \((d["text"] as? String ?? "").prefix(400))")
         case "share": share(d["name"] as? String ?? "unable.md", d["text"] as? String ?? "")
         default: trace.line("asked for \(what)")
         }

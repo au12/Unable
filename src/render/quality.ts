@@ -22,6 +22,8 @@ export class Quality {
   private readonly canvas: HTMLCanvasElement;
   /** Seconds a frame takes here when nothing is late. */
   private beat = 1 / 60;
+  /** The least that can be, by the screen: a 90 Hz one has no even 60, only 90 or 45. */
+  private floor = 1 / 60;
   private ceiling: number;
   private n = 0;
   private sum = 0;
@@ -34,14 +36,19 @@ export class Quality {
   private near = 1;
   private readonly out = { width: 0, height: 0 };
 
-  constructor(canvas: HTMLCanvasElement, fixed: number, start = 0) {
+  /** `most`: pixels drawn per CSS pixel, at the sharpest. Two is past what eyes ask of a moving river. More only makes heat. */
+  constructor(canvas: HTMLCanvasElement, fixed: number, most = 2, start = 0) {
     this.canvas = canvas;
     this.fixed = fixed;
     const d = globalThis.devicePixelRatio || 1;
-    this.best = Math.min(d, 3);
-    // Two pixels per point is past what eyes ask of a moving river. More only makes heat.
-    this.ceiling = Math.min(d, 2);
+    this.best = Math.min(d, most < 2 ? most : 3);
+    this.ceiling = Math.min(d, most);
     this.scale = clamp(start || this.ceiling, 0.7, this.ceiling);
+  }
+
+  /** The screen's own beat in milliseconds. From 105 Hz up every other beat is drawn, which is 60 or so again. */
+  screen(ms: number) {
+    this.beat = this.floor = ms > 9.6 && ms < 15 ? ms / 1000 : 1 / 60;
   }
 
   /** `height`: meters above the river. Low down the water fills the picture and costs twice as much. */
@@ -73,7 +80,7 @@ export class Quality {
     const share = this.late / this.n;
     this.sum = this.late = this.n = 0;
     // Faster than we thought it could be: the battery saver went off.
-    if (mean < this.beat * 0.7) this.beat = Math.max(mean, 1 / 60);
+    if (mean < this.beat * 0.7) this.beat = Math.max(mean, this.floor);
     if (share <= 0.05) {
       this.was = null;
       this.good += 0.75;

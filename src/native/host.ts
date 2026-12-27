@@ -46,6 +46,10 @@ class Host {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 20_000);
   }
+  /** Trouble, told to the app around the page as well: a page that goes down takes its own record with it. */
+  note(text: string) {
+    bridge?.post({ do: "note", text });
+  }
   log(line: string) {
     this.onLog(line);
   }

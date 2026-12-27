@@ -1,4 +1,5 @@
 import { host } from "../native/host.ts";
+import { lost } from "../render/lost.ts";
 import { record, stamp } from "./record.ts";
 
 /** One thing looked at, with a verdict in plain words. */
@@ -12,7 +13,7 @@ export interface Check {
 
 /** What the checks need to see of the game. */
 export interface Subject {
-  graphics(): { renderer: string; format: string; size: string; scale: number; fps: number; drops: number; lost: boolean; history: readonly { fps: number; late: number; scale: number }[] };
+  graphics(): { renderer: string; format: string; size: string; scale: number; fps: number; drops: number; lost: boolean; simpler: boolean; history: readonly { fps: number; late: number; scale: number }[] };
   /** `state` is "waiting" until somebody has tapped, which is how it should be. `delay` in milliseconds. */
   sound(): { state: string; tape: boolean; volume: number; delay: number };
   motion(): { heard: boolean; asked: boolean; rate: number; way: string; up: string };
@@ -38,9 +39,9 @@ export function checkAll(g: Subject): Check[] {
   const soft = /swiftshader|llvmpipe|software|basic render/i.test(gr.renderer);
   out.push({
     name: "Picture",
-    state: gr.lost ? "bad" : soft ? "warn" : gr.fps < 40 ? "warn" : "good",
-    says: gr.lost ? "The graphics chip dropped the picture." : soft ? "This device draws without its graphics chip, so it will be slow." : `${Math.round(gr.fps)} frames a second at ${gr.size}.${gr.drops ? ` Sharpness gave way ${gr.drops} times to stay smooth.` : ""}`,
-    fix: gr.lost ? { label: "Start again", act: () => location.reload() } : undefined,
+    state: gr.lost ? "bad" : soft || gr.simpler ? "warn" : gr.fps < 40 ? "warn" : "good",
+    says: gr.lost ? "The graphics chip dropped the picture." : gr.simpler ? "The graphics chip dropped the picture several times, so it is drawn simpler for a while." : soft ? "This device draws without its graphics chip, so it will be slow." : `${Math.round(gr.fps)} frames a second at ${gr.size}.${gr.drops ? ` Sharpness gave way ${gr.drops} times to stay smooth.` : ""}`,
+    fix: gr.lost ? { label: "Start again", act: () => location.reload() } : gr.simpler ? { label: "Draw it all again", act: () => (lost.forget(), location.reload()) } : undefined,
   });
   const w = g.world();
   out.push({ name: "New York", state: w.ok ? "good" : "bad", says: w.ok ? `All ${w.tiles} pieces are here.` : "Some of the world did not load.", fix: w.ok ? undefined : { label: "Load again", act: () => location.reload() } });

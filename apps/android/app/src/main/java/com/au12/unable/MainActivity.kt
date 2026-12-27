@@ -237,6 +237,7 @@ class MainActivity : ComponentActivity() {
             }
             "haptic" -> buzz(m.optString("k"))
             "awake" -> awake(m.optBoolean("on"))
+            "note" -> trace.line("page: ${m.optString("text").take(400)}")
             "share" -> share(m.optString("name", "unable.md"), m.optString("text"))
             else -> trace.line("asked for $what")
         }

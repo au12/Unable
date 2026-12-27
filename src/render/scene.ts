@@ -64,8 +64,9 @@ function reads(gl: GL, format: typeof BC1 | typeof ETC2): boolean {
   return red;
 }
 
-/** How the ground is kept on the chip: compressed if it can, plain and half as sharp if it can't. */
-export function pickFormat(gl: GL): Format {
+/** How the ground is kept on the chip: compressed if it can, plain and half as sharp if it can't, or if that is asked for. */
+export function pickFormat(gl: GL, plain = false): Format {
+  if (plain) return "rgba";
   if (gl.getExtension("WEBGL_compressed_texture_s3tc_srgb") && reads(gl, BC1)) return "bc1";
   if (gl.getExtension("WEBGL_compressed_texture_etc") && reads(gl, ETC2)) return "etc2";
   return "rgba";

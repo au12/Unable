@@ -65,7 +65,7 @@ vec3 sea(vec2 p, vec3 body, float open) {
   // A few whitecaps in the gusts, only where there is room to see them.
   vec2 dw = mat2(0.75, 0.66, -0.66, 0.75) * p; // along the crests, and down the wind
   float cap = texture(u_waves, dw * vec2(0.021, 0.085) + u_sea.zw * 0.6).a * 0.6 + texture(u_waves, dw * vec2(0.11, 0.31) + u_sea.zw).a * 0.4;
-  cap = smoothstep(0.80, 0.90, cap + gust * 0.06) * smoothstep(800.0, 40.0, D);
+  cap = smoothstep(0.80, 0.90, cap + gust * 0.06) * (1.0 - smoothstep(40.0, 800.0, D));
   col = mix(col, vec3(0.50, 0.55, 0.60) * (0.55 + 0.45 * open), cap * 0.6);
   return col;
 }
@@ -108,15 +108,15 @@ void main() {
       float left = t * L;
       float froth = texture(u_waves, p * 0.083).a * 0.6 + texture(u_waves, p * 0.29).a * 0.4;
       float wide = mix(7.0, u_wake.w, smoothstep(0.0, 260.0, left));
-      float foam = smoothstep(wide, wide * 0.3, length(h - back * t) + (froth - 0.5) * wide * 1.5);
+      float foam = (1.0 - smoothstep(wide * 0.3, wide, length(h - back * t) + (froth - 0.5) * wide * 1.5));
       foam *= mix(1.0, 0.5, smoothstep(0.0, 500.0, left)) * smoothstep(0.30, 0.62, froth);
       w = mix(w, vec3(0.70, 0.75, 0.80) * (0.62 + 0.38 * open), 0.9 * u_wake.z * foam);
       // Where hull and river meet: her shade on the water, and a broken line of foam.
       if (u_line.z > 0.0) {
         float along = clamp(dot(h, u_hull.zw), u_line.x + u_line.z, u_line.y - u_line.z);
         float d = length(h - u_hull.zw * along) - u_line.z * mix(0.45, 1.0, smoothstep(u_line.x, u_line.x + 7.0, along));
-        w *= 1.0 - 0.42 * smoothstep(6.5, 0.0, d);
-        w = mix(w, vec3(0.70, 0.75, 0.80), 0.7 * smoothstep(0.55, 0.05, abs(d - 0.15) + (froth - 0.45) * 1.5));
+        w *= 1.0 - 0.42 * (1.0 - smoothstep(0.0, 6.5, d));
+        w = mix(w, vec3(0.70, 0.75, 0.80), 0.7 * (1.0 - smoothstep(0.05, 0.55, abs(d - 0.15) + (froth - 0.45) * 1.5)));
       }
     }
     col = mix(land, w, wet);

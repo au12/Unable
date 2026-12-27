@@ -57,7 +57,7 @@ void main() {
     vec2 p = v_loc.xy + u_chunk;
     vec4 m = texture(u_map, (p + 25344.0) / 50688.0);
     vec3 photo = vec3(0.0);
-    float use = m.w > 0.0 ? smoothstep(60.0, 34.0, tall) : 0.0;
+    float use = m.w > 0.0 ? (1.0 - smoothstep(34.0, 60.0, tall)) : 0.0;
     vec2 q = (p - m.xy) / max(m.z, 1.0);
     vec2 uv = vec2(q.x + 0.5, 0.5 - q.y) * (496.0 / 512.0) + 8.0 / 512.0;
     float k = 496.0 / 512.0 / max(m.z, 1.0);
@@ -138,6 +138,9 @@ interface Drawn extends Chunk {
   vao: WebGLVertexArrayObject;
   type: number;
   bytes: number;
+  /** How far away, and how far it reaches from its middle, meters. */
+  d: number;
+  ball: number;
 }
 
 export class BuildingsView {
@@ -178,25 +181,32 @@ export class BuildingsView {
       c.indices,
     );
     // The chip has its own copy now.
-    this.list.push({ ...c, vertices: new ArrayBuffer(0), indices: new Uint16Array(0), vao, type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, bytes: wide ? 4 : 2 });
+    this.list.push({ ...c, vertices: new ArrayBuffer(0), indices: new Uint16Array(0), vao, type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, bytes: wide ? 4 : 2, d: 0, ball: Math.hypot(c.r, c.hi / 2) });
   }
 
   draw(cam: Camera) {
-    const { gl, p } = this;
+    const { gl, p, list } = this;
     p.use();
     gl.enable(gl.CULL_FACE);
     this.triangles = 0;
     this.calls = 0;
     // Near chunks first, so what they hide costs nothing.
-    const seen: { c: Drawn; d: number }[] = [];
-    for (const c of this.list) {
-      const d = Math.hypot(c.x - cam.x, c.y - cam.y);
-      if (d - c.r > 24_000 || !cam.sees(c.x, c.y, c.hi / 2, Math.hypot(c.r, c.hi / 2))) continue;
-      seen.push({ c, d });
+    // The list keeps its order from frame to frame, so putting it right again is nearly free and makes no garbage.
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      const x = c.x - cam.x;
+      const y = c.y - cam.y;
+      c.d = Math.sqrt(x * x + y * y);
+      let k = i;
+      for (; k > 0 && list[k - 1].d > c.d; k--) list[k] = list[k - 1];
+      list[k] = c;
     }
-    seen.sort((a, b) => a.d - b.d);
-    for (const { c, d } of seen) {
-      const near = Math.hypot(Math.max(0, d - c.r), Math.max(0, cam.z - c.hi));
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (c.d - c.r > 24_000 || !cam.sees(c.x, c.y, c.hi / 2, c.ball)) continue;
+      const over = Math.max(0, c.d - c.r);
+      const up = Math.max(0, cam.z - c.hi);
+      const near = Math.sqrt(over * over + up * up);
       const small = near * this.detail * 4;
       let s = SIZES.length - 1;
       while (s > 0 && SIZES[s - 1] < small) s--;

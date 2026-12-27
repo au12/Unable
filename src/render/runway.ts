@@ -59,7 +59,7 @@ void main() {
   c *= 1.0 - 0.42 * clamp(seam, 0.0, 1.0) * near;
   // Rubber: thousands of landings, each a pair of long thin streaks.
   float rub = texture(u_waves, vec2(x * 0.0021, y * 0.41 + 0.2)).a * 0.6 + texture(u_waves, vec2(x * 0.0063 + 0.4, y * 1.3)).a * 0.4;
-  float zone = smoothstep(130.0, 330.0, e) * smoothstep(1000.0, 520.0, e);
+  float zone = smoothstep(130.0, 330.0, e) * (1.0 - smoothstep(520.0, 1000.0, e));
   c *= 1.0 - (0.62 * smoothstep(0.42, 0.68, rub) * band(ay, 1.2, 8.5, 3.0) + 0.22 * band(ay, 1.0, 7.0, 3.0)) * zone;
   c *= 1.0 - 0.16 * smoothstep(0.5, 0.75, rub) * band(ay, 2.2, 6.0, 1.5);
   float p = 0.0;
@@ -72,12 +72,12 @@ void main() {
   if (dg.y < -0.5) p = max(p, digit(dg.x, vec2(yy, e - 68.0), w));
   else p = max(p, max(digit(dg.x, vec2(yy + 3.1, e - 68.0), w), digit(dg.y, vec2(yy - 3.1, e - 68.0), w)));
   // Paint wears off where the wheels go.
-  c = mix(c, vec3(0.62, 0.63, 0.64), p * (0.60 + 0.40 * n) * (1.0 - 0.35 * near * smoothstep(0.62, 0.3, fine)) * (1.0 - 0.4 * zone * smoothstep(0.45, 0.7, rub)));
+  c = mix(c, vec3(0.62, 0.63, 0.64), p * (0.60 + 0.40 * n) * (1.0 - 0.35 * near * (1.0 - smoothstep(0.3, 0.62, fine))) * (1.0 - 0.4 * zone * smoothstep(0.45, 0.7, rub)));
   // Plowed clean that morning, with a little left along the edges.
   float edge = smoothstep(21.5, 25.0, ay + n * 5.0 - 2.5);
   c = mix(c, vec3(0.60, 0.64, 0.70), edge * 0.8);
   // Edge lights, one every 200 feet.
-  float lamp = smoothstep(0.34 + w.y, 0.12, length(vec2(abs(fract(x / 61.0) - 0.5) * 61.0, ay - 23.4)));
+  float lamp = (1.0 - smoothstep(0.12, 0.34 + w.y, length(vec2(abs(fract(x / 61.0) - 0.5) * 61.0, ay - 23.4))));
   c = mix(c, vec3(2.2, 2.1, 1.8), lamp * clamp(1.5 - w.x * 1.6, 0.0, 1.0));
   vec3 lit = SUNC * 3.6 * 0.206 + SKYC * 0.55;
   float a = (1.0 - smoothstep(25.0, 30.0, ay)) * smoothstep(-60.0, -20.0, x) * smoothstep(-60.0, -20.0, L - x);

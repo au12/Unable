@@ -82,6 +82,8 @@ jobs:
     needs: [version, check]
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -100,12 +102,8 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
-          # latest is what Unraid pulls, so it moves only with a release.
+          # Only a name nobody pulls. The release job gives it latest and the version, once it has started and both apps are there.
           tags: |
-            type=raw,value=latest,enable=${{ needs.version.outputs.release == 'true' && github.ref == 'refs/heads/main' }}
-            type=semver,pattern={{version}},value=v${{ needs.version.outputs.version }},enable=${{ needs.version.outputs.release == 'true' }}
-            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.version.outputs.version }},enable=${{ needs.version.outputs.release == 'true' }}
-            type=semver,pattern={{major}},value=v${{ needs.version.outputs.version }},enable=${{ needs.version.outputs.release == 'true' && github.ref == 'refs/heads/main' }}
             type=sha,format=short
       - id: build
         uses: docker/build-push-action@v6
@@ -163,8 +161,14 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v5
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       # Each by its name: the image's build leaves a record among the artifacts that can't be unpacked.
       - uses: actions/download-artifact@v7
         with:
@@ -178,11 +182,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ needs.version.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
         run: |
           set -euo pipefail
           for f in "packages/Unable-$V.apk" "packages/Unable-$V-unsigned.ipa"; do [ -f "$f" ] || { echo "::error::$f is missing"; exit 1; }; done
           awk -v h="## v$V " 'index($0, h) == 1 { on = 1; next } on && /^## v/ { exit } on' CHANGELOG.md > notes.md
           [ -s notes.md ] || { echo "::error::Nothing in CHANGELOG.md for v$V"; exit 1; }
           printf '\n**Docker:** `docker pull ghcr.io/au12/unable:%s`\n' "$V" >> notes.md
+          if "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "packages/Unable-$V.apk" | grep -q "CN=Android Debug"; then
+            printf '\n**Android:** this APK is signed with a throwaway key. It cannot update an installed copy, and the next one cannot update it: uninstall the old one first.\n' >> notes.md
+          fi
+          names=(-t "$IMAGE:$V"); if [ "$GITHUB_REF" = refs/heads/main ]; then names+=(-t "$IMAGE:${V%.*}" -t "$IMAGE:${V%%.*}" -t "$IMAGE:latest"); fi
+          docker buildx imagetools create "${names[@]}" "$IMAGE@$DIGEST"
           gh release create "v$V" packages/Unable-* --target "$GITHUB_SHA" --title "Unable $V" --notes-file notes.md
           gh release view "v$V" --json assets --jq '.assets[].name'

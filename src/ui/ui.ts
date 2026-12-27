@@ -148,6 +148,7 @@ export class Ui {
   failed(what: string) {
     this.loading.classList.add("bad");
     put(this.loadNote, what);
+    this.loading.append(button("big", "Try again", () => location.reload()));
   }
 
   /** The screen before a flight: the runway or the river is already out there, waiting. */

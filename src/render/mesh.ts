@@ -59,13 +59,13 @@ void main() {
     // Cabin windows, doors, and the flight deck's six panes.
     float up = -v_body.z, x = v_body.x, side = abs(v_body.y);
     float w = fwidth(x) + fwidth(up);
-    float win = smoothstep(0.20, 0.16, abs(up - 0.42)) * smoothstep(0.15, 0.11, abs(fract(x / 0.53) - 0.5) * 0.53);
+    float win = (1.0 - smoothstep(0.16, 0.20, abs(up - 0.42))) * (1.0 - smoothstep(0.11, 0.15, abs(fract(x / 0.53) - 0.5) * 0.53));
     win *= step(x, 10.6) * step(-13.0, x) * clamp(1.5 - w * 3.0, 0.0, 1.0);
     // Two doors each side, and two exits over the wing: a thin line round each.
     float d1 = max(abs(x - 11.75) - 0.42, abs(up - 0.28) - 0.93), d2 = max(abs(x + 14.1) - 0.42, abs(up - 0.34) - 0.93);
     float d3 = max(abs(abs(x + 0.55) - 0.46) - 0.27, abs(up - 0.34) - 0.52);
     float door = min(abs(d1), min(abs(d2), abs(d3)));
-    float edge = smoothstep(0.045, 0.02, door) * clamp(1.3 - w * 6.0, 0.0, 1.0) * step(0.3, side);
+    float edge = (1.0 - smoothstep(0.02, 0.045, door)) * clamp(1.3 - w * 6.0, 0.0, 1.0) * step(0.3, side);
     float lo = 0.55 + (14.75 - x) * 0.17;
     float deck = step(13.62, x) * step(x, 14.78) * step(lo, up) * step(0.045, side);
     float pane = step(12.72, x) * step(x, 13.56) * step(lo, up) * step(up, 1.36 - (13.56 - x) * 0.42);

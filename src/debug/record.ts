@@ -65,6 +65,7 @@ class Recorder {
     if (this.trouble.length > KEEP) this.trouble.splice(0, this.trouble.length - KEEP);
     save("trouble", this.trouble);
     if (this.on) this.lines.push(l);
+    host.note(`${k}: ${l.s}`);
   }
 
   /** What the game is doing, so that a run the phone kills can say so next time. */
