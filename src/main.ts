@@ -39,6 +39,10 @@ class Game {
   /** True once somebody has touched the page, so sound and motion are allowed. The apps are allowed from the start. */
   private woken = false;
   private wokenAt = -1e9;
+  /** Out of sight: another app, another tab, a phone call. */
+  private asleep = false;
+  /** Frames drawn since the picture stopped moving. */
+  private stillFor = 0;
   private last = 0;
   private replayT = 0;
   private score: Score | null = null;
@@ -79,9 +83,12 @@ class Game {
       this.input.mouse = { x: clamp((e.clientX - w / 2) / r, -1, 1), y: clamp((e.clientY - h / 2) / r, -1, 1) };
       if (this.input.way === "keys" && this.input.keys.size === 0 && Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.steerBy();
     });
-    document.addEventListener("visibilitychange", () => document.hidden && this.pause(true));
-    window.addEventListener("blur", () => this.pause(true));
-    host.onPause = () => this.pause(true);
+    document.addEventListener("visibilitychange", () => (document.hidden ? this.leave() : this.comeBack()));
+    window.addEventListener("blur", () => this.leave());
+    window.addEventListener("focus", () => this.comeBack());
+    window.addEventListener("resize", () => (this.stillFor = 0));
+    host.onPause = () => this.leave();
+    host.onResume = () => this.comeBack();
     host.onBack = () => this.back();
     // Both thumbs down is the way to start on a phone: hands are then where they will be flying.
     window.addEventListener("pointerdown", (e) => {
@@ -165,10 +172,16 @@ class Game {
   private toReady(start: Start) {
     this.settings.start = start;
     writeSettings(this.settings);
-    this.steerBy();
     this.fresh(start);
     this.state = "ready";
     this.sound.update(this.still());
+    this.invite();
+  }
+
+  /** Say how to start and what steers. */
+  private invite() {
+    this.steerBy();
+    const start = this.flight.start;
     const w = this.input.way;
     const how = !this.woken
       ? w === "mouse" || w === "keys"
@@ -190,30 +203,32 @@ class Game {
     this.toReady(start);
   }
 
-  /** The first tap wakes sound and motion. After that a flight begins at once. */
+  /** The first touch wakes sound and motion. After that a flight begins at once. */
   private async begin() {
     // The click that belongs to the waking touch comes right after it, and must not start the flight as well.
     if (this.state !== "ready" || performance.now() - this.wokenAt < 400) return;
     if (!this.woken) {
-      this.woken = true;
-      this.wokenAt = performance.now();
-      const tilt = this.settings.steer === "auto" || this.settings.steer === "tilt" ? this.input.askForTilt() : Promise.resolve(false);
-      await this.sound.unlock();
-      this.levels();
-      const ok = await tilt;
-      const touch = matchMedia("(pointer: coarse)").matches;
-      // Give the sensor a moment to speak before deciding there is none.
-      if (ok && touch) await new Promise((r) => setTimeout(r, 160));
-      this.steerBy();
-      if (touch) {
-        this.toReady(this.flight.start);
-        return;
-      }
+      const waking = this.wake();
+      if (matchMedia("(pointer: coarse)").matches) return;
+      await waking;
+      if (this.state !== "ready") return;
     }
     void this.sound.pause(false);
     this.steerBy();
     this.input.center();
     this.fly();
+  }
+
+  private async wake() {
+    this.woken = true;
+    this.wokenAt = performance.now();
+    const tilt = this.settings.steer === "auto" || this.settings.steer === "tilt" ? this.input.askForTilt() : Promise.resolve(false);
+    await this.sound.unlock();
+    this.levels();
+    // Give the sensor a moment to speak before deciding there is none.
+    if (await tilt) await new Promise((r) => setTimeout(r, 160));
+    // Somebody quick is flying by now, and must not be sent back.
+    if (this.state === "ready") this.invite();
   }
 
   private fly() {
@@ -239,6 +254,18 @@ class Game {
     this.sound.volume.radio = s.radio;
     this.sound.volume.world = s.world;
     this.sound.volume.voice = s.callouts || s.warnings ? 0.9 : 0;
+  }
+
+  private leave() {
+    this.asleep = true;
+    this.pause(true);
+    void this.sound.pause(true);
+  }
+  private comeBack() {
+    if (!this.asleep || document.hidden) return;
+    this.asleep = false;
+    this.stillFor = 0;
+    if (this.woken && this.state !== "paused") void this.sound.pause(false);
   }
 
   pause(on: boolean) {
@@ -493,7 +520,9 @@ class Game {
     requestAnimationFrame(this.frame);
     const dt = clamp((now - this.last) / 1000, 0, 0.1);
     this.last = now;
-    this.step(dt, now);
+    // Behind the pause screen and the settings nothing moves: the last picture stays, and the chip rests.
+    this.stillFor = this.state === "paused" || settingsOpen() ? this.stillFor + 1 : 0;
+    if (this.stillFor < 4) this.step(dt, now);
   };
 
   /** One frame. Kept apart from the browser's clock so tests can drive it. */

@@ -64,6 +64,7 @@ export class Ui {
   private readonly watchBar: HTMLElement;
   private captions = true;
   private quietAt = 0;
+  private tipSays = "";
   readonly orbiting: HTMLElement;
 
   constructor(root: HTMLElement, h: Hooks) {
@@ -132,7 +133,7 @@ export class Ui {
   showReady(s: Settings, start: Start, how: string, keys: string) {
     show(this.ready, true);
     show(this.results, false);
-    show(this.paused, false);
+    this.showPaused(false);
     show(this.pauseButton, false);
     show(this.watchBar, false);
     this.levers.classList.add("idle");
@@ -149,7 +150,7 @@ export class Ui {
   showFlying(touchStick: boolean) {
     show(this.ready, false);
     show(this.results, false);
-    show(this.paused, false);
+    this.showPaused(false);
     show(this.watchBar, false);
     show(this.orbiting, false);
     show(this.levers, true);
@@ -160,6 +161,7 @@ export class Ui {
 
   showPaused(on: boolean) {
     show(this.paused, on);
+    this.root.classList.toggle("is-paused", on);
   }
 
   hideFlying() {
@@ -195,6 +197,9 @@ export class Ui {
   }
 
   coachLine(s: string) {
+    // Asked every frame, and new only a few times a flight.
+    if (s === this.tipSays) return;
+    this.tipSays = s;
     if (s) this.tip.innerHTML = "";
     if (s) this.tip.append(...s.split("|").map((x, i) => el(i % 2 ? "b" : "span", "", x)));
     show(this.tip, !!s);

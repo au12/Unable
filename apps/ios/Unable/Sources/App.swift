@@ -55,9 +55,14 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     // Thumbs live at the edges here. The first swipe belongs to the game.
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
     /// Whichever side is up when a flight starts stays up: a steep bank must not flip the screen.
-    override var shouldAutorotate: Bool { !flying }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        guard flying, let now = view.window?.windowScene?.interfaceOrientation, now.isLandscape else { return .landscape }
+        return now == .landscapeLeft ? .landscapeLeft : .landscapeRight
+    }
+    /// The same for iPads, where windows of any shape made the list above only a wish.
+    @available(iOS 26.0, *)
+    override var prefersInterfaceOrientationLocked: Bool { flying }
     private var flying = false
 
     override func viewDidLoad() {
@@ -115,6 +120,7 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
     func back() {
         motion.start()
         if gone { return start() }
+        web?.evaluateJavaScript("window.unableResume && unableResume()", completionHandler: nil)
         // The phone does not always say that it took the page's memory back. Then it doesn't answer.
         web?.evaluateJavaScript("1") { [weak self] _, e in
             guard let s = self, e != nil, !s.web.isLoading else { return }
@@ -156,6 +162,7 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
             flying = d["on"] as? Bool ?? false
             UIApplication.shared.isIdleTimerDisabled = flying
             setNeedsUpdateOfSupportedInterfaceOrientations()
+            if #available(iOS 26.0, *) { setNeedsUpdateOfPrefersInterfaceOrientationLocked() }
         case "share": share(d["name"] as? String ?? "unable.md", d["text"] as? String ?? "")
         default: trace.line("asked for \(what)")
         }

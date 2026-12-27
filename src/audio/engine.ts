@@ -43,15 +43,24 @@ export class Sound {
   private saying = 0;
   onError: (what: string) => void = () => {};
 
-  /** Fetch the recordings. They are decoded once there is a context to decode them with. */
+  /**
+   * Fetch the recordings and unpack them, both while the city is still loading, so the first tap has
+   * nothing to wait for. They are 24 kHz, and unpacked at that rate they take half the memory.
+   */
   async fetch(base: string) {
-    await Promise.all(
-      ["radio", "voice"].map(async (n) => {
-        const r = await fetch(`${base}audio/${n}.mp3`);
-        if (!r.ok) throw new Error(`${n}.mp3: ${r.status}`);
-        this.raw[n] = await r.arrayBuffer();
-      }),
-    );
+    const open = async (n: string) => {
+      const r = await fetch(`${base}audio/${n}.mp3`);
+      if (!r.ok) throw new Error(`${n}.mp3: ${r.status}`);
+      const raw = await r.arrayBuffer();
+      try {
+        return await new OfflineAudioContext(1, 1, 24000).decodeAudioData(raw.slice(0));
+      } catch {
+        // Then with the real thing, once there is one.
+        this.raw[n] = raw;
+        return null;
+      }
+    };
+    [this.tape, this.words] = await Promise.all([open("radio"), open("voice")]);
   }
 
   /** Must be called from a tap or a key, or the browser keeps us silent. */
@@ -68,13 +77,11 @@ export class Sound {
   }
 
   private async decode() {
-    // The recordings are 24 kHz. Decoding at that rate halves the memory they take.
-    const small = new OfflineAudioContext(1, 1, 24000);
     const open = async (n: string) => {
       const b = this.raw[n];
       if (!b) return null;
       delete this.raw[n];
-      return small.decodeAudioData(b);
+      return this.ctx!.decodeAudioData(b);
     };
     try {
       this.tape ??= await open("radio");

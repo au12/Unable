@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
         full()
         motion.start()
         web?.onResume()
+        web?.evaluateJavascript("window.unableResume && unableResume()", null)
     }
 
     override fun onPause() {

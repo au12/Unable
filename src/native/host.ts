@@ -15,6 +15,7 @@ class Host {
   readonly native = !!bridge;
   readonly version = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
   onPause: () => void = () => {};
+  onResume: () => void = () => {};
   /** Android's back gesture. True when the page had something to close. */
   onBack: () => boolean = () => false;
   /** Newest lines of the record; the debug page takes over from here. */
@@ -52,3 +53,4 @@ class Host {
 export const host = new Host();
 (globalThis as unknown as { unablePause: () => void }).unablePause = () => host.onPause();
 (globalThis as unknown as { unableBack: () => boolean }).unableBack = () => host.onBack();
+(globalThis as unknown as { unableResume: () => void }).unableResume = () => host.onResume();
