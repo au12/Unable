@@ -21,7 +21,7 @@ function lesson(start: Start, who = somebody(), until: (f: Flight) => boolean = 
   while (!f.ending && f.t < 460 && !until(f)) {
     p.fly(f.a, f.c, 1 / 60);
     Object.assign(f.c, { flaps, throttle: f.struck ? 0 : throttle, brakes, gearDown: gear });
-    const s = hints.say(f, who).replaceAll("|", "");
+    const s = hints.say(f, who).text.replaceAll("|", "");
     if (s !== last) {
       [last, since] = [s, f.t];
       if (s) lines.push({ text: s, at: f.t, kt: f.a.cas / KT, ft: f.a.ra / FT });
@@ -73,7 +73,7 @@ test("close to the stall it says what to do, and near the water it does not", ()
   while (f.t < 60 && !said) {
     f.c.pitch = f.struck ? 0.9 : 0;
     f.update(1 / 60);
-    if (/Stalling/.test(hints.say(f, somebody()))) said = `${(f.a.cas / KT).toFixed(0)} kt`;
+    if (/Stalling/.test(hints.say(f, somebody()).text)) said = `${(f.a.cas / KT).toFixed(0)} kt`;
   }
   ok(said, "she stalled without a word");
   const g = lesson("river");

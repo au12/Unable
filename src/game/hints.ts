@@ -2,6 +2,17 @@ import type { Way } from "../input/input.ts";
 import { FT, KT } from "../sim/math.ts";
 import type { Flight } from "./flight.ts";
 
+/** What to say now. Words between bars are amber, "" is nothing. */
+export interface Say {
+  text: string;
+  /** The lever it talks about, and the notch to stop at: flaps 0 to 4, thrust 1. */
+  lever?: "thrust" | "flaps" | "gear" | "brakes";
+  notch?: number;
+  /** How much of a wait is over, 0 to 1. */
+  fill?: number;
+  urgent?: boolean;
+}
+
 /** Who is flying, and with what in their hands. */
 export interface Learner {
   touch: boolean;
@@ -33,7 +44,11 @@ export class Hints {
   private held = false;
   private up = false;
 
-  say(f: Flight, who: Learner): string {
+  say(f: Flight, who: Learner): Say {
+    return { text: this.line(f, who) };
+  }
+
+  private line(f: Flight, who: Learner): string {
     const { a } = f;
     if (f.ending || a.touchdown || (f.struck ? who.passed : who.tookOff || f.start !== "runway")) return "";
     // The voice and the glass say STALL, but not what to do. Not in the last feet, where slow is what it takes.

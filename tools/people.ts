@@ -252,17 +252,17 @@ const middle = (v: number[], share = 0.5) => v.sort((a, b) => a - b)[Math.floor(
 const say = (name: string, ...cells: (number | string)[]) => console.log(name.padEnd(28) + cells.map((c) => (typeof c === "number" ? `${Math.round(100 * c)}%` : c).padStart(6)).join(""));
 
 /** A crowd, and what became of it. */
-function crowd(name: string, n: number, start: Start, again: boolean, who: (i: number) => [Hands, Habits, Plan], seed = 1) {
+function crowd(name: string, n: number, start: Start, who: (i: number) => [Hands, Habits, Plan], seed = 1) {
   const count: Record<Rank, number> = { perfect: 0, good: 0, safe: 0, hard: 0, crash: 0 };
   const [kt, fpm, bridge]: number[][] = [[], [], []];
   let river = 0;
   for (let i = 0; i < n; i++) {
-    const f = new Flight(start, world, { call() {}, cut() {}, word() {}, happen() {} }, "classic", (seed + i) * 31 + 7, again);
+    const f = new Flight(start, world, { call() {}, cut() {}, word() {}, happen() {} }, "classic", (seed + i) * 31 + 7);
     const me = new Person(...who(i), seed + i);
     const hints = new Hints();
     let over = false;
     while (!f.ending && f.t < 520) {
-      me.step(f, 1 / 60, hints.say(f, { touch: true, way: "tilt", tookOff: false, passed: false }).replaceAll("|", ""));
+      me.step(f, 1 / 60, hints.say(f, { touch: true, way: "tilt", tookOff: false, passed: false }).text.replaceAll("|", ""));
       f.update(1 / 60);
       if (!over && f.struck && f.a.y < GWB.y && Math.abs(f.a.x - GWB.x) < 1500) {
         over = true;
@@ -284,8 +284,8 @@ function crowd(name: string, n: number, start: Start, again: boolean, who: (i: n
 
 const n = Number(process.argv[2] ?? 200);
 say("", "RIVER", "CRASH", "HARD", "SAFE", "GOOD+", "  middle landing");
-crowd("first tries, River", n, "river", true, (i) => somebody(i, 1, 0.55));
-crowd("some practice, River", n, "river", true, (i) => somebody(i, 0.6, 0.35));
-for (const [flaps, name] of [[2, "2"], [3, "3"], [4, "FULL"]] as const) crowd(`practiced, River, flaps ${name}`, n, "river", true, () => [NORMAL, PRACTICED, { flaps, glide: -3.6, level: 15, hurry: 4, notches: 2, watches: 1 }], 2000);
-crowd("first flight, from the birds", n, "birds", false, (i) => somebody(i, 1, 0.55));
-crowd("first flight, whole", n, "runway", false, (i) => somebody(i, 1, 0.55));
+crowd("first tries, River", n, "river", (i) => somebody(i, 1, 0.55));
+crowd("some practice, River", n, "river", (i) => somebody(i, 0.6, 0.35));
+for (const [flaps, name] of [[2, "2"], [3, "3"], [4, "FULL"]] as const) crowd(`practiced, River, flaps ${name}`, n, "river", () => [NORMAL, PRACTICED, { flaps, glide: -3.6, level: 15, hurry: 4, notches: 2, watches: 1 }], 2000);
+crowd("first flight, from the birds", n, "birds", (i) => somebody(i, 1, 0.55));
+crowd("first flight, whole", n, "runway", (i) => somebody(i, 1, 0.55));

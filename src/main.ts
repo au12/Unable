@@ -285,7 +285,6 @@ class Game {
       },
       this.settings.law,
       Math.floor(Math.random() * 1e9),
-      this.riverRun > 0,
     );
   }
 
@@ -588,7 +587,7 @@ class Game {
     who.touch = coarse();
     who.way = this.input.way;
     who.tookOff = settings.tookOff;
-    this.ui.coachLine(hints.say(this.flight, who));
+    this.ui.coachLine(hints.say(this.flight, who).text);
     if (!hints.tookOff || settings.tookOff) return;
     settings.tookOff = true;
     writeSettings(settings);
