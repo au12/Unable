@@ -1,5 +1,5 @@
 import type { Airplane, Controls } from "./airplane.ts";
-import { clamp, DEG, G, lerp, smooth } from "./math.ts";
+import { clamp, DEG, G, KT, lerp, smooth } from "./math.ts";
 
 export interface Surfaces {
   /** Elevator, radians, trailing edge down positive. */
@@ -31,6 +31,8 @@ export class FlightLaw {
   private runway = 0;
   private aFilt = 0;
   private nzF = 1;
+  /** Classic: the angle of attack the middle of the trim slider stands for, radians. */
+  private ref = 0;
   private readonly out: Surfaces = { elev: 0, stab: 0, ail: 0, rud: 0 };
 
   reset(a: Airplane) {
@@ -41,6 +43,7 @@ export class FlightLaw {
     this.runway = a.psi;
     this.aFilt = a.alpha;
     this.nzF = 1;
+    this.ref = a.alpha;
     const f = this.trimFor(a, a.alpha);
     a.stab = f;
     this.out.stab = f;
@@ -63,8 +66,22 @@ export class FlightLaw {
       const s = c.pitch * (0.45 + 0.55 * c.pitch * c.pitch);
       const e = -s * (c.pitch > 0 ? 25 : 15) * DEG + 1.5 * a.q * Math.min(1, qr);
       o.elev = clamp(e, -30 * DEG, 17 * DEG);
-      // Trim slider: center balances the airplane near 1.25 times its slowest speed.
-      const base = a.onGround ? -0.03 : this.trimFor(a, a.flapMix("aProt") * 0.62 * DEG);
+      // Trim slider: center is level-headed flight at the present speed and power, so nobody has to
+      // hold the phone tipped away. It stops following at 1.25 times the slowest speed, so it never
+      // trims into a stall. Pull and it still will.
+      {
+        let lo = -6;
+        let hi = a.flapMix("aProt") * 0.62;
+        const cl = a.weight / (0.5 * 1.225 * Math.max(a.cas, 40) ** 2 * 122.6);
+        if (a.cl(hi) > cl)
+          for (let i = 0; i < 9; i++) {
+            const m = (lo + hi) / 2;
+            if (a.cl(m) < cl) lo = m;
+            else hi = m;
+          }
+        this.ref += (hi * DEG - this.ref) * Math.min(1, dt / 4);
+      }
+      const base = a.onGround ? -0.03 : this.trimFor(a, this.ref) + a.cmThrust / 3.4;
       o.stab = clamp(base - c.trim * 4.5 * DEG, -13.5 * DEG, 4 * DEG);
       const r = c.roll * (0.55 + 0.45 * c.roll * c.roll);
       // A breath of dihedral so level wings stay level when the phone does.
@@ -130,6 +147,9 @@ export class FlightLaw {
     const want = lerp(prot, max, pull) - clamp(0.9 * a.q + 0.35 * a.gamma, -0.02 * (1 - pull), 0.05);
     const qa = path + 1.5 * (want - this.aFilt);
     qd = Math.min(qd, qa);
+    // Slow and low, the real computers hold you level but will not flare you. This one line makes the
+    // captain's recorded stick give the recorded touchdown.
+    if (a.ra < 60 && a.cas / KT < a.vls) qd = Math.min(qd, path + 0.6 * (cg * comp + 0.01 - this.nzF));
 
     // Attitude limits, 30 up and 15 down.
     qd = Math.min(qd, 1.2 * (30 * DEG - a.theta));

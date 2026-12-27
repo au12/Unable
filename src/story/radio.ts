@@ -14,6 +14,7 @@ import { REAL } from "./track.ts";
  * - "over the George Washington Bridge" waits for the bridge, or is left out.
  * - "we're gonna be in the Hudson" waits until the river is the only place left to go.
  * - "radar contact is lost" waits until the airplane is low enough to lose.
+ * - "Unable" is only said by a crew that isn't gliding straight at the runway they were offered.
  * - The story clock stops short of the splash until the airplane has really touched the water,
  *   so nothing said afterward can ever be heard before.
  *
@@ -31,11 +32,15 @@ export interface Moment {
   toWater: number;
   /** Meters from the bridge. */
   bridge: number;
-  /** The river is the only place left to land. */
+  /** Heading down the Hudson with nowhere else to land. */
   committed: boolean;
+  /** Going back to LaGuardia, and high enough to get there. */
+  returning: boolean;
+  /** Stopped, or stopping, on a runway. */
+  landed: boolean;
   struck: boolean;
   splashed: boolean;
-  /** Hit something that isn't the river, or hit the river too hard to answer. */
+  /** Hit something that isn't the river or a runway, or hit the river too hard to answer. */
   crashed: boolean;
 }
 
@@ -70,20 +75,20 @@ const RULES: Record<string, Rule> = {
   botheng: { p: 2, chain: "lga" },
   gotit: { p: 2, chain: "lga" },
   rwy13: { p: 3 },
-  unable1: { p: 3 },
+  unable1: { p: 3, skip: (m) => m.returning },
   jl070: { p: 1, chain: "jl1" },
   jl070rb: { p: 1, chain: "jl1" },
-  rwy31: { p: 3, chain: "offer1" },
+  rwy31: { p: 3, chain: "offer1", skip: (m) => m.returning },
   unable2: { p: 3, chain: "offer1" },
   whatneed: { p: 3, chain: "offer1" },
-  rwy4: { p: 3, chain: "offer2" },
+  rwy4: { p: 3, chain: "offer2", skip: (m) => m.returning },
   notsure: { p: 3, chain: "offer2" },
   tebright: { p: 3, chain: "offer2" },
   wannatry: { p: 3, chain: "offer2" },
   yes: { p: 3, chain: "offer2" },
-  tebcall: { p: 2, chain: "teb", skip: (m) => m.bridge > 6500 },
+  tebcall: { p: 2, chain: "teb", skip: (m) => m.bridge > 4500 },
   goahead: { p: 2, chain: "teb" },
-  overgwb: { p: 2, chain: "teb", gate: (m) => m.bridge < 4200, skip: (m) => m.bridge > 6500 },
+  overgwb: { p: 2, chain: "teb", gate: (m) => m.bridge < 5200 },
   assist: { p: 2, chain: "teb" },
   rwy1q: { p: 2, chain: "teb" },
   rwy1ok: { p: 2, chain: "teb" },
@@ -174,7 +179,7 @@ export class Radio {
 
     if (this.strikeIn !== null && !m.struck) this.strikeIn -= dt;
 
-    if ((m.splashed || m.crashed) && !this.ended) this.end(m);
+    if ((m.splashed || m.crashed || m.landed) && !this.ended) this.end(m);
     if (this.ended) {
       this.after += dt;
       this.clock = Math.max(this.clock, REAL.splash) + dt;
@@ -191,7 +196,16 @@ export class Radio {
 
   private climb(m: Moment, dt: number) {
     this.clock += dt;
-    if (this.queue.length) return;
+    // The birds are due whether or not anybody climbed to where they really were.
+    if (!this.played.has("jl5000") && m.toStrike <= STRIKE_LEAD && !this.now) {
+      this.queue.length = 0;
+      this.say(CALL.jl5000);
+      this.strikeIn = STRIKE_LEAD;
+      this.clock = CALL.jl5000.t;
+      this.queue.push({ c: CALL.jl10k, wait: gapBefore("jl10k") }, { c: CALL.jl10krb, wait: gapBefore("jl10krb") });
+      return;
+    }
+    if (this.queue.length || m.toStrike < STRIKE_LEAD + 12) return;
     if (!this.played.has("handoff")) {
       if (m.airborne && m.alt > 360) this.queue.push({ c: CALL.handoff, wait: 0.2 }, { c: CALL.goodday, wait: gapBefore("goodday") });
       return;
@@ -200,12 +214,6 @@ export class Radio {
       // Say "seven hundred" as the altimeter gets there: the words come 1.4 s into the call.
       if (m.alt + m.climb * 1.4 >= 700) this.queue.push({ c: CALL.checkin, wait: 0.25 }, { c: CALL.radar, wait: gapBefore("radar") }, { c: CALL.radar_rb, wait: gapBefore("radar_rb") });
       return;
-    }
-    if (!this.played.has("jl5000") && m.toStrike <= STRIKE_LEAD && !this.now) {
-      this.say(CALL.jl5000);
-      this.strikeIn = STRIKE_LEAD;
-      this.clock = CALL.jl5000.t;
-      this.queue.push({ c: CALL.jl10k, wait: gapBefore("jl10k") }, { c: CALL.jl10krb, wait: gapBefore("jl10krb") });
     }
   }
 
@@ -238,7 +246,13 @@ export class Radio {
           continue;
         }
       }
-      if (r.gate && !r.gate(m)) return;
+      if (r.gate && !r.gate(m)) {
+        // Only a call that must be heard may hold the frequency. The rest give up when they are late.
+        if (r.p === 3 || late <= PATIENCE[r.p]) return;
+        if (r.chain) this.dropped.add(r.chain);
+        this.i++;
+        continue;
+      }
       // Answers come fast, new business takes a breath.
       const gap = late > 0.6 ? Math.min(0.3, gapBefore(c.id)) : 0;
       if (this.quiet < gap) return;
@@ -283,10 +297,14 @@ export class Radio {
     }
     const missed = this.played.has("egmissed");
     this.clock = REAL.splash;
+    // Silences count from the touchdown, not from the last call.
+    this.quiet = 0;
+    // Before the birds nobody has anything to ask about, and nobody asks a parked airplane.
+    if (!m.struck || m.landed) return;
     if (m.splashed && !m.crashed) {
       if (missed) this.queue.push({ c: CALL.eg280, wait: 1.2 }, { c: CALL.eg220, wait: gapBefore("eg220") }, { c: CALL.eg220rb, wait: gapBefore("eg220rb") });
       else if (!this.played.has("stillon")) this.queue.push({ c: CALL.stillon, wait: 3.2 });
-      this.queue.push({ c: CALL.tappan, wait: 5 }, { c: CALL.gwbafter, wait: gapBefore("gwbafter") });
+      this.queue.push({ c: CALL.tappan, wait: 13 }, { c: CALL.gwbafter, wait: gapBefore("gwbafter") });
     } else if (this.played.has("mayday") && !this.played.has("stillon")) this.queue.push({ c: CALL.stillon, wait: 3.2 });
   }
 

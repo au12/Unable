@@ -95,7 +95,7 @@ export function liftOf(f: Flaps, aDeg: number): number {
   const x = aDeg - ab;
   if (aDeg <= f.aStall) return f.a * (ab - f.a0) + f.a * x - (f.a * x * x) / (2 * L);
   const over = aDeg - f.aStall;
-  return Math.max(0.55, f.clMax - 0.035 * over - 0.0035 * over * over);
+  return Math.max(0.95, f.clMax - 0.035 * over - 0.0035 * over * over);
 }
 
 /** Where the airframe can touch, in body axes: x forward, y right, z down from the center of gravity (meters). */
@@ -105,7 +105,7 @@ export const GEAR_POINTS = [
   { x: -1.35, y: 3.8, z: 3.6, k: 1.9e6, c: 2.6e5 },
 ] as const;
 
-/** Hull points for water: area in m2 the point stands for. */
+/** Hull points for water: area in m2 the point stands for. Fuselage first, then engines, then wings and their tips. */
 export const HULL_POINTS = [
   { x: 14.5, y: 0, z: 0.9, area: 9 },
   { x: 8.5, y: 0, z: 1.8, area: 19 },

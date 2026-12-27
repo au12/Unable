@@ -5,7 +5,7 @@ import { FT, rng } from "../src/sim/math.ts";
 import { ok, test } from "./kit.ts";
 
 const BRIDGE = { x: -228, y: 3520 };
-const base = (): Moment => ({ alt: 0, climb: 0, airborne: false, toStrike: 1e9, toWater: 1e9, bridge: 1e9, committed: false, struck: false, splashed: false, crashed: false });
+const base = (): Moment => ({ alt: 0, climb: 0, airborne: false, toStrike: 1e9, toWater: 1e9, bridge: 1e9, committed: false, returning: false, landed: false, struck: false, splashed: false, crashed: false });
 
 /** Fly the recorder itself, optionally with time bent after the strike. */
 function fly(bend: (u: number) => number = (u) => u, glideSecs = REAL.splash - REAL.strike, stop?: (t: number) => Partial<Moment> | null) {
@@ -97,4 +97,38 @@ test("a crash cuts the airplane's own voice, then somebody asks", () => {
   ok(cuts.includes("mayday"), "the mayday carried on after the crash");
   ok(starts.stillon > strikeAt + 25, "nobody called");
   ok(starts.hudson === undefined, "a dead airplane talked");
+});
+
+test("a shortcut to the river never leaves the frequency dead", () => {
+  // Far from the bridge the whole way, as on a turn over the Bronx or toward Teterboro.
+  for (const secs of [150, 212, 280]) {
+    const { starts, end, strikeAt } = fly(undefined, secs, () => ({ bridge: 9000 }));
+    ok(starts.overgwb === undefined, "talked about a bridge that was never near");
+    ok(starts.hudson > strikeAt && starts.hudson < end, `${secs}: "in the Hudson" was never said`);
+    const at = Object.values(starts)
+      .filter((v) => v > strikeAt && v < end)
+      .sort((a, b) => a - b);
+    const gaps = at.map((v, i) => v - (at[i - 1] ?? v));
+    ok(Math.max(...gaps) < (45 * secs) / 212, `${secs}: ${Math.max(...gaps).toFixed(0)} s of silence`);
+  }
+});
+
+test("never climbing does not cancel the birds, and ditching before them mentions none", () => {
+  const { starts, strikeAt } = fly(undefined, undefined, () => ({ alt: Math.min(400, 1e9) }));
+  ok(starts.jl5000 !== undefined && starts.jl10krb < strikeAt, "the jetlink never called");
+  const early = fly(undefined, undefined, (t) => (t > 100 ? { splashed: true, struck: false, toStrike: 1e9 } : null)).starts;
+  for (const id of ["stillon", "tappan", "gwbafter", "mayday"]) ok(early[id] === undefined, `${id} played after a landing before the birds`);
+});
+
+test("back at LaGuardia the crew does not refuse the runway it is landing on", () => {
+  const { starts } = fly(undefined, 200, (t) => ({ returning: true, committed: false, landed: t > 320 }));
+  ok(starts.unable1 === undefined && starts.hudson === undefined, "refused the runway");
+  ok(starts.stillon === undefined, "asked a parked airplane if it was still on");
+});
+
+test("nothing is said over the splash that did not belong there", () => {
+  for (const secs of [120, 180, 212, 260]) {
+    const { starts, end } = fly(undefined, secs);
+    for (const id of ["tappan", "gwbafter"]) ok(starts[id] === undefined || starts[id] > end + 10, `${secs}: ${id} came ${(starts[id] - end).toFixed(1)} s after the splash`);
+  }
 });

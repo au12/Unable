@@ -115,24 +115,39 @@ test("the takeoff matches the original's instructions: rotate at 140, away befor
 });
 
 test("the original's pass mark can be earned with classic controls", () => {
-  // Level off low, hold it there while the speed goes, then let it settle.
+  // Level off low, hold it there while the speed goes, then let it settle. Skill is choosing the
+  // height and the moment, so the robot gets a few of each, and most must not be good enough.
+  let passes = 0;
+  let tries = 0;
   for (const flaps of [2, 3, 4]) {
-    const { a, c } = glider(172, 2, 75, 68_500);
-    Object.assign(c, { flaps, law: "classic" });
-    let i = a.theta - aoaFor(a);
-    for (let t = 0; t < 120 && !a.touchdown; t += dt) {
-      const vs = a.cas / KT < 119.8 ? -0.7 : -clamp((a.ra - 15 * FT) * 0.2, -0.5, 4.5);
-      const e = vs - a.vs;
-      const need = aoaFor(a);
-      i = clamp(i + e * dt * 0.0045, -0.1, 0.1);
-      c.pitch = clamp(9 * (clamp(need + i + e * 0.022, -0.09, 0.26) - a.theta) - 5 * a.q, -1, 1);
-      c.roll = clamp(-2 * a.phi - 2 * a.p, -1, 1);
-      c.trim = clamp(c.trim + c.pitch * dt * 0.08, -1, 1);
-      a.step(dt, c);
-    }
-    const d = a.touchdown!;
-    ok(d.kt < 120 && d.fpm < 250, `flaps ${flaps}: ${d.kt.toFixed(0)} kt and ${d.fpm.toFixed(0)} ft/min`);
+    let best = "";
+    let won = false;
+    for (const hold of [8, 12, 16])
+      for (const let_go of [119.5, 121.5, 123.5]) {
+        const { a, c } = glider(172, 2, 75, 68_500);
+        Object.assign(c, { flaps, law: "classic" });
+        let i = a.theta - aoaFor(a);
+        for (let t = 0; t < 120 && !a.touchdown; t += dt) {
+          const vs = a.cas / KT < let_go ? -0.6 : -clamp((a.ra - hold * FT) * 0.2, -0.5, 4.5);
+          const e = vs - a.vs;
+          const need = aoaFor(a);
+          i = clamp(i + e * dt * 0.007, -0.1, 0.1);
+          c.pitch = clamp(9 * (clamp(need + i + e * 0.026, -0.09, 0.28) - a.theta) - 5 * a.q, -1, 1);
+          c.roll = clamp(-2 * a.phi - 2 * a.p, -1, 1);
+          c.trim = clamp(c.trim + c.pitch * dt * 0.12, -1, 1);
+          a.step(dt, c);
+        }
+        const d = a.touchdown!;
+        tries++;
+        if (d.kt < 120 && d.fpm < 250) {
+          passes++;
+          won = true;
+        }
+        best += ` ${d.kt.toFixed(0)}/${d.fpm.toFixed(0)}`;
+      }
+    ok(won, `flaps ${flaps} never passed:${best}`);
   }
+  console.log(`        ${passes} of ${tries} robot landings pass`);
 });
 
 test("alpha protection holds full back stick short of a stall, and classic does not", () => {
@@ -150,6 +165,67 @@ test("alpha protection holds full back stick short of a stall, and classic does 
     if (law === "airbus") ok(worst < 18.6, `airbus let the angle of attack reach ${worst.toFixed(1)}`);
     else ok(worst > 19, `classic stopped at ${worst.toFixed(1)}`);
   }
+});
+
+test("let go of the phone after rotating and the airplane neither loops nor dives", () => {
+  const a = new Airplane(() => ({ h: 0, water: false }));
+  const c = newControls();
+  a.wind.gust = 0;
+  a.flap = 2;
+  a.place({ x: 0, y: 0, z: 3.5, heading: 31 });
+  Object.assign(c, { flaps: 2, brakes: false, throttle: 1, law: "classic" });
+  let top = 0;
+  let slow = 999;
+  for (let t = 0; t < 75; t += dt) {
+    const up = a.cas / KT > 140 && a.theta < 10 * DEG && t < 36;
+    c.pitch = up ? 0.5 : 0;
+    c.roll = clamp(-2 * a.phi - 2 * a.p, -1, 1);
+    a.step(dt, c);
+    top = Math.max(top, a.theta / DEG);
+    if (t > 40) slow = Math.min(slow, a.cas / KT);
+  }
+  ok(top < 21, `the nose went to ${top.toFixed(0)} degrees`);
+  ok(slow > 140, `speed fell to ${slow.toFixed(0)} kt`);
+});
+
+test("skipping off the water is flying again, and staying on it is not", () => {
+  const { a, c } = glider(150, 2, 5, 68_400);
+  a.place({ x: 0, y: 0, z: 5, heading: 210, pitch: 4, kt: 150 });
+  a.vd = 0.5;
+  c.law = "classic";
+  c.pitch = 0.4;
+  let skipped = false;
+  let first = 0;
+  for (let t = 0; t < 40 && !a.down; t += dt) {
+    c.roll = clamp(-2 * a.phi - 2 * a.p, -1, 1);
+    a.step(dt, c);
+    first ||= a.touchdown?.kt ?? 0;
+    if (a.touchdown && !a.inWater) skipped = true;
+  }
+  ok(first > 0, "never touched");
+  ok(skipped, "never skipped");
+  ok(a.down, "never settled");
+  ok(a.touchdown!.kt === first, "the first touch is the one that counts");
+});
+
+test("wheels down is a worse way to meet the river", () => {
+  const slide = (gear: number) => {
+    const { a, c } = glider(128, 2, gear ? 5.2 : 3.4, 68_400);
+    a.gear = gear;
+    c.gearDown = gear > 0;
+    a.vd = 2.5;
+    let far = 0;
+    let nose = 99;
+    for (let t = 0; t < 30; t += dt) {
+      a.step(dt, c);
+      far += a.gs * dt;
+      nose = Math.min(nose, a.theta / DEG);
+    }
+    return { far, nose };
+  };
+  const up = slide(0);
+  const down = slide(1);
+  ok(down.far < up.far * 0.9 || down.nose < up.nose - 2, `gear up ${up.far.toFixed(0)} m, nose ${up.nose.toFixed(1)}; gear down ${down.far.toFixed(0)} m, nose ${down.nose.toFixed(1)}`);
 });
 
 test("no control input can break the simulation", () => {

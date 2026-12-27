@@ -51,8 +51,8 @@ export interface Touchdown {
   pitch: number;
   roll: number;
   aoa: number;
-  /** Sideways slide, degrees. */
-  slip: number;
+  /** Nose left (-) or right (+) of the way the airplane was really moving, degrees. */
+  drift: number;
   /** Track over the ground, degrees. */
   track: number;
   flaps: number;
@@ -121,8 +121,21 @@ export class Airplane {
   touchdown: Touchdown | null = null;
   /** Largest load on the hull since touchdown, in g, for the shake and the sound. */
   hit = 0;
+  /** Pitching moment of the engines, as a coefficient. */
+  cmThrust = 0;
   /** Set once the wheels have left the runway. */
   airborne = false;
+  /** On the river to stay, not just brushing it. */
+  down = false;
+  /** Degrees left before the wing lets go. */
+  margin = 99;
+  private dry = 0;
+  private wetFor = 0;
+  /** Landing gear legs still attached, one bit each. */
+  private legs = 7;
+  /** Force and moment being added up, and a velocity. Kept, so flying makes no garbage. */
+  private readonly F = new Float64Array(6);
+  private readonly v3 = new Float64Array(3);
 
   readonly wind = new Wind();
   private readonly law = new FlightLaw();
@@ -165,6 +178,9 @@ export class Airplane {
     this.airborne = v > 1;
     this.touchdown = null;
     this.inWater = false;
+    this.down = false;
+    this.dry = this.wetFor = 0;
+    this.legs = 7;
     this.hit = 0;
     this.t = 0;
     this.attitude();
@@ -276,10 +292,14 @@ export class Airplane {
     const hb = (16 * Math.max(agl - 1.2, 0.5)) / A320.b;
     const ge = (hb * hb) / (1 + hb * hb);
     let cl = this.cl(aDeg) * (1 + 0.05 * (1 - ge)) - 0.16 * this.sbrk;
-    this.stalled = aDeg > lerp(FLAPS[Math.floor(Math.min(3, this.flap))].aStall, FLAPS[Math.ceil(this.flap)].aStall, this.flap % 1) - 0.4;
+    const fi = Math.min(3, Math.floor(this.flap));
+    const aStall = lerp(FLAPS[fi].aStall, FLAPS[fi + 1].aStall, this.flap - fi);
+    this.margin = aStall - aDeg;
+    this.stalled = this.margin < 0.4;
     const windmill = CD_WINDMILL * ((this.dead[0] ? 1 : 0) + (this.dead[1] ? 1 : 0));
     let cd = this.flapMix("cd0") + this.flapMix("k") * ge * cl * cl + CD_GEAR * this.gear + CD_SPEEDBRAKE * this.sbrk + windmill + 0.9 * this.beta * this.beta;
-    if (this.stalled) cd += 0.004 * Math.max(0, aDeg - 17);
+    // A stalled wing is a wall: drag climbs while lift falls away.
+    if (this.stalled) cd += 1.3 * Math.sin(this.alpha) ** 2 * clamp((aDeg - aStall) / 8, 0, 1);
     cl += AERO.clde * this.elev * 0.35;
     const cy = AERO.cyb * this.beta + AERO.cydr * this.rud;
     const ca = Math.cos(this.alpha);
@@ -307,46 +327,58 @@ export class Airplane {
 
     // Thrust
     const lapse = Math.pow(atm.rho / 1.3, 0.8) * (1 - 0.0021 * Math.min(V, 160));
+    let push = 0;
     for (let i = 0; i < 2; i++) {
       const s = clamp((this.n1[i] - 18) / 67, 0, 1.05);
       const T = this.dead[i] ? (i === 0 ? RESIDUAL * clamp((this.n1[0] - 18) / 14, 0, 1) : 0) + A320.takeoffThrust * Math.pow(clamp((this.n1[i] - 36) / 49, 0, 1), 1.7) * lapse : A320.takeoffThrust * (0.03 + 0.97 * Math.pow(s, 1.75)) * lapse;
       fx += T;
       mm += T * A320.engZ;
+      push += T;
       n += (i === 0 ? 1 : -1) * T * A320.engY;
     }
+
+    this.cmThrust = (push * A320.engZ) / (qS * A320.c);
 
     // Contact with the ground or the river.
     let low = 1e9;
     let gearLoad = 0;
+    const F = this.F;
+    F[0] = fx;
+    F[1] = fy;
+    F[2] = fz;
+    F[3] = l;
+    F[4] = mm;
+    F[5] = n;
+    const { v3 } = this;
+    let load = 0;
+    let wet = 0;
     if (agl < 40) {
-      const add = (px: number, py: number, pz: number, fN: number, fE: number, fDn: number) => {
-        const bx = R[0] * fN + R[3] * fE + R[6] * fDn;
-        const by = R[1] * fN + R[4] * fE + R[7] * fDn;
-        const bz = R[2] * fN + R[5] * fE + R[8] * fDn;
-        fx += bx;
-        fy += by;
-        fz += bz;
-        l += py * bz - pz * by;
-        mm += pz * bx - px * bz;
-        n += px * by - py * bx;
-      };
-      const vel = (px: number, py: number, pz: number) => {
-        const u = this.q * pz - this.r * py;
-        const v = this.r * px - this.p * pz;
-        const w = this.p * py - this.q * px;
-        return [this.vn + R[0] * u + R[1] * v + R[2] * w, this.ve + R[3] * u + R[4] * v + R[5] * w, this.vd + R[6] * u + R[7] * v + R[8] * w];
-      };
       if (this.gear > 0.5) {
-        GEAR_POINTS.forEach((pt, i) => {
+        for (let i = 0; i < 3; i++) {
+          const pt = GEAR_POINTS[i];
           const h = this.z - (R[6] * pt.x + R[7] * pt.y + R[8] * pt.z);
           const gx = this.x + R[3] * pt.x + R[4] * pt.y;
           const gy = this.y + R[0] * pt.x + R[1] * pt.y;
           const g = this.ground(gx, gy);
           const d = g.h - h;
           low = Math.min(low, -d);
-          if (d <= 0 || g.water) return;
+          if (d <= 0) continue;
           this.touch(g.water);
-          const [vN, vE, vD] = vel(pt.x, pt.y, pt.z);
+          this.vel(pt.x, pt.y, pt.z);
+          const vN = v3[0];
+          const vE = v3[1];
+          const vD = v3[2];
+          if (g.water) {
+            // Wheels dig in and pull the nose down, until the leg folds.
+            wet++;
+            if (this.legs & (1 << i)) {
+              const s = Math.hypot(vN, vE) || 1;
+              const drag = 0.5 * RHO_W * (i ? 0.62 : 0.3) * Math.min(1, d / 0.8) * s * s;
+              if (drag > 9e5 && d > 1.2) this.legs &= ~(1 << i);
+              this.push(pt.x, pt.y, pt.z, (-drag * vN) / s, (-drag * vE) / s, 0);
+            }
+            continue;
+          }
           const N = Math.max(0, pt.k * d + pt.c * vD);
           gearLoad += N;
           // Tires: roll freely forward, grip sideways, brake on the mains.
@@ -358,11 +390,9 @@ export class Airplane {
           const mu = 0.014 + (c.brakes && i > 0 ? 0.32 : 0);
           const ff = -mu * N * clamp(vf / 0.6, -1, 1);
           const fs = -0.65 * N * clamp(vsd / (0.5 + 0.04 * Math.abs(vf)), -1, 1);
-          add(pt.x, pt.y, pt.z, ff * cs - fs * sn, ff * sn + fs * cs, -N);
-        });
+          this.push(pt.x, pt.y, pt.z, ff * cs - fs * sn, ff * sn + fs * cs, -N);
+        }
       }
-      let wet = 0;
-      let load = 0;
       const vh = Math.hypot(this.vn, this.ve);
       for (const pt of HULL_POINTS) {
         const h = this.z - (R[6] * pt.x + R[7] * pt.y + R[8] * pt.z);
@@ -373,12 +403,15 @@ export class Airplane {
         low = Math.min(low, -d);
         if (d <= 0) continue;
         this.touch(g.water);
-        const [vN, vE, vD] = vel(pt.x, pt.y, pt.z);
+        this.vel(pt.x, pt.y, pt.z);
+        const vN = v3[0];
+        const vE = v3[1];
+        const vD = v3[2];
         if (!g.water) {
           // Hull on land: stiff, high friction. The score calls this a crash anyway.
           const N = Math.max(0, 9e5 * Math.min(d, 1.5) + 1.2e5 * vD);
           const s = Math.hypot(vN, vE) || 1;
-          add(pt.x, pt.y, pt.z, (-0.45 * N * vN) / s, (-0.45 * N * vE) / s, -N);
+          this.push(pt.x, pt.y, pt.z, (-0.45 * N * vN) / s, (-0.45 * N * vE) / s, -N);
           load += N;
           continue;
         }
@@ -391,19 +424,39 @@ export class Airplane {
         const up = pt.area * (RHO_W * G * Math.min(d, 1.6) + 0.5 * RHO_W * ramp * (0.17 * vh * vh * trim + 1.7 * sink * sink) + 5200 * ramp * vD);
         // Drag grows as the hull settles in.
         const s = Math.hypot(vN, vE) || 1;
-        const cdw = engine ? 0.022 : 0.0026 + 0.013 * Math.min(1, d / 1.5);
+        // A wingtip has no planing shape: it catches.
+        const tip = Math.abs(pt.y) > 15;
+        const cdw = engine ? 0.022 : tip ? 0.05 : 0.0026 + 0.013 * Math.min(1, d / 1.5);
         const dr = 0.5 * RHO_W * pt.area * ramp * cdw * s * s + 420 * pt.area * ramp * Math.min(s, 6);
         // Keel: the hull resists sliding sideways.
         const side = -vN * Math.sin(this.psi) + vE * Math.cos(this.psi);
         const fk = -pt.area * ramp * (900 * side + 55 * side * Math.abs(side));
-        add(pt.x, pt.y, pt.z, (-dr * vN) / s - fk * Math.sin(this.psi), (-dr * vE) / s + fk * Math.cos(this.psi), -Math.max(0, up));
+        this.push(pt.x, pt.y, pt.z, (-dr * vN) / s - fk * Math.sin(this.psi), (-dr * vE) / s + fk * Math.cos(this.psi), -Math.max(0, up));
         load += Math.max(0, up);
       }
-      if (wet) this.inWater = true;
       this.hit = Math.max(this.hit * (1 - dt), load / this.weight);
     } else {
       low = agl - 2.5;
     }
+    fx = F[0];
+    fy = F[1];
+    fz = F[2];
+    l = F[3];
+    mm = F[4];
+    n = F[5];
+    // Brushing the river is not being in it. Skip off and the airplane flies again.
+    if (wet) {
+      this.inWater = true;
+      this.dry = 0;
+      this.wetFor += dt;
+    } else if (this.inWater) {
+      this.dry += dt;
+      if (this.dry > 0.3) {
+        this.inWater = false;
+        this.wetFor = 0;
+      }
+    }
+    if (this.inWater && !this.down && (this.wetFor > 2 || (this.wetFor > 0.4 && Math.hypot(this.vn, this.ve) < 60 * KT))) this.down = true;
     this.ra = Math.max(0, low);
     this.onGround = gearLoad > 0.15 * this.weight;
     if (!this.onGround && this.ra > 1) this.airborne = true;
@@ -447,6 +500,31 @@ export class Airplane {
     this.attitude();
   }
 
+  /** Velocity of a point on the airframe, north-east-down. */
+  private vel(px: number, py: number, pz: number) {
+    const { R, v3 } = this;
+    const u = this.q * pz - this.r * py;
+    const v = this.r * px - this.p * pz;
+    const w = this.p * py - this.q * px;
+    v3[0] = this.vn + R[0] * u + R[1] * v + R[2] * w;
+    v3[1] = this.ve + R[3] * u + R[4] * v + R[5] * w;
+    v3[2] = this.vd + R[6] * u + R[7] * v + R[8] * w;
+  }
+
+  /** Add a force at a point, given north-east-down. */
+  private push(px: number, py: number, pz: number, fN: number, fE: number, fDn: number) {
+    const { R, F } = this;
+    const bx = R[0] * fN + R[3] * fE + R[6] * fDn;
+    const by = R[1] * fN + R[4] * fE + R[7] * fDn;
+    const bz = R[2] * fN + R[5] * fE + R[8] * fDn;
+    F[0] += bx;
+    F[1] += by;
+    F[2] += bz;
+    F[3] += py * bz - pz * by;
+    F[4] += pz * bx - px * bz;
+    F[5] += px * by - py * bx;
+  }
+
   /** Record the first contact after takeoff. */
   private touch(water: boolean) {
     if (this.touchdown || !this.airborne) return;
@@ -458,7 +536,7 @@ export class Airplane {
       pitch: this.theta / DEG,
       roll: this.phi / DEG,
       aoa: this.alpha / DEG,
-      slip: this.beta / DEG,
+      drift: Math.atan2(Math.sin(this.psi - this.track), Math.cos(this.psi - this.track)) / DEG,
       track: (((this.track / DEG) % 360) + 360) % 360,
       flaps: Math.round(this.flap),
       gearDown: this.gear > 0.5,
