@@ -6,6 +6,9 @@ import { SUN } from "./common.ts";
 import { FRAME, Program, type GL } from "./gl.ts";
 import { MeshView } from "./mesh.ts";
 import { RunwayView } from "./runway.ts";
+import { Skyline } from "./skyline.ts";
+import { TreesView } from "./trees.ts";
+import { Veil } from "./veil.ts";
 import { SkyView } from "./sky.ts";
 import { TerrainView, type Wake } from "./terrain.ts";
 
@@ -79,6 +82,11 @@ export class Scene {
   readonly buildings: BuildingsView;
   readonly skyView: SkyView;
   readonly mesh: MeshView;
+  private readonly skyline: Skyline;
+  private readonly veil: Veil;
+  readonly trees: TreesView;
+  /** The airplane, when it can be seen from outside. For its shadow. */
+  readonly plane = { x: 0, y: 0, z: 1e6, psi: 0 };
   private readonly runway: RunwayView;
   readonly wake: Wake = { x: 0, y: 0, on: 0, r: 8, hx: 0, hy: 0, dx: 0, dy: 1, rear: 0, front: 0, half: 0 };
   private readonly tiles: WebGLTexture;
@@ -144,6 +152,9 @@ export class Scene {
     this.skyView = new SkyView(gl);
     this.mesh = new MeshView(gl);
     this.runway = new RunwayView(gl);
+    this.skyline = new Skyline(gl, l.world);
+    this.veil = new Veil(gl);
+    this.trees = new TreesView(gl);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     gl.clearColor(0.6, 0.65, 0.7, 1);
@@ -232,9 +243,13 @@ void main() { c = vec4(sqrt(max(max(at(vec2(0.31, 0.47)), at(vec2(0.62, 0.23))),
   }
 
   world(cam: Camera, time: number) {
+    this.skyline.step(cam);
     this.buildings.draw(cam);
-    this.terrain.draw(cam, time, this.wake);
+    this.terrain.draw(cam, time, this.wake, this.plane);
     this.runway.draw(cam);
+    this.trees.draw(cam, FRAME.data[25]);
     this.skyView.draw(cam);
+    this.veil.draw(cam);
+    this.plane.z = 1e6;
   }
 }

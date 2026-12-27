@@ -22,6 +22,8 @@ uniform sampler2D u_waves;
 uniform vec4 u_sea;  // drift of the two wave layers
 uniform vec4 u_wake; // where the airplane first touched the water: x, y, how much foam, how wide by now
 uniform vec4 u_hull; // the middle of the hull, and which way it points
+uniform sampler2D u_skyline;
+uniform vec4 u_plane; // the airplane from the camera, east and north, its height, and which way it points
 uniform vec3 u_line; // its waterline: rear end, front end, half the width
 in vec3 v_rel;
 in vec3 v_uv;
@@ -50,6 +52,18 @@ vec3 sea(vec2 p, vec3 body, float open) {
   vec3 R = reflect(-V, N);
   R.z = abs(R.z) + sg * 0.55;
   vec3 up = sky(normalize(R));
+  // The banks, from the strip in skyline.ts: a building stands in the way of this much sky, seen from this wave.
+  float s1 = abs(R.x) + abs(R.y);
+  float at = R.x / s1;
+  vec4 bank = texture(u_skyline, vec2(R.y >= 0.0 ? 0.25 - 0.25 * at : 0.75 + 0.25 * at, 0.5));
+  float tall = bank.r * 21.25; tall *= tall;
+  float off = bank.g * bank.g * 8000.0;
+  float rise = tall / max(off - D, 25.0);
+  float cover = (1.0 - smoothstep(rise * 0.3, rise * 2.0 + 0.10, R.z - sg * 0.55)) * smoothstep(2.0, 9.0, tall) * (1.0 - smoothstep(0.06, 0.24, cv)) * smoothstep(0.0, 150.0, off - D) * (1.0 - smoothstep(180.0, 420.0, cam.z));
+  float face = dot(R.xy, sun.xy);
+  vec3 city = mix(vec3(0.060, 0.075, 0.10), vec3(0.42, 0.28, 0.17), clamp(0.15 - face * 0.9, 0.0, 1.0));
+  city = mix(far(max(dot(-V, sun.xyz), 0.0)), city, exp(-off * sun.w));
+  up = mix(up, city, cover * 0.88);
   vec3 col = body * (1.0 + 0.5 * (s.x + s.y)) * (1.0 - F) + up * F;
   // Sun glitter from the share of facets tilted just right.
   vec3 H = normalize(V + sun.xyz);
@@ -60,8 +74,16 @@ vec3 sea(vec2 p, vec3 body, float open) {
   // From high up a wide sheet of river glitters at once. It is bright, but it has a grain, and it is not paper.
   float high = smoothstep(120.0, 900.0, D) * smoothstep(0.02, 0.2, cv);
   gl *= mix(1.0, 0.30 + 1.25 * smoothstep(0.30, 0.72, a.a * 0.6 + g.a * 0.4), high);
-  float cap0 = mix(6.0, 1.75, high);
-  col += vec3(1.0, 0.76, 0.47) * (cap0 * (1.0 - exp(-gl * 0.66 / cap0))) * open;
+  float cap0 = mix(7.0, 1.9, high);
+  col += vec3(1.0, 0.66, 0.34) * (cap0 * (1.0 - exp(-gl * 0.66 / cap0))) * open;
+  // Her shadow, which runs to meet her in the last few seconds.
+  if (u_plane.z < 60.0) {
+    vec2 h = v_rel.xy - u_plane.xy + sun.xy / sun.z * u_plane.z;
+    float sh = sin(u_plane.w), ch = cos(u_plane.w), soft = 0.8 + u_plane.z * 0.09;
+    float al = h.x * sh + h.y * ch, ac = abs(h.x * ch - h.y * sh);
+    float body = max(ac - 2.0, abs(al) - 18.5), wing = max(abs(al + ac * 0.45 - 1.2) - mix(2.9, 0.8, ac / 17.0), ac - 17.0), tail = max(abs(al + ac * 0.5 + 17.5) - 1.3, ac - 6.2);
+    col *= 1.0 - (0.62 - u_plane.z * 0.007) * (1.0 - smoothstep(-soft, soft, min(body, min(wing, tail))));
+  }
   // A few whitecaps in the gusts, only where there is room to see them.
   vec2 dw = mat2(0.75, 0.66, -0.66, 0.75) * p; // along the crests, and down the wind
   float cap = texture(u_waves, dw * vec2(0.021, 0.085) + u_sea.zw * 0.6).a * 0.6 + texture(u_waves, dw * vec2(0.11, 0.31) + u_sea.zw).a * 0.4;
@@ -72,6 +94,8 @@ vec3 sea(vec2 p, vec3 body, float open) {
 
 void main() {
   vec3 land = texture(u_tiles, v_uv).rgb;
+  float shine = land.g;
+  land = dusk(land);
   float px = length(vec2(length(dFdx(v_uv.xy)), length(dFdy(v_uv.xy)))) * 128.0;
   vec2 q = (v_uv.xy - 8.0 / 512.0) * (512.0 / 496.0) * (126.0 / 128.0) + 1.0 / 128.0;
   float d = (texture(u_shore, vec3(q, v_uv.z)).r - 0.5) * 20.0; // texels from shore, positive over water
@@ -98,8 +122,8 @@ void main() {
   if (wet > 0.0) {
     vec2 p = v_rel.xy + cam.xy;
     // The picture under the water says whether the sun reaches it.
-    float open = smoothstep(0.052, 0.098, land.g);
-    vec3 w = sea(p, vec3(0.030, 0.050, 0.054) * (0.45 + 0.75 * open), open);
+    float open = smoothstep(0.052, 0.098, shine);
+    vec3 w = sea(p, vec3(0.016, 0.036, 0.044) * (0.45 + 0.75 * open), open);
     if (u_wake.z > 0.0) {
       // Behind her a trail of foam, back to where she touched. It spreads and thins as it is left behind.
       vec2 h = p - u_hull.xy, back = u_wake.xy - u_hull.xy;
@@ -171,9 +195,10 @@ export class TerrainView {
     gl.uniform1i(this.p.u.u_tiles, 0);
     gl.uniform1i(this.p.u.u_shore, 1);
     gl.uniform1i(this.p.u.u_waves, 2);
+    gl.uniform1i(this.p.u.u_skyline, 4);
   }
 
-  draw(cam: Camera, time: number, wake: Wake) {
+  draw(cam: Camera, time: number, wake: Wake, plane: { x: number; y: number; z: number; psi: number }) {
     const { gl, p, t, far, close } = this;
     p.use();
     // Waves run down the wind, from the northwest.
@@ -181,6 +206,7 @@ export class TerrainView {
     gl.uniform4f(p.u.u_wake, wake.x, wake.y, wake.on, wake.r);
     gl.uniform4f(p.u.u_hull, wake.hx, wake.hy, wake.dx, wake.dy);
     gl.uniform3f(p.u.u_line, wake.rear, wake.front, wake.half);
+    gl.uniform4f(p.u.u_plane, plane.x - cam.x, plane.y - cam.y, plane.z, plane.psi);
     gl.bindVertexArray(this.vao);
     this.drawn = 0;
     // The twelve nearest pieces go first. The edges of the pieces behind them hang down out of sight, and what

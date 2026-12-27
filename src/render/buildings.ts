@@ -65,7 +65,18 @@ void main() {
     float lit = smoothstep(-2.0, 2.0, v_b.y - v_shade);
     vec3 alb = mix(vec3(0.24, 0.235, 0.23), vec3(0.66, 0.69, 0.73), 0.35 + 0.5 * fract(seed * 7.3));
     vec3 plain = alb * (SUNC * 3.6 * 0.206 * lit + SKYC * 0.52);
-    c = mix(plain, photo, use);
+    c = dusk(mix(plain, photo, use));
+    // Stair heads, tanks and fans, and the strip of roof each one shades.
+    vec2 t = v_loc.xy / 8.5, w = fwidth(t);
+    vec2 id = floor(t);
+    float r = hash(id + v_b.w);
+    float seen = clamp(1.3 - max(w.x, w.y) * 2.2, 0.0, 1.0) * step(0.58, r) * step(8.0, tall);
+    if (seen > 0.0) {
+      vec2 o = vec2(0.5) + 0.16 * (vec2(fract(r * 91.7), fract(r * 37.3)) - 0.5), z = vec2(0.14 + 0.13 * fract(r * 17.0), 0.13 + 0.1 * fract(r * 53.0));
+      vec2 f = fract(t) - o, a = clamp((z - abs(f)) / w + 0.5, 0.0, 1.0), b = clamp((z - abs(f + sun.xy * 0.16)) / w + 0.5, 0.0, 1.0);
+      c *= 1.0 - 0.55 * b.x * b.y * lit * seen;
+      c = mix(c, vec3(0.42, 0.36, 0.31) * (0.45 + 0.8 * fract(r * 7.7)) * (0.4 + 0.6 * lit), a.x * a.y * seen);
+    }
   } else {
     float nl = max(dot(n, sun.xyz), 0.0);
     float h = v_loc.z - v_b.x;
@@ -89,19 +100,32 @@ void main() {
       float win = mix(share, e.x * e.y, fade);
       vec2 id = floor(g);
       float r = mix(0.5, hash(id + seed * 91.0), fade);
+      // Too far for windows a front still isn't one gray: whole blocks of them catch the light differently.
+      float lump = max(w.x, w.y) < 0.8 ? 4.0 : 14.0;
+      vec2 big = g / lump;
+      float mott = (hash(floor(big) + seed * 37.0) - 0.5) * clamp(1.6 - max(w.x, w.y) / lump * 2.5, 0.0, 1.0);
       // Glass shows the sky it faces, and here and there a lamp.
-      vec3 R = reflect(normalize(v_rel), n);
-      vec3 mir = sky(normalize(vec3(R.xy, abs(R.z) + 0.04)));
-      float cv = max(-dot(normalize(v_rel), n), 0.02);
-      float F = 0.06 + 0.94 * pow(1.0 - cv, 5.0);
-      vec3 pane = vec3(0.018, 0.022, 0.028) + mir * (F + 0.10 * glass + 0.05);
-      pane += vec3(0.95, 0.66, 0.34) * (r > 0.90 ? 0.32 : 0.0) * fade * (1.0 - 0.7 * lit * nl);
-      float spec = pow(max(dot(R, sun.xyz), 0.0), 90.0);
-      gleam = SUNC * spec * lit * win * (glass > 0.5 ? 9.0 : 3.0) * (0.4 + 0.6 * r);
-      alb *= 1.0 - 0.12 * step(0.88, f.y) * fade;
-      float skirt = smoothstep(0.0, 6.0, h);
-      vec3 light = SUNC * 1.75 * nl * lit + SKYC * (0.20 + 0.20 * skirt + 0.10 * max(n.y, 0.0)) + vec3(0.05, 0.05, 0.055);
-      c = mix(alb * light, pane * (0.45 + 0.55 * skirt), win) + gleam;
+      vec3 I = normalize(v_rel);
+      vec3 R = reflect(I, n);
+      float toSun = max(dot(R, sun.xyz), 0.0);
+      vec3 mir = mix(far(toSun), vec3(0.07, 0.15, 0.36), clamp(abs(R.z) * 2.4 + (r - 0.5) * 0.5, 0.0, 1.0));
+      float cv = 1.0 - max(-dot(I, n), 0.02), c2 = cv * cv;
+      float F = 0.06 + 0.94 * c2 * c2 * cv;
+      vec3 pane = vec3(0.012, 0.016, 0.022) + mir * (F + 0.16 * glass + 0.05);
+      pane += vec3(0.95, 0.60, 0.26) * (r > 0.93 ? 0.40 : 0.0) * fade * (1.0 - 0.7 * lit * nl);
+      float t8 = toSun * toSun; t8 *= t8; t8 *= t8; t8 *= t8; t8 *= t8;
+      gleam = SUNC * (t8 * t8) * lit * win * (glass > 0.5 ? 10.0 : 4.0) * (0.3 + 0.9 * r);
+      // Stone sills between the floors, a cornice with its own shadow under the roof, shops at the foot.
+      float top = v_b.y - v_loc.z, soft = max(w.y * story, 0.05);
+      float crown = tall > 9.0 ? clamp((1.3 - top) / soft + 0.5, 0.0, 1.0) : 0.0;
+      float under = tall > 9.0 ? clamp((2.6 - top) / soft + 0.5, 0.0, 1.0) * (1.0 - crown) : 0.0;
+      alb *= 1.0 - 0.20 * step(0.86, f.y) * fade + 0.34 * mott;
+      alb = alb * (1.0 + 0.30 * crown - 0.38 * under);
+      win *= 1.0 - max(crown, under);
+      // Down in the street there is less sky.
+      float skirt = h / (h + 9.0);
+      vec3 light = SUNC * 3.0 * nl * lit + SKYC * (0.09 + 0.25 * skirt + 0.08 * max(n.y, 0.0)) + vec3(0.045, 0.035, 0.03) * lit;
+      c = mix(alb * light, pane * (0.35 + 0.65 * skirt) * (1.0 + 0.5 * mott), win) + gleam;
     } else {
       float lat = 1.0;
       if (style > 5.5 && style < 6.5 && seed > 0.5) {
@@ -112,7 +136,7 @@ void main() {
         float wd = max(fwidth(g.x), fwidth(g.y));
         lat = mix(0.55, 0.35 + 0.65 * smoothstep(0.30, 0.30 + wd * 2.0 + 0.02, max(f.x, f.y)), clamp(1.2 - wd * 3.0, 0.0, 1.0));
       }
-      vec3 light = SUNC * 1.75 * nl * lit + SKYC * 0.36 + vec3(0.04);
+      vec3 light = SUNC * 3.0 * nl * lit + SKYC * 0.30;
       c = alb * light * lat;
       if (style > 6.5) c *= 0.55 + 0.45 * smoothstep(0.2, 1.4, v_loc.z);
     }

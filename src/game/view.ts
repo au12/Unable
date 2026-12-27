@@ -297,6 +297,7 @@ export class View {
   private airplane(p: Pose, ghost: number) {
     const { cam, gl } = this;
     bodyMatrix(p.psi, p.theta, p.phi, this.m);
+    if (!ghost) Object.assign(this.scene.plane, { x: p.x, y: p.y, z: p.z, psi: p.psi });
     if (ghost) {
       gl.enable(gl.BLEND);
       gl.blendColor(0, 0, 0, ghost);

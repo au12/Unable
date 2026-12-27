@@ -50,7 +50,7 @@ void main() {
   float n = texture(u_waves, (v_rel.xy + cam.xy) * 0.031).a * 0.6 + texture(u_waves, (v_rel.xy + cam.xy) * 0.23).a * 0.4;
   float e = min(x, L - x);          // from the nearer end
   float yy = x < L * 0.5 ? y : -y;  // seen from that end
-  float fine = texture(u_waves, v_p * vec2(1.7, 2.3)).a;
+  float fine = texture(u_waves, v_p * vec2(0.31, 0.43) + n * 0.02).a;
   float near = clamp(1.4 - w.x * 4.0, 0.0, 1.0);
   // Asphalt laid in lanes, a different day each, with tarred seams between them.
   float lane = floor(y / 7.62 + 0.5);
@@ -79,7 +79,7 @@ void main() {
   // Edge lights, one every 200 feet.
   float lamp = (1.0 - smoothstep(0.12, 0.34 + w.y, length(vec2(abs(fract(x / 61.0) - 0.5) * 61.0, ay - 23.4))));
   c = mix(c, vec3(2.2, 2.1, 1.8), lamp * clamp(1.5 - w.x * 1.6, 0.0, 1.0));
-  vec3 lit = SUNC * 3.6 * 0.206 + SKYC * 0.55;
+  vec3 lit = vec3(1.02, 0.96, 0.92);
   float a = (1.0 - smoothstep(25.0, 30.0, ay)) * smoothstep(-60.0, -20.0, x) * smoothstep(-60.0, -20.0, L - x);
   color = vec4(show(air(c * lit, v_rel)), a);
 }`;

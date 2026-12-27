@@ -78,7 +78,7 @@ void main() {
     a = mix(a, vec3(0.02, 0.03, 0.04), win);
   }
   float nl = max(dot(n, sun.xyz), 0.0);
-  vec3 light = SUNC * 2.3 * nl + SKYC * (0.34 + 0.20 * n.z) + vec3(0.10, 0.10, 0.105) * max(-n.z, 0.0);
+  vec3 light = SUNC * 2.9 * nl + SKYC * (0.27 + 0.17 * n.z) + vec3(0.10, 0.10, 0.105) * max(-n.z, 0.0);
   vec3 c = a * light;
   vec3 R = reflect(V, n);
   float F = shine + (1.0 - shine) * pow(1.0 - max(-dot(n, V), 0.0), 5.0) * 0.6;

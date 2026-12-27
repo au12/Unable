@@ -55,6 +55,7 @@ async function go() {
     if (plane) {
       model ??= scene.mesh.load(airliner());
       const [x, y, z, h, p, b, flap, gear] = plane;
+      Object.assign(scene.plane, { x, y, z, psi: h * DEG });
       scene.mesh.draw(model, bodyMatrix(h * DEG, p * DEG, b * DEG, m), x - cam.x, y - cam.y, z - cam.z, flapAngle(flap), gear);
       boat ??= scene.mesh.load(ferry());
       scene.mesh.draw(boat, bodyMatrix((h + 70) * DEG, 0, 0, m), x + 60 - cam.x, y + 45 - cam.y, 0.4 - cam.z);
@@ -68,9 +69,10 @@ async function go() {
       drawHud(lines, cam, { kt: 126, mach: 0.19, ft: z / 0.3048, ra: z / 0.3048 - 11, fpm: -740, pitch: (pitch + 6) * DEG, bank: bank * DEG, heading: heading * DEG, track: (heading - 3) * DEG, gamma: -3.4 * DEG, to: (heading + 12) * DEG, margin: 5, airborne: true, landing: true, edge: 0, vls: 145, on: 1, touch: null }, canvas.width, canvas.height, time);
       lines.flush(canvas.width, canvas.height);
     }
-    gl.finish();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    const draw = performance.now() - t;
     const url = canvas.toDataURL("image/jpeg", 0.92);
-    return { url, ms: Math.round(performance.now() - t), triangles: scene.buildings.triangles, calls: scene.buildings.calls, terrain: scene.terrain.drawn, error: gl.getError() };
+    return { url, draw, ms: Math.round(performance.now() - t), triangles: scene.buildings.triangles, calls: scene.buildings.calls, terrain: scene.terrain.drawn, error: gl.getError() };
   },
   /** 1 is what a phone gets, 2 and 4 what one gets that can't keep up. */
   thin(n: number) {

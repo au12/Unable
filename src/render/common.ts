@@ -13,37 +13,39 @@ uniform vec4 u_frame[7];
 #define cam u_frame[4]   // position, time
 #define sun u_frame[5]   // direction to the sun, one over how far you can see
 #define view u_frame[6]  // picture size in pixels, one over that
-const vec3 SUNC = vec3(1.0, 0.80, 0.56);
+const vec3 SUNC = vec3(1.0, 0.74, 0.46);
 const vec3 SKYC = vec3(0.60, 0.74, 1.0);
 
+// What the distance fades into: cold blue with the sun behind you, gold toward it.
+vec3 far(float mu) {
+  float m2 = mu * mu, m4 = m2 * m2;
+  return mix(vec3(0.335, 0.45, 0.62), vec3(0.88, 0.57, 0.27), m4 * (0.35 + 0.65 * m4));
+}
 // Clear and cold, a pale band at the horizon, and a low sun in the haze to the southwest.
 vec3 sky(vec3 d) {
   float h = max(d.z, 0.0);
   float mu = max(dot(d, sun.xyz), 0.0);
-  vec3 c = mix(vec3(0.60, 0.67, 0.76), vec3(0.115, 0.215, 0.44), 1.0 - exp(-h * 3.4));
-  float low = exp(-h * 5.5);
-  float m2 = mu * mu, m4 = m2 * m2, m8 = m4 * m4, m16 = m8 * m8, m64 = m16 * m16 * m16 * m16;
-  c += vec3(0.36, 0.215, 0.075) * m8 * (0.30 + 0.70 * low);
-  c += vec3(0.95, 0.66, 0.36) * (0.16 * m16 * m16 + 0.55 * m64 * m64);
-  c = mix(c, c * vec3(1.02, 0.97, 0.95), low);
+  float low = exp(-h * 4.6);
+  vec3 c = mix(vec3(0.050, 0.125, 0.335), far(mu), low);
+  float m2 = mu * mu, m4 = m2 * m2, m8 = m4 * m4, m16 = m8 * m8, m32 = m16 * m16;
+  c += vec3(0.20, 0.125, 0.04) * m8 * (1.0 - low) + vec3(0.90, 0.48, 0.18) * m32 * (0.22 + 0.5 * m32 * m32);
   return c;
 }
+// Haze: thickest low down, and it takes the blue first, so near things keep their colors and far ones turn blue.
 vec3 air(vec3 c, vec3 rel) {
   float d = length(rel);
-  vec3 v = rel / d;
-  // Haze is thickest low down.
-  float f = 1.0 - exp(-d * sun.w * (0.35 + 0.65 * exp(-max(cam.z, 0.0) / 900.0)));
-  return mix(c, sky(vec3(v.xy, max(v.z, 0.0) * 0.6 + 0.015)), f);
+  vec3 f = exp(-d * sun.w * (0.35 + 0.65 * exp(-max(cam.z, 0.0) / 900.0)) * vec3(0.72, 1.0, 1.42));
+  return c * f + far(max(dot(rel, sun.xyz) / d, 0.0)) * (1.0 - f);
 }
-// To the screen. Bright things keep their color for as long as they can, then go white.
+// The ground's photographs were lit once, evenly. This parts sun from shade again: gold on what is bright, blue in what is dark.
+vec3 dusk(vec3 c) {
+  float l = dot(c, vec3(0.3, 0.55, 0.15));
+  return c * mix(vec3(0.42, 0.50, 0.68), vec3(1.17, 1.00, 0.82), smoothstep(0.05, 0.60, l)) * (1.0 - 0.42 * smoothstep(0.40, 1.0, l));
+}
+// To the screen: a film curve with a toe for deep shade and a long shoulder for the sun, after Narkowicz (2015).
 vec3 show(vec3 c) {
-  c = c / (1.0 + c * 0.18);
-  float m = max(c.r, max(c.g, c.b));
-  if (m > 0.7) {
-    float k = 0.7 + 0.3 * (1.0 - exp((0.7 - m) / 0.42));
-    c = mix(c * (k / m), vec3(k), smoothstep(1.2, 4.2, m) * 0.75);
-  }
-  return pow(max(c, 0.0), vec3(1.0 / 2.2));
+  c *= 0.86;
+  return pow(clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0), vec3(1.0 / 2.2));
 }
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
