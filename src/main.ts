@@ -5,6 +5,7 @@ import { Flight, type Start } from "./game/flight.ts";
 import { Hints, type Learner } from "./game/hints.ts";
 import { grade, type Score } from "./game/score.ts";
 import { enter, page, readBook, readSettings, writeSettings } from "./game/settings.ts";
+import { sinking } from "./game/warnings.ts";
 import { Tape } from "./game/tape.ts";
 import { View } from "./game/view.ts";
 import { Input, type Action } from "./input/input.ts";
@@ -75,6 +76,8 @@ class Game {
   /** Height at the last frame, and the heights already read out. */
   private said = 0;
   private readonly called = new Set<number>();
+  /** No warning about the sink rate before this. */
+  private warned = 0;
   private before: State = "ready";
   /** Tries over the river, one after another. */
   private riverRun = 0;
@@ -260,6 +263,7 @@ class Game {
     this.who.passed = Object.values(this.book).some((r) => (r.counts.good ?? 0) + (r.counts.perfect ?? 0) > 0);
     this.said = 0;
     this.called.clear();
+    this.warned = 0;
     this.dark = 0;
     this.breath = 0;
     if (start !== "river") this.riverRun = 0;
@@ -541,7 +545,7 @@ class Game {
 
   private still() {
     const a = this.flight.a;
-    return { n1: a.n1, tas: a.tas, gs: a.gs, gear: a.gear, flap: a.flap, sbrk: a.sbrk, onGround: a.onGround, inWater: a.inWater, margin: a.airborne && !a.onGround ? a.margin : 99, outside: this.view.look === "outside", struck: this.flight.struck ? this.flight.since : 0, still: this.dark > 0 };
+    return { n1: a.n1, tas: a.tas, gs: a.gs, gear: a.gear, flap: a.flap, sbrk: a.sbrk, onGround: a.onGround, inWater: a.inWater, margin: a.airborne && !a.onGround ? a.margin : 99, kt: a.cas / KT, ft: a.ra / FT, overWater: this.flight.overWater, outside: this.view.look === "outside", struck: this.flight.struck ? this.flight.since : 0, still: this.dark > 0 };
   }
 
   /** What the airplane says by itself: heights on the way down, the stall, and the chimes and warnings of that afternoon. */
@@ -567,6 +571,14 @@ class Game {
     this.said = h;
     if (!this.settings.warnings) return;
     if (f.a.margin < 1.2 && f.a.tas > 25) this.sound.say("stall");
+    // What this airplane is doing, and not what the real one did: that comes below.
+    else if (!this.sound.talking || h < 400) {
+      const w = sinking(h, (-f.a.vs / FT) * 60);
+      if (w && f.t > this.warned) {
+        this.sound.say(w, this.sound.talking ? 0.5 : 1);
+        this.warned = f.t + (w === "pullup" ? 1.6 : 2.6);
+      }
+    }
     // As the recorder has them, on the story's clock: chimes for the first minute, then the ground warnings,
     // until there is something more useful to hear.
     const now = f.radio.clock;
@@ -576,7 +588,6 @@ class Game {
     if (h > 260 && h < 1100 && f.committed && !this.sound.talking && f.radio.free > 1.3) {
       if (due(280) || due(284)) this.sound.say("toolow");
       if (due(288)) this.sound.say("terrain");
-      if (due(292)) this.sound.say("pullup");
     }
   }
 

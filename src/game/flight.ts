@@ -149,6 +149,10 @@ export class Flight {
     this.story(dt);
   }
 
+  get overWater() {
+    return this.ground(this.a.x, this.a.y).water;
+  }
+
   /** Seconds of motion not yet simulated, for smooth pictures. */
   get ahead() {
     return this.rest;
