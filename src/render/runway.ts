@@ -75,7 +75,9 @@ void main() {
   c = mix(c, vec3(0.62, 0.63, 0.64), p * (0.60 + 0.40 * n) * (1.0 - 0.35 * near * (1.0 - smoothstep(0.3, 0.62, fine))) * (1.0 - 0.4 * zone * smoothstep(0.45, 0.7, rub)));
   // Plowed clean that morning, with a little left along the edges.
   float edge = smoothstep(21.5, 25.0, ay + n * 5.0 - 2.5);
-  c = mix(c, vec3(0.60, 0.64, 0.70), edge * 0.8);
+  // Thrown there by the plows: lumps and hollows, and dirt in it.
+  float lump = texture(u_waves, v_p * vec2(0.27, 0.35) + n * 0.03).a * 0.6 + texture(u_waves, v_p * vec2(0.083, 0.11)).a * 0.4;
+  c = mix(c, mix(vec3(0.17, 0.165, 0.16), vec3(0.64, 0.67, 0.71), smoothstep(0.34, 0.62, lump)), edge * 0.85);
   // Edge lights, one every 200 feet.
   float lamp = (1.0 - smoothstep(0.12, 0.34 + w.y, length(vec2(abs(fract(x / 61.0) - 0.5) * 61.0, ay - 23.4))));
   c = mix(c, vec3(2.2, 2.1, 1.8), lamp * clamp(1.5 - w.x * 1.6, 0.0, 1.0));

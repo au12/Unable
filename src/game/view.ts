@@ -13,6 +13,7 @@ import { airliner, ferry, flapAngle, legOut, rescue, skein } from "../world/mode
 import { RUNWAY_Z, RUNWAYS } from "../world/airport.ts";
 import { want } from "./cue.ts";
 import type { Flight, Start } from "./flight.ts";
+import { riverTurn } from "./hints.ts";
 import { Splash } from "./splash.ts";
 import { newPose, type Pose, type Tape } from "./tape.ts";
 
@@ -522,9 +523,9 @@ export class View {
         eye.a = from.a + wrapPi(eye.a - from.a) * k;
         eye.r = lerp(from.r, eye.r, k);
         eye.z = lerp(from.z, eye.z, k);
-        // On the way she stays in the picture: outside, the eye turns to her before it has got where it is going.
+        // On the way she stays in the picture: once outside, the eye turns to her before it has got where it is going.
         const yaw = from.yaw + wrapPi(eye.yaw - from.yaw) * k;
-        const her = this.look === "cockpit" ? 1 - smooth(0.35, 0.8, u) : smooth(0.08, 0.42, u) * (1 - smooth(0.7, 1, u));
+        const her = smooth(20, 28, eye.r) * (this.look === "cockpit" ? smooth(0, 0.2, u) : 1 - smooth(0.7, 1, u));
         eye.yaw = yaw + wrapPi(eye.a + Math.PI - yaw) * her;
         eye.pitch = lerp(from.pitch, eye.pitch, k);
         eye.bank = lerp(from.bank, eye.bank, k);
@@ -666,12 +667,13 @@ export class View {
       let i = 0;
       while (i < HOOPS.length && HOOPS[i].s < f.route.s + 15) i++;
       const next = HOOPS[Math.min(i + 1, HOOPS.length - 1)];
-      s.to = this.hoops && a.airborne && i < HOOPS.length ? Math.atan2(next.x - a.x, next.y - a.y) : null;
+      // Before the birds the arrow leads to the next hoop. After them it leads where the coach does: to the river.
+      s.to = f.challenge || !a.airborne ? null : f.struck ? a.track + riverTurn(a) : this.hoops && i < HOOPS.length ? Math.atan2(next.x - a.x, next.y - a.y) : null;
       // The real flight put the flaps out at 270 feet and hit hard. From there the hoops would only teach that.
       const low = f.struck && f.committed ? clamp((s.ra - 260) / 80, 0, 1) : 1;
       if (this.hoops && !f.ending && low > 0) {
         drawHoops(L, this.cam, HOOPS, i, w, h, on * low, s.edge);
-        if (a.airborne && !this.sided && i < HOOPS.length) drawWay(L, this.cam, next, w, h, on * low, s.edge);
+        if (a.airborne && i < HOOPS.length && !f.struck && !f.challenge && !this.sided) drawWay(L, this.cam, next, w, h, on * low, s.edge);
       }
       this.frozen = Math.max(0, this.frozen - dt);
       const d = a.touchdown;
