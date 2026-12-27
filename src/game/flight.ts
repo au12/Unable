@@ -134,8 +134,9 @@ export class Flight {
       const o = this.challenge?.start ?? RIVER;
       const from = o.from ?? o.clock;
       const f = atTime(from);
+      // Straight down the middle: left alone she stays over the river for a minute. Farther north, the way they went.
       const n = atTime(from + 3);
-      const h = Math.atan2(n.x - f.x, n.y - f.y);
+      const h = f.y < GWB.y ? Math.atan2(riverX(f.y - 4700) - f.x, -4700) : Math.atan2(n.x - f.x, n.y - f.y);
       const side = o.side ?? 0;
       a.gear = 0;
       a.flap = o.flaps;
@@ -155,12 +156,22 @@ export class Flight {
     this.route.update(a.x, a.y);
   }
 
-  /** In the air, already carried by the wing. */
-  private put(x: number, y: number, z: number, heading: number, kt: number, gamma: number) {
+  /** Is there river at a place? */
+  wetAt(x: number, y: number): boolean {
+    return this.ground(x, y).water;
+  }
+  /** Gliding back to LaGuardia, and high enough to get there. A choice, not a mistake. */
+  get returning() {
+    return this.m.returning;
+  }
+
+  /** In the air, already carried by the wing, and moving over the ground along `track`: the nose points a little into the wind. */
+  private put(x: number, y: number, z: number, track: number, kt: number, gamma: number) {
     const { a } = this;
-    const o = { x, y, z, heading, kt, gamma };
+    const o = { x, y, z, heading: track, kt, gamma };
     a.place(o);
-    a.place({ ...o, pitch: aoaFor(a) / DEG + gamma });
+    const drift = wrapPi(a.track - track * DEG) / DEG;
+    a.place({ ...o, heading: track - drift, pitch: aoaFor(a) / DEG + gamma });
   }
 
   private ground(x: number, y: number): Ground {
@@ -316,7 +327,7 @@ export class Flight {
       else if (ft < 15 && !this.ending) this.value = (this.value ?? 0) + (ft >= 5 ? dt : 0);
     } else if (this.bridgeFt !== null) {
       this.value = this.bridgeFt;
-      if (this.t - this.crossedAt < 8) return;
+      if (this.t - this.crossedAt < 3) return;
       const wet = this.ground(a.x, a.y).water;
       this.over = wet ? "Over it, and the river is yours." : "Past it, but not over the river.";
       if (!wet) this.value = null;
@@ -486,10 +497,10 @@ export class Flight {
   }
 }
 
-/** Middle of the Hudson at a given distance north, meters. */
+/** Middle of the Hudson between its two shores, at a distance north, meters. Measured in world.bin. */
+const Y = [-14000, -12000, -10200, -8100, -6700, -6000, -5300, -4600, -3900, -3200, -2500, -1800, -1100, -400, 300, 1000, 1700, 2400, 3100, 3520, 4500, 5200, 5900, 7300, 8000, 10000, 14000, 20000];
+const X = [-7400, -6380, -6000, -5503, -5261, -4914, -4536, -4115, -3663, -3337, -2913, -2540, -2162, -1773, -1403, -986, -748, -626, -373, -178, 373, 653, 897, 1555, 1799, 2410, 3298, 4800];
 export function riverX(y: number): number {
-  const Y = [-14000, -12000, -9000, -7000, -5614, -3000, 0, 3520, 4750, 10000, 20000];
-  const X = [-6900, -6200, -5650, -5080, -4600, -3400, -1950, -228, 350, 2480, 4600];
   let i = 0;
   while (i < Y.length - 2 && Y[i + 1] < y) i++;
   return lerp(X[i], X[i + 1], clamp((y - Y[i]) / (Y[i + 1] - Y[i]), 0, 1));

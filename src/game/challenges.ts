@@ -50,12 +50,12 @@ const points = { more: true, unit: "points" } as const;
 
 export const CHALLENGES: readonly Challenge[] = [
   { id: "flare", name: "Flare", rule: "From 100 feet. |Land| it", start: { ft: 100, kt: 140, flaps: 3, clock: 330, fpm: 800 }, ...points, medals: [50, 75, 92] },
-  { id: "skim", name: "Skim", rule: "Stay |under| 15 feet, dry", start: { ft: 40, kt: 150, flaps: 3, clock: 308, from: 325, fpm: 300 }, counts: "skim", more: true, unit: "seconds", medals: [5, 8, 12] },
-  { id: "bridge", name: "The Bridge", rule: "Clear the |bridge|, as close as you dare", start: { ft: 1360, kt: 200, flaps: 0, clock: 220 }, counts: "bridge", more: false, unit: "feet", medals: [250, 120, 50] },
-  { id: "asitwas", name: "As They Had It", rule: "Flaps |stay| at 2", start: { ...RIVER }, lock: { flaps: true }, ...points, medals: [43, 60, 75] },
+  { id: "skim", name: "Skim", rule: "Stay between |5| and 15 feet", start: { ft: 40, kt: 150, flaps: 3, clock: 308, from: 325, fpm: 300 }, counts: "skim", more: true, unit: "seconds", medals: [5, 8, 12] },
+  { id: "bridge", name: "The Bridge", rule: "Clear the |bridge|, as close as you dare", start: { ft: 1200, kt: 200, flaps: 0, clock: 220, from: 212, side: 1200 }, counts: "bridge", more: false, unit: "feet", medals: [150, 60, 20] },
+  { id: "asitwas", name: "As They Had It", rule: "Flaps |stay| at 2", start: { ...RIVER }, lock: { flaps: true }, ...points, medals: [43, 65, 85] },
   { id: "gusts", name: "Gusts", rule: "The wind |shoves|. Land anyway", start: { ...RIVER }, gust: 1.8, ...points, medals: [40, 65, 80] },
   { id: "bare", name: "Bare Glass", rule: "No numbers. No |marks|", start: { ...RIVER }, lock: { bare: true }, ...points, medals: [40, 70, 85] },
-  { id: "computers", name: "Their Computers", rule: "The computers |limit| your pull", start: { ...RIVER }, lock: { law: "airbus" }, ...points, medals: [43, 50, 60] },
+  { id: "computers", name: "Their Computers", rule: "The computers |limit| your pull", start: { ...RIVER }, lock: { law: "airbus" }, ...points, medals: [40, 47, 60] },
 ];
 
 /** One landing a day, the same for everybody. It comes from the date on the phone and from nowhere else. */
@@ -65,12 +65,12 @@ export function today(date: Date): Challenge {
   for (let i = 0; i < 4; i++) r();
   const pick = (a: number, b: number, step: number) => Math.round((a + (b - a) * r()) / step) * step;
   const kt = pick(160, 190, 5);
-  const wind = pick(4, 16, 1);
+  const wind = pick(3, 12, 1);
   return {
     id: "today",
     name: "Today",
     rule: "One landing, |new| every day",
-    start: { ft: pick(kt < 180 ? 300 : 400, 700, 50), kt, flaps: kt < 180 ? 2 : 0, clock: 295, from: pick(288, 312, 1), side: pick(-200, 200, 10), heading: pick(-12, 12, 1) },
+    start: { ft: pick(kt < 180 ? 300 : 400, 550, 50), kt, flaps: kt < 180 ? 2 : 0, clock: 295, from: pick(288, 312, 1), side: pick(-150, 150, 10), heading: pick(-8, 8, 1) },
     gust: 0.35 + wind * 0.05,
     wind: [wind, pick(0, 350, 10)],
     seed: day,
