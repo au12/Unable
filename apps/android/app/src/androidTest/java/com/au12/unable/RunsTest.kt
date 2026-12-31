@@ -150,7 +150,7 @@ class RunsTest {
     /** From the runway, with one tap on Fly. A machine that has just started may miss the first. */
     private fun start(w: WebView) {
         until("the runway wasn't picked", 90) {
-            if (!yes(w, "unable.flight.start === 'runway'")) tap(w, labeled("Runway"))
+            if (!yes(w, "unable.flight.start === 'runway'")) tap(w, labeled("Takeoff"))
             yes(w, "unable.flight.start === 'runway'")
         }
         until("a tap didn't start the flight", 90) {

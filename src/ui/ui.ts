@@ -6,9 +6,8 @@ import { RANK_NAME, rankOf } from "../game/score.ts";
 import { FT } from "../sim/math.ts";
 import type { Call } from "../story/calls.ts";
 import type { Cockpit } from "../story/cockpit.ts";
-import { TOTAL_S } from "../story/track.ts";
 import { button, el, put, show } from "./dom.ts";
-import { AT, disc, height, homeLine, medalOf, TOP_FT } from "./line.ts";
+import { disc, medalOf, partLine } from "./line.ts";
 import { aim, amount, fillResults, goal, short, type After, type Outcome } from "./results.ts";
 import { Slider } from "./slider.ts";
 
@@ -37,9 +36,9 @@ export interface Hooks extends After {
 }
 
 const STARTS: { id: Start; name: string; note: string }[] = [
-  { id: "runway", name: "Runway", note: "The whole flight" },
-  { id: "birds", name: "Birds", note: "From the strike" },
-  { id: "river", name: "River", note: "The landing" },
+  { id: "runway", name: "Takeoff", note: "The whole flight" },
+  { id: "birds", name: "Bird strike", note: "Both engines gone" },
+  { id: "river", name: "Landing", note: "The last minute" },
 ];
 const FLAPS = ["0", "1", "2", "3", "FULL"];
 export const TILTS: [number, string][] = [
@@ -181,14 +180,12 @@ export class Ui {
     });
     this.how = el("small");
     this.wins = el("small");
-    const line = el("div", "line", homeLine());
-    for (const s of STARTS) {
-      const b = button("node", s.name, () => h.pick(s.id));
-      b.style.setProperty("--x", (AT[s.id] / TOTAL_S).toFixed(4));
-      b.style.setProperty("--y", Math.min(height(AT[s.id]) / TOP_FT, 1).toFixed(4));
-      this.nodes.push(b);
-      line.append(b);
-    }
+    for (const s of STARTS) this.nodes.push(button("node", s.name, () => h.pick(s.id)));
+    const starts = el("section", "starts", el("h3", "", "Where do you want to start?"), el("div", "", ...this.nodes));
+    starts.setAttribute("role", "group");
+    starts.setAttribute("aria-label", "Where to start");
+    // A tap that just misses a card is not a tap on Fly.
+    starts.addEventListener("click", (e) => e.stopPropagation());
     this.home = el(
       "div",
       "home off",
@@ -197,7 +194,7 @@ export class Ui {
       this.keys,
       el("nav", "", button("word", "Challenges", () => this.showTests(true), "Challenges", this.wins), button("word", "Settings and help", () => h.settings(), "Settings")),
       this.news,
-      line,
+      starts,
       button("go", "Fly", () => h.begin(), el("b", "", "Fly"), this.how),
     );
     // A second finger never makes a click, and one thumb may be resting on the glass already. That thumb is no tap when
@@ -205,7 +202,7 @@ export class Ui {
     let chose = -1e9;
     for (const b of this.nodes) b.addEventListener("pointerup", (e) => !e.isPrimary && (chose = e.timeStamp), true);
     this.home.addEventListener("click", (e) => e.timeStamp - chose > 800 && h.begin());
-    this.home.addEventListener("pointerup", (e) => e.pointerType === "touch" && !e.isPrimary && !(e.target as Element).closest("button, a") && h.begin());
+    this.home.addEventListener("pointerup", (e) => e.pointerType === "touch" && !e.isPrimary && !(e.target as Element).closest("button, a, .starts") && h.begin());
     this.tests = el("div", "tests off");
 
     this.results = el("div", "results off");
@@ -276,7 +273,7 @@ export class Ui {
       b.setAttribute("aria-pressed", String(on));
       b.setAttribute("aria-label", `${x.name}, ${x.note.toLowerCase()}${best >= 10 ? `, best ${best}` : ""}${m ? `, ${m}` : ""}`);
       b.innerHTML = "";
-      b.append(el("i", "dot"), el("b", "", x.name, m && disc(m)), el("small", "", best >= 10 ? `${RANK_NAME[rankOf(best)]} ${best}` : x.note));
+      b.append(partLine(x.id), el("b", "", x.name, m && disc(m)), el("small", "", best >= 10 ? `${RANK_NAME[rankOf(best)]} ${best}` : x.note), !flown && x.id === "birds" ? el("em", "", "Start here") : "");
     });
     let n = 0;
     for (const c of CHALLENGES) if (this.mine(c) !== null && medal(c, this.mine(c))) n++;

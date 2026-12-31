@@ -23,7 +23,7 @@ Land an airliner on the Hudson, softer and slower than it was really done: **und
 
 | | |
 |---|---|
-| ![The first screen: the flight as a line, with three places to start](docs/screenshots/mobile-home.jpg) | ![Seventy feet over the river: the circle between the marks](docs/screenshots/mobile-marks.jpg) |
+| ![The first screen: three cards for where to start: takeoff, bird strike or landing](docs/screenshots/mobile-home.jpg) | ![Seventy feet over the river: the circle between the marks](docs/screenshots/mobile-marks.jpg) |
 | ![The geese, half a second away](docs/screenshots/mobile-birds.jpg) | ![After the birds, turning for the river](docs/screenshots/mobile-turn.jpg) |
 | ![Sliding down the river past midtown](docs/screenshots/mobile-splash.jpg) | ![The results: four numbers beside the real landing](docs/screenshots/mobile-results.jpg) |
 | ![The eight challenges and their medals](docs/screenshots/mobile-challenges.jpg) | ![Flying it from outside](docs/screenshots/mobile-chase.jpg) |
@@ -59,7 +59,7 @@ There is a [docker-compose.yml](docker-compose.yml) too. Then open `http://your-
 
 Tap **Fly**, and the way you hold the phone at that moment is the middle. Tilt it like a stick: pull it toward you to climb. On a computer, the mouse or the arrow keys are the stick, and game controllers work.
 
-The game explains itself one line at a time, and lights up the lever it means. Start with **River**, the last minute. Then fly the whole thing. [Everything else](docs/flying.md)
+The game explains itself one line at a time, and lights up the lever it means. It starts you at the **bird strike**. Practice the **landing** alone if that goes badly, and fly it from **takeoff** once it goes well. [Everything else](docs/flying.md)
 
 ## What it doesn't do
 

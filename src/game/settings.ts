@@ -24,7 +24,7 @@ export interface Settings {
   /** Has taken off once and tidied up, so nobody explains it again. */
   tookOff: boolean;
 }
-export const DEFAULTS: Settings = { steer: "auto", tilt: 26, law: "classic", hoops: true, captions: true, radio: 1, world: 0.8, callouts: true, warnings: true, haptics: true, sharp: 0, start: "river", allLevers: false, tookOff: false };
+export const DEFAULTS: Settings = { steer: "auto", tilt: 26, law: "classic", hoops: true, captions: true, radio: 1, world: 0.8, callouts: true, warnings: true, haptics: true, sharp: 0, start: "birds", allLevers: false, tookOff: false };
 export const readSettings = (): Settings => ({ ...DEFAULTS, ...load<Partial<Settings>>("settings", {}) });
 export const writeSettings = (s: Settings) => save("settings", s);
 
@@ -67,7 +67,7 @@ export function enter(book: Book, key: string, rank: Rank, b: Best | null): Entr
   save("book", book);
   return { r, best, had, ran };
 }
-export const eraseBook = () => (forget("book"), forget("medals"));
+export const eraseBook = () => (forget("book"), forget("medals"), forget("asked"));
 
 /** The best number in each challenge. Today's landing has a day as well, and is forgotten with it. */
 export type Medals = Record<string, { value: number; tries: number; day?: string }>;

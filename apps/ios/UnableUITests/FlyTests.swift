@@ -10,7 +10,7 @@ final class FlyTests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
-        XCTAssertTrue(start("Runway").waitForExistence(timeout: 180), "the game never came up")
+        XCTAssertTrue(start("Takeoff").waitForExistence(timeout: 180), "the game never came up")
     }
     private func picture(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -48,8 +48,8 @@ final class FlyTests: XCTestCase {
         XCTAssertTrue(tap("Done") { web.buttons["Fly"].waitForExistence(timeout: $0) }, "the settings don't close")
         XCTAssertTrue(tap("Challenges") { web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Skim. ")).firstMatch.waitForExistence(timeout: $0) }, "the challenges don't open")
         picture("04-challenges")
-        XCTAssertTrue(tap("Home") { start("Runway").waitForExistence(timeout: $0) }, "the challenges don't close")
-        start("Runway").tap()
+        XCTAssertTrue(tap("Home") { start("Takeoff").waitForExistence(timeout: $0) }, "the challenges don't close")
+        start("Takeoff").tap()
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
 
         XCTAssertTrue(tap("Fly") { says("cleared for takeoff", $0) }, "Fly didn't start the flight, or there is no clearance on the radio")

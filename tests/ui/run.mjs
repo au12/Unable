@@ -35,7 +35,7 @@ async function until(p, what, code, ms = 30_000) {
 }
 
 /** A page of its own size, with the game loaded and ready. */
-async function open(w, h, touch, extra = {}, first = null) {
+async function open(w, h, touch, { asNew = false, ...extra } = {}, first = null) {
   const cx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, acceptDownloads: true, serviceWorkers: "block", ...extra });
   const p = await cx.newPage();
   if (first) await p.addInitScript(first);
@@ -46,6 +46,8 @@ async function open(w, h, touch, extra = {}, first = null) {
   // Drawn without a graphics chip here: small pictures keep the page quick enough to be used.
   await p.evaluate("unable.quality.fixed = 0; unable.quality.tick = () => {}; unable.quality.scale = 0.5");
   await until(p, "the loading screen stayed", "!document.querySelector('.loading')");
+  // Most of these want the shortest flight.
+  if (!asNew) await p.evaluate("unable.toReady('river')");
   return p;
 }
 const shot = async (p, name) => {
@@ -134,7 +136,6 @@ const test = (name, run) => tests.push([name, run]);
 
 test("a whole flight by thumb", async () => {
   const p = await open(844, 390, true);
-  ok((await p.evaluate("unable.flight.start")) === "river", "somebody new doesn't start at the river");
   await p.evaluate("unable.toReady('runway')");
   await shot(p, "01-ready");
   await laidOut(p, "ready");
@@ -185,6 +186,55 @@ test("a whole flight by thumb", async () => {
   ok((await p.evaluate("unable.flight.t")) < 3, "it didn't start from the beginning");
 });
 
+test("somebody new starts at the birds, and is asked about the takeoff once they have made it", async () => {
+  const p = await open(844, 390, true, { asNew: true });
+  const chosen = () => p.evaluate("document.querySelector('.node[aria-pressed=true]').getAttribute('aria-label')");
+  ok((await p.evaluate("unable.flight.start")) === "birds", "somebody new doesn't start at the birds");
+  ok(/^Bird strike/.test(await chosen()), "the first screen shows another start");
+  ok(/Start here/.test(await p.evaluate("document.querySelector('.node.on').innerText")), "nothing says where to start");
+  await laidOut(p, "somebody new");
+  await shot(p, "13-new");
+  // Just beside a card is not Fly.
+  const b = await box(p, ".node.on");
+  await p.touchscreen.tap(b.x + b.width + 4, b.y + b.height / 2);
+  await new Promise((r) => setTimeout(r, 400));
+  ok((await p.evaluate("unable.state")) === "ready", "a tap between two cards began the flight");
+  await tap(p, ".node[aria-label^=Landing]");
+  await until(p, "a card can't be chosen", "unable.flight.start === 'river'", 20000);
+  const down = async () => {
+    await start(p);
+    await p.evaluate(auto);
+    await p.evaluate("auto(true, (q) => { q.hold = true; q.landFlaps = 4; q.level = 12; })");
+    await skip(p, "unable.flight.ending");
+    await skip(p, "unable.state === 'results'", 3000);
+    await until(p, "no results", "document.querySelector('.results:not(.early):not(.off)')", 20000);
+  };
+  const asked = () => p.evaluate("!!document.querySelector('.results.asking .ask')");
+  await down();
+  const points = await p.evaluate("unable.score.points");
+  ok(points >= 40, `the autopilot only got ${points}`);
+  ok(await asked(), "nobody asks about the takeoff");
+  await new Promise((r) => setTimeout(r, 600));
+  await laidOut(p, "the question");
+  await shot(p, "14-asked");
+  await tap(p, "[aria-label='Not now']");
+  await until(p, "Not now does nothing", "!document.querySelector('.results.asking')", 20000);
+  await laidOut(p, "after the question");
+  ok(await p.evaluate("!!document.querySelector('.results [aria-label=\"From takeoff\"]').getClientRects().length"), "there is no other way to the takeoff");
+  await tap(p, ".results .again");
+  await until(p, "Again didn't start again", "unable.state === 'flying'", 20000);
+  await skip(p, "unable.flight.ending");
+  await skip(p, "unable.state === 'results'", 3000);
+  ok(!(await asked()), "it asks a second time");
+  // And yes means yes.
+  await p.evaluate("localStorage.clear(); for (const k of Object.keys(unable.book)) delete unable.book[k]; unable.toReady('river')");
+  await down();
+  if ((await p.evaluate("unable.score.points")) >= 40) {
+    await tap(p, "[aria-label='Fly from takeoff']");
+    await until(p, "yes doesn't lead to LaGuardia", "unable.state === 'flying' && unable.flight.start === 'runway'", 20000);
+  }
+});
+
 test("a thumb already resting on the glass is in nobody's way", async () => {
   const p = await open(844, 390, true);
   const { width, height } = p.viewportSize();
@@ -202,7 +252,7 @@ test("a thumb already resting on the glass is in nobody's way", async () => {
       await c.detach();
     };
   };
-  const b = await box(p, ".node[aria-label^=Runway]");
+  const b = await box(p, ".node[aria-label^=Takeoff]");
   await (await beside(b.x + b.width / 2, b.y + b.height / 2))();
   await new Promise((r) => setTimeout(r, 300));
   ok((await p.evaluate("unable.flight.start")) === "runway", "the start wasn't chosen");
@@ -511,7 +561,7 @@ test("everything without a finger: arrows, Enter, and a controller", async () =>
   ok(await p.evaluate("unable.ui.testing"), "Enter didn't open the challenges");
   await p.keyboard.press("Escape");
   ok(!(await p.evaluate("unable.ui.testing")), "Escape didn't close them");
-  await go("Runway");
+  await go("Takeoff");
   ok((await p.evaluate("unable.flight.start")) === "runway", "a start can't be chosen with keys");
   await p.evaluate("unable.act('trim+'); unable.act('trim+')");
   ok((await focus()) !== "", "a controller's cross marks nothing");

@@ -5,7 +5,7 @@ import { medal, today, type Challenge } from "./game/challenges.ts";
 import { Flight, type Start } from "./game/flight.ts";
 import { Hints, type Learner } from "./game/hints.ts";
 import { grade, RANK_NAME, type Score } from "./game/score.ts";
-import { enter, page, readBook, readMedals, readSettings, win, writeSettings, type Entry } from "./game/settings.ts";
+import { DEFAULTS, enter, page, readBook, readMedals, readSettings, win, writeSettings, type Entry } from "./game/settings.ts";
 import { sinking } from "./game/warnings.ts";
 import { Tape } from "./game/tape.ts";
 import { View } from "./game/view.ts";
@@ -205,6 +205,8 @@ class Game {
     }
     this.quality.screen(beats.sort((a, b) => a - b)[beats.length >> 1] ?? 17);
     if (!this.news) this.told();
+    // Until somebody has flown, it begins at the birds, whatever an older version wrote down.
+    if (!Object.keys(this.book).length && !Object.keys(this.medals).length) this.settings.start = DEFAULTS.start;
     this.toReady(this.settings.start);
     ui.loaded();
     host.ready();
@@ -761,8 +763,12 @@ class Game {
       const rank = s?.rank ?? (f.ending === "runway" ? "good" : "crash");
       rec = enter(this.book, page(f.start, this.settings.law), rank, s && d ? { points: s.points, kt: d.kt, fpm: d.fpm } : null);
     }
-    const flown = Object.entries(this.book).some(([k, r]) => !k.startsWith("river") && r.tries > 0);
-    this.out = { f, s, rec, wreck, track: this.track, challenge: won, offer: !c && f.start === "river" && f.ending === "water" && !wreck && !flown };
+    const whole = Object.entries(this.book).some(([k, r]) => k.startsWith("runway") && r.tries > 0);
+    const offer = !c && f.start !== "runway" && f.ending === "water" && !wreck && !whole;
+    // Asked once, after the first landing everybody walks away from. From then on it is a button.
+    const ask = offer && (s?.points ?? 0) >= 40 && !load("asked", false);
+    if (ask) save("asked", true);
+    this.out = { f, s, rec, wreck, track: this.track, challenge: won, offer, ask };
   }
 
   /** The headline, over the picture of her sliding. */

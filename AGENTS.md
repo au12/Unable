@@ -12,6 +12,7 @@ One goal: **an awesome modern game about the flight of January 15, 2009: brutall
 - **What the crew said is shown as words, never spoken.** That recording was never released, and faking a voice for it would be a lie.
 - **One tap starts.** No countdown, no calibration screen, no two-thumb gesture (tried, dropped). Again is one tap and about a second.
 - **The coach never lies.** One line at a time, at most six words, and only while it is true: the side it names is the side to turn to. Stall, wings, river and sink come before the script.
+- **The first flight starts at the bird strike**, and where it starts is three plain cards beside Fly. After the first landing of 40 points or more the game asks, once, about flying it from takeoff.
 - **Nothing covers the numbers** or the marks in the last 150 feet. Instructions at the top, the radio at the bottom.
 - **Green passes, amber doesn't, white is a target, red is lost.** On the glass and in the results.
 - **The controls look like the real thing**: painted panel, machined slots, molded handles, engraved letters, worn metal, all matte. No Liquid Glass, no gloss, no bubbles. They are rendered by `tools/controls` and never drawn by hand.

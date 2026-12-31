@@ -26,14 +26,18 @@ export const svg = (w: number, h: number, cls: string, inner: string) => {
 };
 const path = (t: Track, X: (s: number) => number, Y: (ft: number) => number) => t.map(([s, ft], i) => `${i ? "L" : "M"}${X(s).toFixed(1)} ${Y(ft).toFixed(1)}`).join("");
 
-/** The whole flight in a box that stretches sideways. Strokes keep their width. */
-export function realLine(w: number, h: number): string {
-  return path(REAL, (s) => (s / TOTAL_S) * w, (ft) => h - (ft / TOP_FT) * h);
-}
-export function homeLine() {
-  const s = svg(1000, 100, "flightline", `<path class="water" d="M0 100H1000"/><path class="real" d="${realLine(1000, 100)}"/>`);
+/** The whole flight, small, in a box that stretches: the part this start flies is bright. */
+export function partLine(start: keyof typeof AT) {
+  const from = AT[start];
+  const X = (s: number) => (s / TOTAL_S) * 100;
+  const Y = (ft: number) => 30 - (ft / TOP_FT) * 28;
+  const rest: Track = [[from, height(from)], ...REAL.filter((q) => q[0] > from)];
+  const s = svg(100, 30, "partline", `<path class="water" d="M0 30H100"/><path class="all" d="${path(REAL, X, Y)}"/><path class="part" d="${path(rest, X, Y)}"/>`);
   s.setAttribute("preserveAspectRatio", "none");
-  return s;
+  const dot = el("i");
+  dot.style.left = `${X(from)}%`;
+  dot.style.top = `${(Y(height(from)) / 30) * 100}%`;
+  return el("div", "part", s, dot);
 }
 /** How far this one got, on the same line. */
 export function crashLine(t: Track, ended: string) {

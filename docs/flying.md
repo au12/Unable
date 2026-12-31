@@ -4,13 +4,15 @@
 
 Tap **Fly**. The way you hold the phone half a second later is level flight, so hold it however you like: on your lap, or lying on your back. Pausing and going on sets the middle again.
 
-The line on the first screen is the real flight, height over time, and the three points on it are where you can start. Each keeps its own scores.
+The three cards on the first screen are where you can start. The line on each is the real flight, height over the way flown, and the bright part is the part you fly. The first time it is the bird strike; after that it is whatever you chose last. Each keeps its own scores.
 
 | | What it is | How long |
 |---|---|---|
-| **River** | The landing: 400 feet over the Hudson, 165 knots, flaps 2, engines out | under a minute |
-| **Birds** | Twelve seconds before the strike, climbing through 2,600 feet | under four minutes |
-| **Runway** | The whole flight, from LaGuardia | six minutes |
+| **Takeoff** | The whole flight, from LaGuardia | six minutes |
+| **Bird strike** | Twelve seconds before the birds, climbing through 2,600 feet | under four minutes |
+| **Landing** | 400 feet over the Hudson, 165 knots, flaps 2, engines out | under a minute |
+
+After your first landing that everybody walks away from (40 points or more), the game asks whether you want to fly it from takeoff. It asks once. Until you have, **From takeoff** stays among the buttons after a landing.
 
 ## The controls
 

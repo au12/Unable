@@ -14,8 +14,10 @@ export interface Outcome {
   /** This flight's own line, distance and height. */
   track: Track;
   challenge: { c: Challenge; medal: Medal; best: boolean; had: number | null } | null;
-  /** They splashed for the first time and have not flown the rest: say so. */
+  /** They are down on the river and have never flown it from LaGuardia: a button says so. */
   offer: boolean;
+  /** The first time it went well, the game asks. */
+  ask: boolean;
 }
 export interface After {
   retry(): void;
@@ -62,6 +64,8 @@ export function fillResults(r: HTMLElement, o: Outcome, h: After, note: string) 
     r.append(el("section", "wayline", crashLine(o.track, END[f.ending!])));
     r.append(next("", soon ? "Climb away and follow the hoops. The birds come after about six miles." : f.ending === "runway" ? `You touched down at ${d ? d.kt.toFixed(0) : "?"} knots, ${Math.round(f.since)} seconds after the birds.` : advice(f.ending!, f.challenge)));
   }
+  r.classList.toggle("asking", o.ask);
+  if (o.ask) r.append(question(r, h));
   r.append(more(o, h), button("go again", `Again, ${note.toLowerCase()}`, () => h.retry(), el("b", "", "Again"), el("small", "", note)));
 }
 
@@ -139,11 +143,20 @@ function prize(r: HTMLElement, x: NonNullable<Outcome["challenge"]>, f: Flight) 
   );
 }
 
+/** Down and everybody out, for the first time. Now all of it? */
+function question(r: HTMLElement, h: After) {
+  const no = button("word", "Not now", () => r.classList.remove("asking"));
+  const q = el("section", "ask", el("h3", "", "You made it. Fly it from takeoff?"), el("p", "", "Leave LaGuardia, meet the birds, and find the river again. Six minutes."), el("nav", "", button("yes", "Fly from takeoff", () => h.from("runway")), no));
+  q.setAttribute("role", "group");
+  q.setAttribute("aria-label", "Fly it from takeoff?");
+  return q;
+}
+
 function more(o: Outcome, h: After) {
   const { f, challenge, wreck } = o;
   const n = el("nav", "more");
   const word = (label: string, act: () => void, cls = "") => n.append(button(`word ${cls}`, label, act));
-  if (o.offer) word("The whole flight", () => h.from("runway"), "loud");
+  if (o.offer) word("From takeoff", () => h.from("runway"), "loud");
   else if (wreck && !challenge && f.start !== "river") word("Just the landing", () => h.from("river"), "loud");
   word("Watch it", () => h.watch());
   if (!wreck) {

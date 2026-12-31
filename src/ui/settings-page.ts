@@ -206,7 +206,7 @@ const lead = (...t: string[]) => el("div", "lead", ...t.map((x) => el("p", "", x
 const step = (n: string, ...t: string[]) => el("div", "step", el("b", "", n), ...t.map((x) => el("p", "", x)));
 function scores(cx: SettingsContext) {
   const rows: Node[] = [];
-  for (const [start, name] of [["runway", "Runway"], ["birds", "Birds"], ["river", "River"]] as const)
+  for (const [start, name] of [["runway", "Takeoff"], ["birds", "Bird strike"], ["river", "Landing"]] as const)
     for (const l of ["classic", "airbus"] as const) {
       const r = cx.book[page(start, l)];
       if (!r) continue;

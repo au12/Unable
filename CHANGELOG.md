@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.1 — 2026-12-31
+
+Choosing where to start is hard to miss now, and the first flight begins where it gets interesting.
+
+### Changed
+- **Where to start** is three cards beside Fly: Takeoff, Bird strike and Landing (Runway, Birds and River before). Each shows which part of the flight you get, and the chosen one is as solid as Fly itself.
+- **Your first flight** starts at the bird strike, twelve seconds before both engines stop. After that the game remembers what you chose. Your scores stay.
+- **Once you have made it,** with 40 points or more, the game asks whether you want to fly it from takeoff. It asks once, and until you have done it there is a From takeoff button after every landing.
+
+### Fixed
+- **A tap that just misses** a starting point no longer begins the flight.
+
 ## v1.0.0 — 2026-12-27
 
 Nearly everything you see and touch is new. Six people took 0.1.0 apart, argued about what it should be, and built it: two who just like hard games, two app designers and two game developers. Tested in Chrome and WebKit, on an Android emulator and in the iPhone simulator, not yet on a real phone.
