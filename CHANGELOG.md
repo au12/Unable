@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.2 — 2026-12-31
+
+Cleaner hoops to fly through.
+
+### Changed
+- **The hoops** are thin, square boxes with one even line. The bold corners are gone, because in a turn they looked like marks of their own. The next box is the brightest and the ones behind it fade, so there is one thing to aim at. Near the controls the lines go out softly instead of being cut off.
+- **Their place is the same.** The real flight runs through the exact middle of all 84, and a test now holds them to it.
+
 ## v1.0.1 — 2026-12-31
 
 Choosing where to start is hard to miss now, and the first flight begins where it gets interesting.

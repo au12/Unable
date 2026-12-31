@@ -492,8 +492,7 @@ export function drawWay(L: Lines, cam: Camera, o: Hoop, w: number, h: number, on
 }
 
 const near = 3;
-/** The corners of one hoop: from the camera, and on the glass. */
-const v = new Float64Array(12);
+/** The corners of one box on the glass. */
 const g = new Float64Array(8);
 
 /** The part of a line that lies on the free glass between the scales. */
@@ -513,8 +512,29 @@ function inside(L: Lines, x0: number, y0: number, x1: number, y1: number, l: num
   if (u0 < u1) L.line(x0 + dx * u0, y0 + dy * u0, x0 + dx * u1, y0 + dy * u1);
 }
 
+/** How strong the next box is, and the ones behind it. */
+const FADE = [1, 0.6, 0.36, 0.2] as const;
+/** An edge of a box. It goes softly toward the end of the free glass instead of being cut there. */
+function edgeOf(L: Lines, x0: number, y0: number, x1: number, y1: number, a: number, l: number, t: number, r: number, b: number, k: number) {
+  const m = 34 * k;
+  ink(L, GREEN, a);
+  inside(L, x0, y0, x1, y1, l + m, t + m, r - m, b - m);
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const n = clamp(Math.ceil(Math.sqrt(dx * dx + dy * dy) / (14 * k)), 1, 24);
+  for (let i = 0; i < n; i++) {
+    const x = x0 + (dx * (i + 0.5)) / n;
+    const y = y0 + (dy * (i + 0.5)) / n;
+    const e = Math.min(b - y, y - t, x - l, r - x) / m;
+    if (e <= 0.03 || e >= 1) continue;
+    ink(L, GREEN, a * e);
+    L.line(x0 + (dx * i) / n, y0 + (dy * i) / n, x0 + (dx * (i + 1)) / n, y0 + (dy * (i + 1)) / n);
+  }
+}
+
 /**
- * The real flight's way through the air. The next hoop has heavy corners. The others only show where it goes from there.
+ * The real flight's way through the air: it runs through the exact middle of every box. Thin, square and even. The next
+ * one is the strongest, and the ones behind it only show where it goes from there.
  */
 export function drawHoops(L: Lines, cam: Camera, hoops: readonly Hoop[], from: number, w: number, h: number, on: number, edge = 0) {
   gate.on = false;
@@ -528,11 +548,11 @@ export function drawHoops(L: Lines, cam: Camera, hoops: readonly Hoop[], from: n
   const half = spread(w, k, edge) - 3 * k;
   const l = w / 2 - half;
   const r = w / 2 + half;
-  const top = h / 2 - 138 * k;
-  const bot = h / 2 + 136 * k;
+  const top = h / 2 - 150 * k;
+  const bot = h / 2 + 150 * k;
   const dark = L.edge;
   let drawn = 0;
-  for (let i = from; i < hoops.length && drawn < 5; i++) {
+  for (let i = from; i < hoops.length && drawn < FADE.length; i++) {
     const o = hoops[i];
     const sx = Math.cos(o.heading);
     const sy = -Math.sin(o.heading);
@@ -546,26 +566,18 @@ export function drawHoops(L: Lines, cam: Camera, hoops: readonly Hoop[], from: n
       const px = dx + sx * e;
       const py = dy + sy * e;
       const pz = Math.max(dz + (c < 2 ? HOOP_H : -HOOP_H), 1.5 - cam.z);
-      v[c * 3] = px * cam.r[0] + py * cam.r[1] + pz * cam.r[2];
-      v[c * 3 + 1] = px * cam.u[0] + py * cam.u[1] + pz * cam.u[2];
-      const z = (v[c * 3 + 2] = px * cam.f[0] + py * cam.f[1] + pz * cam.f[2]);
+      const z = px * cam.f[0] + py * cam.f[1] + pz * cam.f[2];
       behind ||= z < near;
-      g[c * 2] = w / 2 + (v[c * 3] / z) * ax;
-      g[c * 2 + 1] = h / 2 - (v[c * 3 + 1] / z) * ay;
+      g[c * 2] = w / 2 + ((px * cam.r[0] + py * cam.r[1] + pz * cam.r[2]) / z) * ax;
+      g[c * 2 + 1] = h / 2 - ((px * cam.u[0] + py * cam.u[1] + pz * cam.u[2]) / z) * ay;
     }
     if (behind) continue;
-    // Nearly there it opens and is gone, and the one after it is the next.
-    const past = d < 150;
+    // Nearly there it steps back, and the one after it is the next.
+    const past = d < 160;
+    const first = !past && drawn === 0;
+    const a = past ? clamp((d - 60) / 100, 0, 1) * 0.6 : FADE[drawn];
     if (!past) drawn++;
-    const first = drawn === 1 && !past;
-    const open = clamp((d - 70) / 110, 0, 1);
-    L.edge = dark * (past || drawn > 2 ? 0.4 : 0.8);
-    pen(L, 1.2, k);
-    ink(L, GREEN, open * (first || past ? 0.45 : drawn === 2 ? 0.7 : 0.72 - drawn * 0.1));
-    for (let c = 0; c < 4; c++) {
-      const e = ((c + 1) % 4) * 2;
-      inside(L, g[c * 2], g[c * 2 + 1], g[e], g[e + 1], l, top, r, bot);
-    }
+    if (a < 0.02) continue;
     if (first) {
       gate.x0 = Math.min(g[0], g[2], g[4], g[6]);
       gate.x1 = Math.max(g[0], g[2], g[4], g[6]);
@@ -573,13 +585,11 @@ export function drawHoops(L: Lines, cam: Camera, hoops: readonly Hoop[], from: n
       gate.y1 = Math.max(g[1], g[3], g[5], g[7]);
       gate.on = gate.x1 - gate.x0 < 300 * k;
     }
-    if (past || drawn > 2) continue;
-    pen(L, first ? 2.8 : 1.6, k);
-    ink(L, GREEN, open * (first ? 1 : 0.8));
-    for (let c = 0; c < 8; c++) {
-      const a = (c >> 1) * 2;
-      const e = (((c >> 1) + (c & 1 ? 3 : 1)) % 4) * 2;
-      inside(L, g[a], g[a + 1], g[a] + (g[e] - g[a]) * 0.17, g[a + 1] + (g[e + 1] - g[a + 1]) * 0.17, l, top, r, bot);
+    L.edge = first || past ? 0.65 : 0.35;
+    pen(L, first || past ? 1.7 : 1.1, k);
+    for (let c = 0; c < 4; c++) {
+      const e = ((c + 1) % 4) * 2;
+      edgeOf(L, g[c * 2], g[c * 2 + 1], g[e], g[e + 1], a, l, top, r, bot, k);
     }
   }
   L.edge = dark;

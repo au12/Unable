@@ -41,7 +41,7 @@ You can fly from outside. The marks and the numbers are there as well, and it co
 - **Left is speed, right is height**, with how fast you go up or down under it. Amber on the speed scale is too slow for these flaps, red is where the wing lets go. The small arrow is where your speed will be in ten seconds.
 - **White is a target.** HOLD 200 after the birds, less once the flaps are out, and UNDER 120 in the last 150 feet.
 - **Green passes, amber doesn't, red is lost.**
-- **The hoops** are the captain's real route, all the way to the river. Only the next one matters.
+- **The hoops** are the captain's real route, all the way to the river. It runs through the exact middle of every one. Only the next one matters, and it is the brightest.
 
 ## The last 150 feet
 
