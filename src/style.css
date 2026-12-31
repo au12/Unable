@@ -357,6 +357,7 @@ h1, h2, p { margin: 0; }
 .lesson .w { stroke: #f4f7f9; }
 .lesson .thin { stroke-width: 1.4; }
 .lesson .plate { fill: rgba(6, 12, 16, 0.78); }
+.lesson .n.big { font-size: 30px; }
 .lesson text { font-size: 9px; font-weight: 600; fill: #f4f7f9; text-anchor: middle; }
 .lesson .n { font-size: 21px; font-weight: 650; }
 .lesson .gt { fill: #7cff66; }

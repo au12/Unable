@@ -64,7 +64,7 @@ export const HOOP_H = 40;
 /** One unit of the instruments in a picture this size. Everything here is drawn for 844 by 390. */
 export const unit = (w: number, h: number) => Math.min(h / 390, w / 640);
 /** Where the three numbers of the landing stand, in units from the middle of the picture. Nobody draws over them. */
-export const PLATE = { x0: -140, y0: 67, x1: 140, y1: 123 } as const;
+export const PLATE = { x0: -154, y0: 62, x1: 154, y1: 128 } as const;
 
 type Color = readonly [number, number, number];
 /** One meaning each: green is an instrument, or good. White is where you want to be. Amber asks for a hand. Red is late. */
@@ -133,7 +133,7 @@ export function drawHud(L: Lines, cam: Camera, s: HudState, w: number, h: number
   if (s.on > 0.01 && !s.touch && !s.down) {
     horizon(L, cam, s, w, h, k, half, low, scales, px, py);
     if (!s.chase) {
-      if (scales > 0.01) ladder(L, cam, s, w, h, k, half, scales * (s.to === null ? 1 : 0.6));
+      if (scales > 0.01) ladder(L, cam, s, w, h, k, half, scales * (s.to === null ? 1 : 0.6), plate);
       nose(L, cam, s, w, h, k);
     }
     if (flying) circle(L, cam, s, w, h, k, px, py, aside, time);
@@ -199,12 +199,14 @@ function horizon(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: nu
 }
 
 /** Every five degrees, only the few around the nose: solid above the horizon, broken below, tips toward it. */
-function ladder(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: number, half: number, a: number) {
+function ladder(L: Lines, cam: Camera, s: HudState, w: number, h: number, k: number, half: number, a: number, plate: number) {
+  // Nothing shines through the landing panel: a mark beside a number reads as one more digit.
+  const floor = h / 2 + (plate > 0.01 ? PLATE.y0 - 8 - 82 * Math.abs(sb) : 118) * k;
   const mid = Math.round(s.pitch / DEG / 5) * 5;
   for (let d = mid - 15; d <= mid + 10; d += 5) {
     if (!d || Math.abs(d) > 60 || !spot(cam, s.heading, d * DEG, w, h)) continue;
     const { x, y } = at;
-    if (y < h / 2 - 108 * k || y > h / 2 + 118 * k || inGate(x, y, 6 * k)) continue;
+    if (y < h / 2 - 108 * k || y > floor || inGate(x, y, 6 * k)) continue;
     // Turned over far enough it would write across the two readouts.
     const ox = Math.abs(x - w / 2) + 80 * k * cb;
     if (ox > half - 86 * k && Math.abs(sb) > 0.3) continue;
@@ -427,7 +429,10 @@ function readout(L: Lines, x: number, y: number, wide: number, v: number, c: Col
   L.edge = edge;
 }
 
-/** What a landing is made of, in one place that never moves: knots, sink, feet. Green only when it would pass. */
+/**
+ * What a landing is made of, in one place that never moves: the height in the middle and largest, the speed to its left
+ * and the sink to its right, each with its unit above and its limit below. Green only when it would pass.
+ */
 function numbers(L: Lines, s: HudState, cx: number, cy: number, k: number, a: number) {
   const t = s.touch;
   if (t) {
@@ -438,28 +443,41 @@ function numbers(L: Lines, s: HudState, cx: number, cy: number, k: number, a: nu
   const kt = t ? t.kt : s.kt;
   const down = t ? t.fpm : -s.fpm;
   const up = !t && down < -25;
-  ink(L, DARK, 0.76 * a);
-  L.plate(cx + PLATE.x0 * k, cy + PLATE.y0 * k, (PLATE.x1 - PLATE.x0) * k, (PLATE.y1 - PLATE.y0) * k, 9 * k);
+  ink(L, DARK, 0.78 * a);
+  L.plate(cx + PLATE.x0 * k, cy + PLATE.y0 * k, (PLATE.x1 - PLATE.x0) * k, (PLATE.y1 - PLATE.y0) * k, 8 * k);
   const edge = L.edge;
   L.edge = 0;
-  const y = cy + (PLATE.y0 + 24) * k;
+  const lx = cx - 107 * k;
+  const rx = cx + 107 * k;
+  const y = cy + (PLATE.y0 + 33) * k;
+  const above = cy + (PLATE.y0 + 11) * k;
+  const below = cy + (PLATE.y1 - 9.5) * k;
+  pen(L, 1, k);
+  ink(L, WHITE, 0.25 * a);
+  L.line(cx - 61 * k, cy + (PLATE.y0 + 9) * k, cx - 61 * k, cy + (PLATE.y1 - 9) * k);
+  L.line(cx + 61 * k, cy + (PLATE.y0 + 9) * k, cx + 61 * k, cy + (PLATE.y1 - 9) * k);
+  pen(L, 4.4, k);
+  ink(L, WHITE, a);
+  const ft = t ? 0 : s.landing ? s.ra : s.ft > 1000 ? Math.round(s.ft / 10) * 10 : s.ft;
+  L.num(ft, cx, cy + (PLATE.y0 + 26) * k, (ft < 999.5 ? 38 : 28) * k, 0);
   // Under 120 is good only where it can be used. Higher up it is a stall about to happen.
   const slow = !t && s.airborne && s.ra > 15 && s.kt < s.stallKt * 1.02;
   pen(L, 3, k);
   ink(L, slow ? RED : river && (t || s.ra < 15) ? (kt < 120 ? GREEN : AMBER) : WHITE, a);
-  L.num(shown(kt, 120), cx - 97 * k, y, 23 * k, 0);
-  ink(L, WHITE, a);
-  L.num(t ? 0 : s.landing ? s.ra : s.ft > 1000 ? Math.round(s.ft / 10) * 10 : s.ft, cx + 97 * k, y, 23 * k, 0);
-  pen(L, 3.6, k);
+  L.num(shown(kt, 120), lx, y, 22 * k, 0);
   ink(L, !river ? WHITE : up ? AMBER : down < 250 ? GREEN : t || (s.ra < 170 && down > s.want * 1.35) ? AMBER : WHITE, a);
   const sink = shown(Math.abs(down), 250, t ? 1 : 10);
-  L.num(sink, cx, y, (sink < 1000 ? 30 : 25) * k, 0);
-  pen(L, 1.4, k);
-  ink(L, WHITE, 0.85 * a);
-  const ly = cy + (PLATE.y1 - 9) * k;
-  L.text(river && kt >= 120 ? "UNDER 120" : "KNOTS", cx - 97 * k, ly, 7.5 * k, 0);
-  L.text(up ? "UP" : "DOWN", cx, ly, 7.5 * k, 0);
-  L.text("FEET", cx + 97 * k, ly, 7.5 * k, 0);
+  L.num(sink, rx, y, (sink < 1000 ? 22 : 19) * k, 0);
+  pen(L, 1.3, k);
+  ink(L, WHITE, 0.9 * a);
+  L.text(t ? "TOUCHDOWN" : river ? "FEET TO WATER" : "FEET", cx, below, 7.6 * k, 0);
+  L.text("SPEED KNOTS", lx, above, 6.6 * k, 0);
+  L.text(up ? "UP FT/MIN" : "DOWN FT/MIN", rx, above, 6.6 * k, 0);
+  if (river) {
+    ink(L, WHITE, 0.72 * a);
+    L.text("UNDER 120", lx, below, 7.2 * k, 0);
+    L.text("UNDER 250", rx, below, 7.2 * k, 0);
+  }
   L.edge = edge;
 }
 

@@ -45,7 +45,7 @@ You can fly from outside. The marks and the numbers are there as well, and it co
 
 ## The last 150 feet
 
-The scales go, and three numbers take their place: knots, feet a minute down, feet to go. Beside the circle there are now **two white marks. Keep the circle between them**, and they lead you down, level you off a few feet up, wait for the speed to run out, and let you go at the right moment. They don't fly it for you, and they don't bring lost speed back.
+The scales go, and three numbers take their place. The large one in the middle is the feet left to the water. To its left is your speed in knots, to its right how fast you are coming down in feet a minute, and under each of those is the limit it has to stay below. Beside the circle there are now **two white marks. Keep the circle between them**, and they lead you down, level you off a few feet up, wait for the speed to run out, and let you go at the right moment. They don't fly it for you, and they don't bring lost speed back.
 
 From 50 feet a green line shows what 250 feet a minute looks like. The circle has to be above it when you touch.
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.3 — 2026-12-31
+
+A clearer panel for the last 150 feet.
+
+### Changed
+- **Your height is in the middle, and the largest number.** It reads FEET TO WATER. Speed is to its left, and how fast you are coming down to its right.
+- **Every number says what it is.** Speed is in knots and the way down in feet a minute. Before, one only said DOWN.
+- **Both limits are always there**, under 120 and under 250. The second one was not on the panel at all, and the first took the place of the word KNOTS when you were too fast.
+
 ## v1.0.2 — 2026-12-31
 
 Cleaner hoops to fly through.
