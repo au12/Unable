@@ -177,6 +177,7 @@ class RunsTest {
             assertEquals("196", js(w, "return unable.world.tiles.length"))
             say(js(w, "const x = unable.gl.getExtension('WEBGL_debug_renderer_info'); return unable.gl.getParameter(x.UNMASKED_RENDERER_WEBGL) + ', ' + unable.scene.kind + ', ' + innerWidth + ' by ' + innerHeight"))
             assertTrue("it isn't on its side", yes(w, "innerWidth > innerHeight"))
+            assertTrue("the flight isn't drawn on the three cards", yes(w, "((l) => l.length === 3 && l.every((e) => e.getBoundingClientRect().width > 60))([...document.querySelectorAll('.partline')])"))
             until("the motion sensor is never heard", 20) { yes(w, "unable.input.tilting") }
             SystemClock.sleep(1500)
             picture("01-ready")
@@ -235,8 +236,12 @@ class RunsTest {
     @Test fun e_theReportGoesOut() = ActivityScenario.launch(MainActivity::class.java).use { s ->
         val w = page(s)
         up(w)
-        tap(w, "document.querySelector('[aria-label^=\"Settings\"]')")
-        until("Settings didn't open") { yes(w, "document.querySelector('.settings')") }
+        // The test before this one turned the phone, and a tap while the system turns it back goes nowhere.
+        until("Settings didn't open", 90) {
+            if (!yes(w, "document.querySelector('.settings')")) tap(w, "document.querySelector('[aria-label^=\"Settings\"]')")
+            SystemClock.sleep(1500)
+            yes(w, "document.querySelector('.settings')")
+        }
         SystemClock.sleep(600)
         picture("04-settings")
         js(w, "[...document.querySelectorAll('.settings button')].find((e) => e.getAttribute('aria-label') === 'Help').click(); return 1")

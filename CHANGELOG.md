@@ -2,20 +2,17 @@
 
 ## v1.0.3 — 2026-12-31
 
-A clearer panel for the last 150 feet.
+Cleaner hoops to fly through, and a clearer panel for the last 150 feet. There was no release 1.0.2; its changes are in this one.
 
 ### Changed
-- **Your height is in the middle, and the largest number.** It reads FEET TO WATER. Speed is to its left, and how fast you are coming down to its right.
-- **Every number says what it is.** Speed is in knots and the way down in feet a minute. Before, one only said DOWN.
+- **Your height is in the middle of the landing panel, and the largest number.** It reads FEET TO WATER. Speed is to its left, and how fast you are coming down to its right.
+- **Every number there says what it is.** Speed is in knots and the way down in feet a minute. Before, one only said DOWN.
 - **Both limits are always there**, under 120 and under 250. The second one was not on the panel at all, and the first took the place of the word KNOTS when you were too fast.
-
-## v1.0.2 — 2026-12-31
-
-Cleaner hoops to fly through.
-
-### Changed
 - **The hoops** are thin, square boxes with one even line. The bold corners are gone, because in a turn they looked like marks of their own. The next box is the brightest and the ones behind it fade, so there is one thing to aim at. Near the controls the lines go out softly instead of being cut off.
-- **Their place is the same.** The real flight runs through the exact middle of all 84, and a test now holds them to it.
+- **The hoops' place is the same.** The real flight runs through the exact middle of all 84, and a test now holds them to it.
+
+### Fixed
+- **The three cards where you choose the start show the flight again on older Android phones.** With an older Android System WebView only a dot was there, without the line.
 
 ## v1.0.1 — 2026-12-31
 

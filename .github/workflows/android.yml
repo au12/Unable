@@ -100,9 +100,10 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
+          emulator-options: -no-snapshot -no-window -gpu swangle -noaudio -no-boot-anim -memory 4096
           script: apps/android/tools/emulator.sh
-      # GitHub's emulator goes down by itself now and then, two times in five one evening. Then a new one may try, once.
+      # The old swiftshader_indirect is no longer looked after: it took the emulator down five times in six, and swangle
+      # not once in the same trial. Should it go down all the same, a new one may try, once.
       # A test that failed is not tried again here.
       - name: Did only the emulator go down?
         if: steps.first.outcome == 'failure'
@@ -116,7 +117,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
+          emulator-options: -no-snapshot -no-window -gpu swangle -noaudio -no-boot-anim -memory 4096
           script: apps/android/tools/emulator.sh
       - uses: actions/upload-artifact@v6
         if: always()
