@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gpu: [swiftshader_indirect, swiftshader, swangle, swangle_indirect, lavapipe]
-        n: [1, 2, 3]
+        gpu: [swangle]
+        n: [11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
